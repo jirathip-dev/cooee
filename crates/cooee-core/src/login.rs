@@ -23,46 +23,60 @@ fn tokenish(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-_.+=~".contains(c)
 }
 
-/// `text` with anything that looks like a token replaced by `[redacted]`: a run of 20 or more token characters with both a letter and a digit, and in a link the values of `token`, `secret`, `password` and `key` parameters.
+/// `text` with anything that looks like a token replaced by `[redacted]`: a run of 20 or more token characters with both a letter and a digit, and in a link (anywhere in a word, as in `[open](https://…)`) the values of `token`, `secret`, `password` and `key` parameters.
 #[must_use]
 pub fn redact(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for word in text.split_inclusive(char::is_whitespace) {
         let (word, space) = word.split_at(word.trim_end().len());
-        if word.starts_with("https://") || word.starts_with("http://") {
-            for part in word.split_inclusive(['?', '&', '#']) {
-                match part.split_once('=') {
-                    Some((k, v))
-                        if ["token", "secret", "password", "key"]
-                            .iter()
-                            .any(|s| k.to_ascii_lowercase().contains(s)) =>
-                    {
-                        let end = v.trim_end_matches(['&', '#']);
-                        out.extend([k, "=[redacted]", &v[end.len()..]]);
-                    }
-                    _ => out.push_str(part),
-                }
-            }
-        } else {
-            let mut run = String::new();
-            for c in word.chars().chain(['\n']) {
-                if tokenish(c) {
-                    run.push(c);
-                    continue;
-                }
-                let token = run.len() >= 20
-                    && run.contains(|c: char| c.is_ascii_digit())
-                    && run.contains(|c: char| c.is_ascii_alphabetic());
-                out.push_str(if token { "[redacted]" } else { &run });
-                run.clear();
-                if c != '\n' {
-                    out.push(c);
-                }
-            }
-        }
+        let at = ["https://", "http://"]
+            .iter()
+            .filter_map(|s| word.find(s))
+            .min()
+            .unwrap_or(word.len());
+        let (before, link) = word.split_at(at);
+        redact_runs(before, &mut out);
+        redact_params(link, &mut out);
         out.push_str(space);
     }
     out
+}
+
+fn redact_params(link: &str, out: &mut String) {
+    for part in link.split_inclusive(['?', '&', '#']) {
+        match part.split_once('=') {
+            Some((k, v))
+                if ["token", "secret", "password", "key"]
+                    .iter()
+                    .any(|s| k.to_ascii_lowercase().contains(s)) =>
+            {
+                // The value ends at the link's end: `&`, `#`, or the bracket or quote closing it.
+                let value = v
+                    .find(['&', '#', ')', ']', '>', '"', '\''])
+                    .unwrap_or(v.len());
+                out.extend([k, "=[redacted]", &v[value..]]);
+            }
+            _ => out.push_str(part),
+        }
+    }
+}
+
+fn redact_runs(word: &str, out: &mut String) {
+    let mut run = String::new();
+    for c in word.chars().chain(['\n']) {
+        if tokenish(c) {
+            run.push(c);
+            continue;
+        }
+        let token = run.len() >= 20
+            && run.contains(|c: char| c.is_ascii_digit())
+            && run.contains(|c: char| c.is_ascii_alphabetic());
+        out.push_str(if token { "[redacted]" } else { &run });
+        run.clear();
+        if c != '\n' {
+            out.push(c);
+        }
+    }
 }
 
 /// The `http(s)://` links in `text`, in order, without the punctuation around them.
@@ -96,6 +110,10 @@ mod tests {
         let long_link = format!("https://example.com/a?code_challenge={}", "Q9".repeat(20));
         assert_eq!(redact(&long_link), long_link);
         assert_eq!(redact("Logged in using ChatGPT"), "Logged in using ChatGPT");
+        assert_eq!(
+            redact("[open](https://x/cb?token=abc123def) or <http://y/?api_key=s3%2Fcr3t&a=1>."),
+            "[open](https://x/cb?token=[redacted]) or <http://y/?api_key=[redacted]&a=1>."
+        );
     }
 
     #[test]
