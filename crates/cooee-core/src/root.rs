@@ -40,9 +40,8 @@ fn toml_table(out: &mut String, path: &str, v: &serde_json::Value) {
     };
     let Some(m) = v.as_object() else { return };
     for (k, v) in m {
-        let empty = matches!(v, V::Null | V::Bool(false))
-            || v.as_str() == Some("")
-            || v.as_array().is_some_and(Vec::is_empty);
+        // `false` and `[]` are kept: a default may be `true` or "all" (`consolidate.on`, `tools`).
+        let empty = v.is_null() || v.as_str() == Some("");
         if !empty && !nested(v) {
             writeln!(out, "{} = {v}", key(k)).ok();
         }
@@ -58,5 +57,49 @@ fn toml_table(out: &mut String, path: &str, v: &serde_json::Value) {
             writeln!(out, "\n{open}{path}{close}").ok();
             toml_table(out, &format!("{path}."), item);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::agents::{Agent, Consolidate};
+    use crate::chief::{Carded, Change};
+    use crate::mcp::Pick;
+
+    #[test]
+    fn toml_text_keeps_false_and_empty_lists() {
+        let a = Agent {
+            name: "Ada".to_owned(),
+            consolidate: Some(Consolidate {
+                on: false,
+                ..Consolidate::default()
+            }),
+            mcp: vec![Pick {
+                server: "flights".to_owned(),
+                tools: Some(Vec::new()),
+                account: None,
+            }],
+            ..Agent::default()
+        };
+        let text = super::toml_text(&serde_json::to_value(&a).unwrap());
+        let back: Agent = toml::from_str(&text).unwrap();
+        assert!(!back.consolidate.unwrap().on, "{text}");
+        assert_eq!(back.mcp[0].tools, Some(Vec::new()), "{text}");
+    }
+
+    #[test]
+    fn config_card_can_turn_auto_update_off() {
+        let dir = std::env::temp_dir().join(format!("cooee-root-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "auto_update = true\n").unwrap();
+        let set = serde_json::json!({ "auto_update": false });
+        let card = Carded::config(&path, set.as_object().unwrap(), &[]).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        let Change::File { text, .. } = card.change else {
+            panic!("not a file change")
+        };
+        let config: crate::Config = toml::from_str(&text).unwrap();
+        assert!(!config.auto_update, "{text}");
     }
 }

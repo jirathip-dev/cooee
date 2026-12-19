@@ -33,7 +33,11 @@ pub fn random(n: usize) -> io::Result<Vec<u8>> {
 /// Replaces `path` with `bytes`, mode 0600: a temp file of its own (named by process and write, so concurrent writers never share one) fsynced and renamed over it.
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     static WRITES: AtomicU64 = AtomicU64::new(0);
-    let dir = path.parent().unwrap_or(path);
+    // A bare file name's parent is "", which can't be opened to sync: it is the current folder.
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!("tmp-{}-{n}", std::process::id()));
@@ -71,5 +75,16 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"[]");
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn a_private_write_to_a_bare_file_name_lands_in_the_current_folder() {
+        let name = format!("cooee-bare-{}.tmp", std::process::id());
+        let path = Path::new(&name);
+        let wrote = write_private(path, b"x");
+        let read = fs::read(path);
+        fs::remove_file(path).ok();
+        wrote.unwrap();
+        assert_eq!(read.unwrap(), b"x");
     }
 }

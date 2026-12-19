@@ -75,6 +75,12 @@ fn a_search_finds_a_past_message_newest_first_within_the_caps() {
     }
     assert_eq!(search(&s, &ids, "kiwi", 2).unwrap().lines().count(), 2);
     assert_eq!(search(&s, &ids, "grep", 5).unwrap(), "no match");
+    for blank in ["", "  \t "] {
+        assert!(
+            hits(&s, &ids, blank, (5, 6)).unwrap().is_empty(),
+            "{blank:?}"
+        );
+    }
     let found = hits(&s, &ids, "KIWI recipe", (1, 6)).unwrap();
     let [hit] = found.as_slice() else {
         panic!("{found:?}")

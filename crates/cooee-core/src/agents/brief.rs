@@ -24,7 +24,15 @@ impl Agent {
     pub fn brief(&self, config: Option<&Path>) -> String {
         let config = config.filter(|_| !self.lent);
         let home = config.and_then(|c| home(c, &self.id).ok());
-        let mut owner = String::from("About the owner:");
+        // A section is its heading and its list, or nothing when the list is empty.
+        let section = |head: &str, list: String| {
+            if list.is_empty() {
+                list
+            } else {
+                format!("{head}{list}")
+            }
+        };
+        let mut owner = String::new();
         if home.is_some()
             && let Some(c) = config
         {
@@ -32,14 +40,19 @@ impl Agent {
                 write!(owner, "\n- [{}] {}", n.id, n.text).ok();
             }
         }
-        let mut notes = String::from("Your notes (edit them with your remember tool):");
+        let mut notes = String::new();
         // #3 (Wave 3) lists the persona's skills here from its skill folder (`shed-skills`).
-        let skills = String::from("Your skills (read one with cooee's skill tool):");
+        let skills = section(
+            "Your skills (read one with cooee's skill tool):",
+            String::new(),
+        );
         if let Some(h) = &home {
             for n in memory::notes(h) {
                 write!(notes, "\n- [{}] {}", n.id, n.text).ok();
             }
         }
+        let owner = section("About the owner:", owner);
+        let notes = section("Your notes (edit them with your remember tool):", notes);
         let routine = home
             .as_ref()
             .and_then(|h| fs::read_to_string(h.path().join("routine.toml")).ok())
@@ -56,9 +69,25 @@ impl Agent {
             plain,
             &cards,
         ];
-        let parts = parts
-            .into_iter()
-            .filter(|s| !s.is_empty() && !s.ends_with(':'));
+        let parts = parts.into_iter().filter(|s| !s.is_empty());
         parts.collect::<Vec<_>>().join("\n\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Agent;
+
+    #[test]
+    fn a_section_ending_in_a_colon_stays_and_an_empty_list_goes() {
+        let a = Agent {
+            character: "My timezone:".to_owned(),
+            instructions: "Rules:".to_owned(),
+            ..Agent::default()
+        };
+        let brief = a.brief(None);
+        assert!(brief.starts_with("My timezone:\n\nRules:"), "{brief}");
+        assert!(!brief.contains("About the owner"), "{brief}");
+        assert!(!brief.contains("Your notes"), "{brief}");
     }
 }

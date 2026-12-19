@@ -153,3 +153,18 @@ fn changing_a_key_changes_the_behaviour() {
         assert!(toml::from_str::<crate::Config>(&format!("[history]\n{bad}")).is_err());
     }
 }
+
+#[test]
+fn a_retried_month_write_adds_no_duplicate_lines() {
+    let dir = scratch("retain-retry");
+    let store = Store::open(&dir).unwrap();
+    let lines = [Line {
+        thread: "old".to_owned(),
+        whole: false,
+        item: item(1, "you", "hello"),
+    }];
+    store.write_month("1970-01", &lines).unwrap();
+    store.write_month("1970-01", &lines).unwrap();
+    let held = read_month(&store.month_path("1970-01")).unwrap();
+    assert_eq!(held.len(), 1);
+}

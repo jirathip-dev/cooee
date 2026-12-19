@@ -95,7 +95,7 @@ pub struct Hit {
     pub marks: Vec<[usize; 2]>,
 }
 
-/// The newest message across `threads` holding every word of `query` (case-insensitive) per thread, newest first, at most `limit` and [`HITS`]; its snippet at most [`SNIPPET`] characters, starting `lead` characters before the first word.
+/// None for a blank `query`; else the newest message across `threads` holding every word of `query` (case-insensitive) per thread, newest first, at most `limit` and [`HITS`]; its snippet at most [`SNIPPET`] characters, starting `lead` characters before the first word.
 pub fn hits(
     store: &Store,
     threads: &[String],
@@ -103,6 +103,9 @@ pub fn hits(
     (limit, lead): (usize, usize),
 ) -> Result<Vec<Hit>, StoreError> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut left: HashSet<&str> = threads.iter().map(String::as_str).collect();
     let want = limit.min(HITS);
     let mut hits = Vec::new();

@@ -1,5 +1,5 @@
 use std::{
-    env, fs, io,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -25,9 +25,9 @@ impl Config {
     /// Instance `instance`'s config: `$XDG_CONFIG_HOME/cooee/<instance>/config.toml`, else under `$HOME/.config`.
     #[must_use]
     pub fn default_path(instance: &str) -> Option<PathBuf> {
-        let base = env::var_os("XDG_CONFIG_HOME")
+        let base = crate::env_var("XDG_CONFIG_HOME")
             .map(PathBuf::from)
-            .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
+            .or_else(|| crate::env_var("HOME").map(|home| Path::new(&home).join(".config")))?;
         Some(base.join("cooee").join(instance).join("config.toml"))
     }
 
@@ -35,10 +35,10 @@ impl Config {
     #[must_use]
     pub fn data_dir(&self) -> Option<PathBuf> {
         self.data.clone().or_else(|| {
-            let base = env::var_os("XDG_DATA_HOME")
+            let base = crate::env_var("XDG_DATA_HOME")
                 .map(PathBuf::from)
                 .or_else(|| {
-                    env::var_os("HOME").map(|home| Path::new(&home).join(".local/share"))
+                    crate::env_var("HOME").map(|home| Path::new(&home).join(".local/share"))
                 })?;
             Some(base.join("cooee").join(&self.instance))
         })
@@ -66,7 +66,7 @@ impl Config {
         config.plugin_index.note("plugin_index", path);
         config.theme.note("theme", path);
         // #3 (Wave 3) checks `[[mcp]]` and `[[providers]]` here against the MCP registry and shed's catalog.
-        let home = env::var_os("HOME").map(PathBuf::from);
+        let home = crate::env_var("HOME").map(PathBuf::from);
         let roots = config
             .roots
             .iter()
@@ -85,6 +85,8 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+
     use super::*;
 
     #[test]
@@ -95,7 +97,7 @@ mod tests {
         fs::write(&path, r#"roots = ["~/Projects", "~", "/srv/~x"]"#).unwrap();
         let roots = Config::load(&path).unwrap().roots;
         fs::remove_file(&path).unwrap();
-        let home = PathBuf::from(env::var_os("HOME").unwrap());
+        let home = PathBuf::from(crate::env_var("HOME").unwrap());
         assert_eq!(
             roots,
             [home.join("Projects"), home, PathBuf::from("/srv/~x")]

@@ -107,3 +107,17 @@ fn session_events_carry_capabilities_effort_and_policy_while_leaving_unknown_abs
     assert_eq!(chat.turn.effort.as_deref(), Some("high"));
     assert_eq!(chat.turn.policy, Some(crate::shed_proto::Policy::Allow));
 }
+
+#[test]
+fn shed_s_answer_goes_to_the_newest_open_approval_not_a_stale_one() {
+    let mut chat = Chat::default();
+    let stale = chat.push(1, 0, approval()).id;
+    chat.end(2, 0, Some("cancelled"));
+    let now = chat.push(3, 0, approval()).id;
+    chat.approved(1, "yes".to_owned());
+    let chosen = |id: u64| match &chat.items.iter().find(|i| i.id == id).unwrap().body {
+        Body::Approval { chosen, .. } => chosen.clone(),
+        _ => unreachable!(),
+    };
+    assert_eq!((chosen(stale), chosen(now)), (None, Some("yes".to_owned())));
+}

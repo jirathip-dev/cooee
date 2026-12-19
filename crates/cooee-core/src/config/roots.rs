@@ -1,5 +1,5 @@
 use std::{
-    env, fs, io,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -9,7 +9,7 @@ pub fn save_roots(path: &Path, roots: &[PathBuf]) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         text => text?,
     };
-    let home = env::var_os("HOME").map(PathBuf::from);
+    let home = crate::env_var("HOME").map(PathBuf::from);
     let roots: Vec<String> = roots
         .iter()
         .map(
@@ -31,6 +31,8 @@ pub fn save_roots(path: &Path, roots: &[PathBuf]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+
     use super::*;
     use crate::Config;
 
@@ -39,7 +41,7 @@ mod tests {
         let path = crate::scratch::owned(
             env::temp_dir().join(format!("cooee-save-{}.toml", std::process::id())),
         );
-        let home = PathBuf::from(env::var_os("HOME").unwrap());
+        let home = PathBuf::from(crate::env_var("HOME").unwrap());
         let text =
             "# mine\nport = 1\nroots = [\n  \"/a\",\n] # old\n\n[[providers]]\nname = \"x\"\n";
         fs::write(&path, text).unwrap();

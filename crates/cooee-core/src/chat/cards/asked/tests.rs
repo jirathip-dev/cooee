@@ -210,7 +210,7 @@ fn each_form_draws_its_own_card_and_face_id_guards_proposals_and_secrets() {
     assert!(secret.face_id());
     let config = ChatCard::asked(&formed("config", "-a\n+b", &["approve"])).unwrap();
     assert!(matches!(&config, ChatCard::Config { diff, .. } if diff == "-a\n+b"));
-    assert!(!config.face_id());
+    assert!(config.face_id(), "a config change is approved with Face ID");
     let mcp = ChatCard::asked(&formed("mcp", "gh", &["approve", "deny"])).unwrap();
     assert_eq!(mcp.ask().unwrap().face_id, ["approve"]);
     let json = serde_json::to_value(&mcp).unwrap();

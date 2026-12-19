@@ -66,12 +66,21 @@ impl Store {
     pub(super) fn write_month(&self, month: &str, lines: &[Line]) -> Result<(), StoreError> {
         let path = self.month_path(month);
         let mut text = unpack_file(&path)?;
+        // A line the file already holds is skipped: a retain whose commit failed wrote it, and its retry writes it again.
+        let held: std::collections::HashSet<Vec<u8>> = text
+            .split(|b| *b == b'\n')
+            .filter(|l| !l.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect();
         for line in lines {
-            serde_json::to_writer(&mut text, line).map_err(|source| StoreError::Parse {
+            let line = serde_json::to_vec(line).map_err(|source| StoreError::Parse {
                 path: path.clone(),
                 source,
             })?;
-            text.push(b'\n');
+            if !held.contains(&line) {
+                text.extend_from_slice(&line);
+                text.push(b'\n');
+            }
         }
         self.put_month(&path, &text)
     }
