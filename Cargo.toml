@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/cooee-core",
+    "crates/cooee-birds",
+    "crates/cooee-server",
+    "crates/cooee",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+cooee-core = { path = "crates/cooee-core" }
+cooee-birds = { path = "crates/cooee-birds" }
+cooee-server = { path = "crates/cooee-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -2 }
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"

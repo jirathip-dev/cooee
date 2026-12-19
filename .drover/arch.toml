@@ -1,0 +1,24 @@
+[[ban]]
+pattern = "blocks-cli"
+paths = ["Cargo.toml", "crates/**"]
+reason = "blocks is retired; cooee uses typed ChatCard models and typed JSON endpoints"
+
+[[ban]]
+pattern = "BlocksUI"
+paths = ["apple/**"]
+reason = "BlocksUI is retired; apple/ uses thin native SwiftUI views"
+
+[[ban]]
+pattern = "ComposableArchitecture"
+paths = ["apple/**"]
+reason = "TCA is retired in the fresh Ardia architecture; use standard Swift @Observable over Rust core"
+
+[[ban]]
+pattern = "plush-kit"
+paths = ["Cargo.toml", "crates/**", "apple/**"]
+reason = "Swift plush-kit is retired; 3D birds render via pure-Rust wgpu in crates/cooee-birds"
+
+[[size]]
+paths = ["crates/**/*.rs", "apple/Sources/**/*.swift"]
+max_file_lines = 350
+max_fn_lines = 70
