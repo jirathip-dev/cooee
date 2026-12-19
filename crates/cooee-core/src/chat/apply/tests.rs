@@ -1,0 +1,109 @@
+use super::*;
+
+fn approval() -> Body {
+    Body::Approval {
+        tool: "Ship it?".to_owned(),
+        options: Vec::new(),
+        tapped: None,
+        chosen: None,
+        card: Card::default(),
+    }
+}
+
+#[test]
+fn an_approval_is_tapped_once_and_never_after_shed_chose() {
+    let mut chat = Chat::default();
+    let mut body = approval();
+    if let Body::Approval { chosen, .. } = &mut body {
+        *chosen = Some("yes".to_owned());
+    }
+    let chosen = chat.push(1, 0, body).id;
+    let id = chat.push(1, 0, approval()).id;
+    assert!(chat.tap(chosen, "no", "iPhone", 99).is_none());
+    let tapped = chat.tap(id, "no", "iPhone", 99).unwrap();
+    let Body::Approval {
+        tapped,
+        chosen,
+        card,
+        ..
+    } = tapped.body
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (tapped.as_deref(), chosen, card.by.as_deref(), card.answered),
+        (Some("no"), None, Some("iPhone"), Some(99))
+    );
+    assert!(chat.tap(id, "yes", "iPhone", 99).is_none(), "once");
+}
+
+#[test]
+fn a_tool_call_then_text_then_another_tool_say_what_the_agent_does_until_the_reply_lands() {
+    let mut chat = Chat::default();
+    let call = |id: &str, title: &str, kind: &str| EventKind::ToolCall {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        status: "in_progress".to_owned(),
+        kind: Some(kind.to_owned()),
+        locations: Vec::new(),
+        raw_input: None,
+        parent_call: None,
+        exit_code: None,
+    };
+    let text = EventKind::Text {
+        text: "Found it. ".to_owned(),
+        parent_call: None,
+    };
+    let reply = EventKind::Reply {
+        text: "Found it.".to_owned(),
+        stop_reason: "end_turn".to_owned(),
+    };
+    let events = [
+        call("c1", "cargo test", "execute"),
+        text,
+        call("c2", "src/lib.rs", "read"),
+        reply,
+    ];
+    let said: Vec<Option<String>> = (1..)
+        .zip(events)
+        .map(|(seq, e)| {
+            chat.apply(1, seq, e, &Action::plain);
+            chat.turn.doing.clone()
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            Some("Running cargo test".to_owned()),
+            Some(Chat::TYPING.to_owned()),
+            Some("Reading lib.rs".to_owned()),
+            None,
+        ]
+    );
+}
+
+#[test]
+fn session_events_carry_capabilities_effort_and_policy_while_leaving_unknown_absent() {
+    let mut chat = Chat::default();
+    let older = EventKind::Session(Box::default());
+    assert_eq!(chat.apply(1, 1, older, &Action::plain), Vec::new());
+    assert_eq!(chat.turn.capabilities, None);
+
+    let caps = crate::shed_proto::Capabilities {
+        effort: Some(true),
+        mode: Some(false),
+        steer: Some(true),
+        ..Default::default()
+    };
+    let session = EventKind::Session(Box::new(crate::shed_proto::AcpSession {
+        capabilities: caps,
+        effort: Some("high".to_owned()),
+        policy: Some(crate::shed_proto::Policy::Allow),
+        ..Default::default()
+    }));
+    let changes = chat.apply(2, 2, session, &Action::plain);
+    assert_eq!(changes.len(), 1);
+    assert_eq!(chat.turn.capabilities, Some(caps));
+    assert_eq!(chat.turn.effort.as_deref(), Some("high"));
+    assert_eq!(chat.turn.policy, Some(crate::shed_proto::Policy::Allow));
+}

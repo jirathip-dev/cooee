@@ -1,0 +1,84 @@
+use std::path::{Component, Path};
+
+use serde::{Deserialize, Serialize};
+
+/// An approval's answer and a card's form (#553 rows 30–33); every field is optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Card {
+    /// Who answered: the device's label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// When it was answered, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<u64>,
+    /// `config` (a diff to apply or discard), `secret` (a masked value), `thread` (pick a thread) or `run-card` (a herdsman run card's command to approve or deny); none: choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
+    /// A config card's diff, a secret card's name, or a run card's command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Its line once settled (`applied, doctor ✓`), or why it can't be answered (`stale: …`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// The owner's text sent with a deny (#351): the agent's next message, shown under the denial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// A persona harness request's kind of action (#503).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<crate::action::Kind>,
+    /// Where a persona's action runs: its space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// The agent's own reason for a persona's action, as its harness sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// What a persona's action reaches and how its call went.
+    #[serde(flatten)]
+    pub reach: Box<Reach>,
+    /// The harness request behind a persona's three-button card, kept so a restart can still answer it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<Box<crate::rules::Asked>>,
+}
+
+/// What a persona's action reaches: its paths, its tool call and how that went.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reach {
+    /// The paths the action names: ACP's `locations` (#924).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// The tool call the card answers: ACP's `toolCallId` (#925).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
+    /// How that tool call went, from its row (#925).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ran: Option<Ran>,
+}
+
+/// The tool row of a persona card's call: its item, its status and when it ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ran {
+    /// The tool row's item id.
+    pub row: u64,
+    /// ACP's status: `pending`, `in_progress`, `completed` or `failed`.
+    pub status: String,
+    /// When it ended, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<u64>,
+    /// The call's exit code, when shed's event carries one (#1332).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<i32>,
+}
+
+impl Card {
+    /// Whether a persona's action names a path outside its space (#924, #926).
+    #[must_use]
+    pub fn outside(&self) -> bool {
+        let Some(space) = self.folder.as_deref().map(Path::new) else {
+            return false;
+        };
+        self.reach.paths.iter().map(Path::new).any(|p| {
+            p.components().any(|c| c == Component::ParentDir)
+                || (p.is_absolute() && !p.starts_with(space))
+        })
+    }
+}

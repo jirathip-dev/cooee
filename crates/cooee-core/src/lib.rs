@@ -1,101 +1,34 @@
-//! Core domain types and runtime for Cooee (Ardia architecture).
+//! Core domain types and runtime for Cooee (Ardia architecture): threads and their SQLite store, personas, Chief,
+//! memory, history search, rooms and the typed [`ChatCard`]s; no HTTP.
 
-use serde::{Deserialize, Serialize};
+#![forbid(unsafe_code)]
 
-/// Species identifiers for Cooee's procedural 3D birds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BirdSpecies {
-    Galah,
-    Budgie,
-    Cockatoo,
-    Wren,
-    Kookaburra,
-    Magpie,
-    Rosella,
-    Lorikeet,
-}
+pub mod action;
+pub mod agents;
+mod birds;
+mod bytes;
+mod chat;
+pub mod chief;
+pub mod clock;
+mod config;
+pub mod disk;
+pub mod gitignore;
+pub mod group;
+pub mod history;
+mod login;
+pub mod logs;
+pub mod mail;
+pub mod mcp;
+pub mod memory;
+pub mod out;
+pub mod perf;
+mod root;
+pub mod routines;
+pub mod rules;
+pub mod runner;
+pub mod scratch;
+pub mod skills;
+pub mod storage;
+mod store;
 
-/// Live activity state rendered by a persona's 3D bird and row status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BirdMood {
-    Idle,
-    Thinking,
-    Working,
-    Speaking,
-    NeedsYou,
-    Sleeping,
-}
-
-/// Typed interactive card emitted into a chat thread (replaces legacy `blocks`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ChatCard {
-    Choice {
-        id: String,
-        prompt: String,
-        options: Vec<ChoiceOption>,
-    },
-    Approval {
-        id: String,
-        summary: String,
-        command: String,
-        requires_face_id: bool,
-    },
-    Secret {
-        id: String,
-        label: String,
-        target: String,
-    },
-    Config {
-        id: String,
-        title: String,
-        fields: Vec<ConfigField>,
-    },
-}
-
-/// One selectable option inside a [`ChatCard::Choice`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChoiceOption {
-    pub id: String,
-    pub label: String,
-    pub recommended: bool,
-}
-
-/// One typed setting field inside a [`ChatCard::Config`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConfigField {
-    pub key: String,
-    pub label: String,
-    pub value: String,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chat_card_choice_round_trips_json() -> Result<(), serde_json::Error> {
-        let card = ChatCard::Choice {
-            id: "ask-1".to_owned(),
-            prompt: "Allow access to sec.gov?".to_owned(),
-            options: vec![
-                ChoiceOption {
-                    id: "once".to_owned(),
-                    label: "Allow once".to_owned(),
-                    recommended: true,
-                },
-                ChoiceOption {
-                    id: "deny".to_owned(),
-                    label: "Deny".to_owned(),
-                    recommended: false,
-                },
-            ],
-        };
-        let encoded = serde_json::to_string(&card)?;
-        let decoded: ChatCard = serde_json::from_str(&encoded)?;
-        assert_eq!(card, decoded);
-        Ok(())
-    }
-}
+pub use root::*;
