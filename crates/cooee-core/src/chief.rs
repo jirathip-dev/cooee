@@ -112,6 +112,9 @@ pub fn archived(config: &Path) -> Vec<String> {
 pub const PERSONA_KEYS: &str =
     "name character instructions avatar agent model effort who_can_message purpose mode";
 
+/// The config keys Chief never proposes: they have their own tool, start a program, or name a secret or what cooee trusts.
+pub const OWNER_KEYS: &str = "mcp shed shed_dir hooks apns update_key update_feed";
+
 /// A change that waits on the owner's card; #3 adds the MCP registry's and persona access constructors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
@@ -205,8 +208,13 @@ impl Carded {
             .map(String::as_str)
             .chain(unset.iter().map(String::as_str))
             .collect();
-        if let Some(k) = keys.iter().find(|k| **k == "mcp") {
-            return Err(format!("BAD_KEY: {k} has its own tool, or holds tokens"));
+        if let Some(k) = keys
+            .iter()
+            .find(|k| OWNER_KEYS.split(' ').any(|o| o == **k))
+        {
+            return Err(format!(
+                "BAD_KEY: {k} has its own tool, starts a program or names what cooee trusts; only the owner edits it"
+            ));
         }
         let title = format!(
             "change config.toml: {} (applies at cooee's next start)",

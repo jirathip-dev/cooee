@@ -88,13 +88,20 @@ mod tests {
     }
 
     #[test]
-    fn config_card_can_turn_auto_update_off() {
+    fn config_card_can_turn_auto_update_off_but_not_set_a_program_or_trust_key() {
         let dir = std::env::temp_dir().join(format!("cooee-root-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
         std::fs::write(&path, "auto_update = true\n").unwrap();
         let set = serde_json::json!({ "auto_update": false });
         let card = Carded::config(&path, set.as_object().unwrap(), &[]).unwrap();
+        for key in ["mcp", "shed", "update_key"] {
+            let set = serde_json::json!({ key: "x" });
+            let refused = Carded::config(&path, set.as_object().unwrap(), &[]).unwrap_err();
+            assert!(refused.starts_with("BAD_KEY"), "{refused}");
+            let unset = Carded::config(&path, &serde_json::Map::new(), &[key.to_owned()]);
+            assert!(unset.is_err(), "{key}");
+        }
         std::fs::remove_dir_all(&dir).ok();
         let Change::File { text, .. } = card.change else {
             panic!("not a file change")
