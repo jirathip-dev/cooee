@@ -53,17 +53,16 @@ pub struct Asked {
     pub rule: Rule,
 }
 
-/// The host of `url`: no scheme, user, port or path.
-pub(crate) fn host(url: &str) -> &str {
+/// The host of `url`, as a rule matches it: no scheme, user, port or path (`\\` ends it, as in a browser), lowercase, no trailing dot.
+pub(crate) fn host(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    let at = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let at = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
     let at = at.rsplit_once('@').map_or(at, |(_, h)| h);
-    if at.starts_with('[')
-        && let Some(end) = at.find(']')
-    {
-        return &at[..=end];
-    }
-    at.split(':').next().unwrap_or_default()
+    let at = match at.find(']') {
+        Some(end) if at.starts_with('[') => &at[..=end],
+        _ => at.split(':').next().unwrap_or_default(),
+    };
+    at.trim_end_matches('.').to_ascii_lowercase()
 }
 
 #[cfg(test)]
@@ -76,5 +75,12 @@ mod tests {
         assert_eq!(host("example.com/x"), "example.com");
         assert_eq!(host("http://u@[::1]:8080/x"), "[::1]");
         assert_eq!(host("[fe80::1]"), "[fe80::1]");
+    }
+
+    #[test]
+    fn a_host_is_compared_lowercase_without_its_trailing_dot_or_backslash_path() {
+        assert_eq!(host("https://EVIL.com./x"), "evil.com");
+        assert_eq!(host("https://evil.com\\@good.com/"), "evil.com");
+        assert_eq!(host("http://[FE80::1]:80/"), "[fe80::1]");
     }
 }
