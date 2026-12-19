@@ -58,6 +58,11 @@ pub(crate) fn host(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let at = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let at = at.rsplit_once('@').map_or(at, |(_, h)| h);
+    if at.starts_with('[')
+        && let Some(end) = at.find(']')
+    {
+        return &at[..=end];
+    }
     at.split(':').next().unwrap_or_default()
 }
 
@@ -69,5 +74,7 @@ mod tests {
     fn a_host_drops_scheme_user_port_and_path() {
         assert_eq!(host("https://u:p@sec.gov:443/a?b#c"), "sec.gov");
         assert_eq!(host("example.com/x"), "example.com");
+        assert_eq!(host("http://u@[::1]:8080/x"), "[::1]");
+        assert_eq!(host("[fe80::1]"), "[fe80::1]");
     }
 }

@@ -127,6 +127,30 @@ fn the_index_holds_message_text_only_and_finds_thai() {
 }
 
 #[test]
+fn said_matches_percent_and_underscore_literally() {
+    let dir = scratch("index-like");
+    let store = Store::open(&dir).unwrap();
+    store
+        .append("a", &item(1, "you", "50% off my_file"))
+        .unwrap();
+    store
+        .append("a", &item(2, "you", "5000 off myxfile"))
+        .unwrap();
+    for words in [["50%"], ["my_file"], ["\\"]] {
+        let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
+        let mut got = Vec::new();
+        store
+            .said(&words, |_, i| {
+                got.push(i.id);
+                true
+            })
+            .unwrap();
+        let want: &[u64] = if words[0] == "\\" { &[] } else { &[1] };
+        assert_eq!(got, want, "{words:?}");
+    }
+}
+
+#[test]
 fn a_kill_mid_append_keeps_every_acknowledged_item() {
     let dir = scratch("crash-append");
     crash("store::items::tests::crash_append_child", &dir);

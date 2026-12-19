@@ -88,6 +88,13 @@ impl Writer {
     }
 }
 
+impl Drop for Writer {
+    /// Stores every queued item before the store goes, so a clean shutdown keeps them.
+    fn drop(&mut self) {
+        self.flush();
+    }
+}
+
 fn lock(pending: &Pending) -> std::sync::MutexGuard<'_, HashMap<String, usize>> {
     pending.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -181,6 +188,26 @@ mod tests {
         assert_eq!(kept, (1..=100).collect::<Vec<_>>());
         let mut said = items.iter().filter(|i| i.id % 2 == 0 && i.id <= 100);
         assert!(said.all(|i| *i == item(i.id, "you", "kept")));
+    }
+
+    #[test]
+    fn dropping_the_store_keeps_every_queued_item() {
+        let dir = scratch("drop-flush");
+        crash("store::writer::tests::drop_flush_child", &dir);
+        let items = Store::open(&dir).unwrap().items("a").unwrap();
+        assert_eq!(items.len(), 1000);
+    }
+
+    #[test]
+    #[ignore = "the child process of dropping_the_store_keeps_every_queued_item"]
+    fn drop_flush_child() {
+        let Some(dir) = crash_dir() else { return };
+        let store = Store::open(&dir).unwrap();
+        for n in 1..=1000 {
+            store.queue("a", &item(n, "tool", "queued")).unwrap();
+        }
+        drop(store);
+        std::process::exit(1);
     }
 
     #[test]

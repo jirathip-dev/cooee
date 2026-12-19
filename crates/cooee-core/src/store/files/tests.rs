@@ -86,6 +86,18 @@ fn an_items_file_imports_once_and_skips_a_torn_line() {
 }
 
 #[test]
+fn a_bad_line_before_the_last_refuses_the_import_and_keeps_the_file() {
+    let dir = scratch("import-bad");
+    fs::create_dir_all(dir.join("threads")).unwrap();
+    let good = serde_json::to_string(&item(1, "you", "hi")).unwrap();
+    let file = dir.join("threads/a.jsonl");
+    fs::write(&file, format!("{good}\n{{\"bad\": 1}}\n{good}\n")).unwrap();
+    assert!(matches!(Store::open(&dir), Err(StoreError::Parse { path, .. }) if path == file));
+    assert!(file.exists());
+    assert!(!dir.join("threads/a.jsonl.imported").exists());
+}
+
+#[test]
 fn a_kill_mid_import_keeps_the_files_and_imports_again() {
     let dir = scratch("crash-import");
     fs::create_dir_all(dir.join("threads")).unwrap();

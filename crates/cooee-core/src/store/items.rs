@@ -26,6 +26,11 @@ impl Store {
         self.writer.send(Some((id.to_owned(), item.clone())), false)
     }
 
+    /// Waits until every queued item is on disk; call it before exiting on a signal, where `Drop` does not run.
+    pub fn flush(&self) {
+        self.writer.flush();
+    }
+
     /// Thread `id`'s items, oldest first; none when it has none.
     pub fn items(&self, id: &str) -> Result<Vec<Item>, StoreError> {
         self.page(id, Page::Last, usize::MAX)
@@ -156,7 +161,7 @@ impl Store {
         words: &[String],
         mut each: impl FnMut(&str, &Item) -> bool,
     ) -> Result<(), StoreError> {
-        let like = " AND said.text LIKE ?".repeat(words.len());
+        let like = " AND said.text LIKE ? ESCAPE '\\'".repeat(words.len());
         let sql = format!(
             "SELECT items.thread, items.body FROM said JOIN items ON items.rowid = said.rowid
              WHERE 1 {like} ORDER BY items.at DESC, items.id DESC"
@@ -164,7 +169,7 @@ impl Store {
         self.writer.flush();
         let db = self.db();
         let mut q = db.prepare(&sql).map_err(db_err(&self.path))?;
-        let patterns = words.iter().map(|w| format!("%{w}%"));
+        let patterns = words.iter().map(|w| format!("%{}%", like_escaped(w)));
         let mut rows = q
             .query(rusqlite::params_from_iter(patterns))
             .map_err(db_err(&self.path))?;
@@ -231,6 +236,13 @@ pub(super) fn put(tx: &Transaction, path: &Path, id: &str, item: &Item) -> Resul
         .map_err(db_err(path))?;
     }
     Ok(())
+}
+
+/// `w` matched literally by `LIKE … ESCAPE '\'`, as the archive's `contains` does.
+fn like_escaped(w: &str) -> String {
+    w.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
 }
 
 pub(super) fn int(n: u64) -> i64 {

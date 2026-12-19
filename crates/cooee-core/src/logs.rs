@@ -37,7 +37,7 @@ fn old(path: &Path, n: u32) -> PathBuf {
 impl Logs {
     /// Rotates `path` once it is bigger than `max_mb`: `<path>.1` … `<path>.<keep>` move up one, the oldest goes, and the log is copied to `<path>.1` and emptied in place, so a writer holding it open (launchd's stdout, the perf log) keeps writing to `path`.
     pub fn rotate(&self, path: &Path) -> io::Result<()> {
-        if !fs::metadata(path).is_ok_and(|m| m.len() > self.max_mb << 20) {
+        if !fs::metadata(path).is_ok_and(|m| m.len() > self.max_mb.saturating_mul(1 << 20)) {
             return Ok(());
         }
         if self.keep > 0 {
@@ -60,6 +60,21 @@ impl Logs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_max_mb_never_rotates_instead_of_overflowing() {
+        let dir = std::env::temp_dir().join(format!("cooee-logs-huge-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("cooee.log");
+        fs::write(&log, "line\n").unwrap();
+        let logs = Logs {
+            max_mb: u64::MAX,
+            keep: 3,
+        };
+        logs.rotate(&log).unwrap();
+        assert_eq!(fs::read_to_string(&log).unwrap(), "line\n");
+        fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn a_log_past_max_mb_keeps_exactly_keep_old_files() {

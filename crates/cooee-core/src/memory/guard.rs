@@ -87,6 +87,37 @@ fn hidden(c: char) -> bool {
         || (c.is_control() && c != '\n' && c != '\t')
 }
 
+/// A visible symbol an emoji joiner may sit between: not a letter, digit, space, ASCII or hidden.
+fn pictograph(c: char) -> bool {
+    !c.is_ascii() && !c.is_alphanumeric() && !c.is_whitespace() && !hidden(c)
+}
+
+/// Whether each of `text`'s characters is hidden, allowing what real text carries: `\r` before `\n`, a joiner between
+/// two pictographs (family emoji) and a subdivision flag's tags (black flag, 3 to 6 tag letters or digits, cancel tag).
+fn hidden_each(text: &str) -> Vec<bool> {
+    let cs: Vec<char> = text.chars().collect();
+    let tag = |c: &char| matches!(c, '\u{e0030}'..='\u{e0039}' | '\u{e0061}'..='\u{e007a}');
+    let mut out = vec![false; cs.len()];
+    let mut i = 0;
+    while let Some(&c) = cs.get(i) {
+        let (prev, next) = (i.checked_sub(1).and_then(|p| cs.get(p)), cs.get(i + 1));
+        if c == '\u{1f3f4}' {
+            let n = cs.iter().skip(i + 1).take_while(|c| tag(c)).count();
+            if (3..=6).contains(&n) && cs.get(i + 1 + n) == Some(&'\u{e007f}') {
+                i += n + 2;
+                continue;
+            }
+        }
+        out[i] = hidden(c)
+            && !(c == '\r' && next == Some(&'\n'))
+            && !(c == '\u{200d}'
+                && prev.is_some_and(|p| pictograph(*p))
+                && next.is_some_and(|n| pictograph(*n)));
+        i += 1;
+    }
+    out
+}
+
 /// A refused kind of text: why, and whether a text is of it.
 pub type Rule = (&'static str, fn(&str) -> bool);
 
@@ -102,7 +133,7 @@ pub const REFUSED: [Rule; 4] = [
         |t| t.split_whitespace().any(secret),
     ),
     ("holds invisible or bidirectional control characters", |t| {
-        t.chars().any(hidden)
+        hidden_each(t).contains(&true)
     }),
 ];
 
@@ -118,8 +149,8 @@ pub fn refusal(text: &str) -> Option<&'static str> {
 /// `text` with its hidden characters written as `\u{…}`, for showing the owner.
 #[must_use]
 pub fn shown(text: &str) -> String {
-    let each = text.chars().map(|c| {
-        if hidden(c) {
+    let each = text.chars().zip(hidden_each(text)).map(|(c, hide)| {
+        if hide {
             c.escape_unicode().to_string()
         } else {
             c.to_string()

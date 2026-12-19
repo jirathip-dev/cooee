@@ -103,11 +103,22 @@ impl Store {
         let bytes = fs::read(file).map_err(io_err(file))?;
         let mut db = self.db();
         let tx = db.transaction().map_err(db_err(&self.path))?;
-        for item in bytes
-            .split(|b| *b == b'\n')
-            .filter_map(|l| serde_json::from_slice(l).ok())
-        {
-            put(&tx, &self.path, &id, &item)?;
+        let lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+        for (n, l) in lines.iter().enumerate() {
+            if l.trim_ascii().is_empty() {
+                continue;
+            }
+            // Only a torn last line (a crash mid-append) is skipped; any other bad line refuses the import, keeping the file.
+            match serde_json::from_slice(l) {
+                Ok(item) => put(&tx, &self.path, &id, &item)?,
+                Err(_) if n + 1 == lines.len() => {}
+                Err(source) => {
+                    return Err(StoreError::Parse {
+                        path: file.to_owned(),
+                        source,
+                    });
+                }
+            }
         }
         tx.commit().map_err(db_err(&self.path))?;
         drop(db);

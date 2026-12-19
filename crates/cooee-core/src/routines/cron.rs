@@ -59,6 +59,10 @@ impl Schedule {
         if gap < 15 {
             return Err(bad("runs more often than every 15 minutes".to_owned()));
         }
+        // One 400-year Gregorian cycle holds every date, weekday and leap day there is.
+        if !(0..146_097).any(|day| s.on(day)) {
+            return Err(bad("never runs: no such date".to_owned()));
+        }
         Ok(s)
     }
 
@@ -261,6 +265,11 @@ mod tests {
                 .unwrap_err()
                 .ends_with("runs more often than every 15 minutes")
         );
+        assert!(Schedule::parse("0 0 29 2 *").is_ok());
+        for never in ["0 0 30 2 *", "0 0 31 4,6 *", "0 0 30,31 2 *"] {
+            let e = Schedule::parse(never).unwrap_err();
+            assert!(e.ends_with("never runs: no such date"), "{never}: {e}");
+        }
         let s: Schedule = serde_json::from_str("\"0  9 * * 1\"").unwrap();
         assert_eq!(serde_json::to_string(&s).unwrap(), "\"0 9 * * 1\"");
     }

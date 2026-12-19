@@ -98,6 +98,11 @@ fn line(n: &Note) -> String {
 /// The agent's notes, oldest first; any without an id get one, kept in the file.
 #[must_use]
 pub fn notes(home: &Home) -> Vec<Note> {
+    let _guard = files();
+    held_notes(home)
+}
+
+fn held_notes(home: &Home) -> Vec<Note> {
     let text = fs::read_to_string(home.path().join("memory.md")).unwrap_or_default();
     let notes: Vec<Note> = text.lines().filter_map(parse).collect();
     if notes.iter().all(|n| !n.id.is_empty()) {
@@ -150,10 +155,33 @@ fn write(path: &Path, notes: &[Note]) -> io::Result<()> {
 
 /// Applies `e` `by` (`persona` or `owner`) at `at` to the agent's notes: the note added or replaced (an exact duplicate is the note already there), none when it only forgets.
 pub fn remember(home: &Home, by: &str, e: &Edit, at: u64) -> io::Result<Option<Note>> {
-    apply(&home.path().join("memory.md"), notes(home), by, e, at, CAP)
+    let _guard = files();
+    screen(by, e)?;
+    apply(
+        &home.path().join("memory.md"),
+        held_notes(home),
+        by,
+        e,
+        at,
+        CAP,
+    )
 }
 
 static FILES: Mutex<()> = Mutex::new(());
+
+fn files() -> std::sync::MutexGuard<'static, ()> {
+    FILES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Refuses a non-owner's text per [`refusal`]; the owner is never scanned.
+fn screen(by: &str, e: &Edit) -> io::Result<()> {
+    match e.text.as_deref().and_then(refusal) {
+        Some(why) if by != "owner" => Err(refused(why.to_owned())),
+        _ => Ok(()),
+    }
+}
 
 /// Shared facts in the owner's configuration.
 pub fn owner(config: &Path) -> io::Result<Vec<Note>> {
@@ -170,14 +198,8 @@ fn read(path: &Path) -> io::Result<String> {
 
 /// Applies `e` `by` (`owner`, never scanned, or `persona`, refused per [`refusal`]) to the shared owner facts.
 pub fn owner_edit(config: &Path, by: &str, e: &Edit, at: u64) -> io::Result<Option<Note>> {
-    let _guard = FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if by != "owner"
-        && let Some(why) = e.text.as_deref().and_then(refusal)
-    {
-        return Err(refused(why.to_owned()));
-    }
+    let _guard = files();
+    screen(by, e)?;
     apply(
         &config.join("memory/owner.md"),
         owner(config)?,
@@ -241,14 +263,13 @@ fn apply(
 
 /// Clears the agent's notes, and only them: its skills stay.
 pub fn forget(home: &Home) -> io::Result<()> {
+    let _guard = files();
     remove(&home.path().join("memory.md"))
 }
 
 /// Clears the shared owner facts.
 pub fn forget_owner(config: &Path) -> io::Result<()> {
-    let _guard = FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _guard = files();
     remove(&config.join("memory/owner.md"))
 }
 
@@ -279,9 +300,7 @@ pub fn log(home: &Home, day: &str) -> io::Result<String> {
 
 /// Keep today and the preceding days, leaving unrelated files alone.
 pub fn prune(home: &Home, at: u64, days: u16) -> io::Result<()> {
-    let _guard = FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _guard = files();
     let dir = home.path().join("memory/logs");
     if !dir.is_dir() {
         return Ok(());
@@ -307,9 +326,7 @@ pub fn append_log(home: &Home, at: u64, text: &str) -> io::Result<()> {
     if text.is_empty() || text.chars().count() > 1000 || refusal(text).is_some() {
         return Err(refused("invalid log entry".into()));
     }
-    let _guard = FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _guard = files();
     let day = date(at);
     let mut body = log(home, &day)?;
     body.extend(["- ", &text.replace(['\n', '\r'], " "), "\n"]);
