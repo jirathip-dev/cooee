@@ -112,8 +112,8 @@ pub fn archived(config: &Path) -> Vec<String> {
 pub const PERSONA_KEYS: &str =
     "name character instructions avatar agent model effort who_can_message purpose mode";
 
-/// The config keys Chief never proposes: they have their own tool, start a program, or name a secret or what cooee trusts.
-pub const OWNER_KEYS: &str = "mcp shed shed_dir hooks apns update_key update_feed";
+/// The only config keys Chief may propose: none starts a program, names a secret, a path or what cooee trusts, opens the server to other hosts, or changes how long an approval waits.
+pub const CHIEF_KEYS: &str = "port auto_update update_channel perf logs history fresh";
 
 /// A change that waits on the owner's card; #3 adds the MCP registry's and persona access constructors.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,10 +210,10 @@ impl Carded {
             .collect();
         if let Some(k) = keys
             .iter()
-            .find(|k| OWNER_KEYS.split(' ').any(|o| o == **k))
+            .find(|k| !CHIEF_KEYS.split(' ').any(|o| o == **k))
         {
             return Err(format!(
-                "BAD_KEY: {k} has its own tool, starts a program or names what cooee trusts; only the owner edits it"
+                "BAD_KEY: only the owner edits {k}; Chief proposes only {CHIEF_KEYS}"
             ));
         }
         let title = format!(

@@ -106,7 +106,19 @@ mod tests {
         std::fs::write(&path, "auto_update = true\n").unwrap();
         let set = serde_json::json!({ "auto_update": false });
         let card = Carded::config(&path, set.as_object().unwrap(), &[]).unwrap();
-        for key in ["mcp", "shed", "update_key"] {
+        for key in [
+            "mcp",
+            "shed",
+            "update_key",
+            "bind",
+            "allowed_hosts",
+            "roots",
+            "providers",
+            "data",
+            "skill_index",
+            "approval_expiry_minutes",
+            "no_such_key",
+        ] {
             let set = serde_json::json!({ key: "x" });
             let refused = Carded::config(&path, set.as_object().unwrap(), &[]).unwrap_err();
             assert!(refused.starts_with("BAD_KEY"), "{refused}");
