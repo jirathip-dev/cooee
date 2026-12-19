@@ -205,6 +205,11 @@ fn each_form_draws_its_own_card_and_face_id_guards_proposals_and_secrets() {
     assert!(
         matches!(&run, ChatCard::Run { command, folder: Some(f), .. } if command == "cargo test" && f == "/work")
     );
+    assert_eq!(
+        run.ask().unwrap().face_id,
+        ["approve"],
+        "a run card's command is approved with Face ID"
+    );
     let secret = ChatCard::asked(&formed("secret", "FLIGHTS_KEY", &["approve"])).unwrap();
     assert!(matches!(&secret, ChatCard::Secret { name, .. } if name == "FLIGHTS_KEY"));
     assert!(secret.face_id());

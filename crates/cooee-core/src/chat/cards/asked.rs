@@ -43,10 +43,10 @@ pub struct Asked {
 impl Item {
     fn needs_key(&self) -> bool {
         matches!(&self.body, Body::Approval { card, .. }
-            if matches!(card.form.as_deref(), Some("mcp" | "routine" | "secret" | "change" | "config")))
+            if matches!(card.form.as_deref(), Some("mcp" | "routine" | "secret" | "change" | "config" | "run-card")))
     }
 
-    /// Why answering `option` needs the owner's passkey, when it does: approving cooee's own proposal, or allowing a persona's action outside its space (#926).
+    /// Why answering `option` needs the owner's passkey, when it does: approving cooee's own proposal or a run card's command, or allowing a persona's action outside its space (#926).
     #[must_use]
     pub fn proof(&self, option: &str) -> Option<&'static str> {
         if option == "approve" && self.needs_key() {
