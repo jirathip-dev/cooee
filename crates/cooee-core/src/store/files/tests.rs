@@ -86,15 +86,30 @@ fn an_items_file_imports_once_and_skips_a_torn_line() {
 }
 
 #[test]
-fn a_bad_line_before_the_last_refuses_the_import_and_keeps_the_file() {
+fn a_bad_file_in_threads_is_skipped_and_kept_and_the_rest_still_open() {
     let dir = scratch("import-bad");
     fs::create_dir_all(dir.join("threads")).unwrap();
     let good = serde_json::to_string(&item(1, "you", "hi")).unwrap();
     let file = dir.join("threads/a.jsonl");
     fs::write(&file, format!("{good}\n{{\"bad\": 1}}\n{good}\n")).unwrap();
-    assert!(matches!(Store::open(&dir), Err(StoreError::Parse { path, .. }) if path == file));
+    fs::write(dir.join("threads/bad name.jsonl"), format!("{good}\n")).unwrap();
+    fs::write(dir.join("threads/b.jsonl"), format!("{good}\n")).unwrap();
+    fs::write(
+        dir.join("threads/n.json"),
+        r#"{"format":3,"thread":{"id":"n"}}"#,
+    )
+    .unwrap();
+    fs::write(dir.join("threads/x.json"), "{not json").unwrap();
+    let store = Store::open(&dir).unwrap();
     assert!(file.exists());
     assert!(!dir.join("threads/a.jsonl.imported").exists());
+    assert_eq!(store.items("a").unwrap(), Vec::<Item>::new());
+    assert!(dir.join("threads/bad name.jsonl").exists());
+    assert_eq!(store.items("b").unwrap(), [item(1, "you", "hi")]);
+    assert!(matches!(
+        store.load("n"),
+        Err(StoreError::Newer { found: 3, .. })
+    ));
 }
 
 #[test]

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agents::Home;
 
+mod escape;
 mod guard;
 
 pub use guard::{REFUSED, Rule, refusal, shown};
@@ -70,7 +71,7 @@ fn parse(line: &str) -> Option<Note> {
     };
     Some(Note {
         id,
-        text: text.replace("<br>", "\n"),
+        text: escape::unescape(text),
         by,
         at,
     })
@@ -91,7 +92,7 @@ pub(crate) fn render(mut notes: Vec<Note>) -> (Vec<Note>, String) {
 }
 
 fn line(n: &Note) -> String {
-    let body = n.text.replace("\r\n", "\n").replace('\n', "<br>");
+    let body = escape::escape(&n.text);
     format!("- [{}] {body} <!-- by:{} at:{} -->\n", n.id, n.by, n.at)
 }
 

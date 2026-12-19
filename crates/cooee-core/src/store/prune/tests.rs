@@ -56,6 +56,40 @@ fn a_full_vacuum_db_moves_to_incremental_once_and_keeps_every_item() {
     assert_eq!(store.items("a").unwrap(), before);
 }
 
+fn found(store: &Store, word: &str) -> Vec<(String, u64)> {
+    let mut got = Vec::new();
+    store
+        .said(&[word.to_owned()], |t, i| {
+            got.push((t.to_owned(), i.id));
+            true
+        })
+        .unwrap();
+    got
+}
+
+#[test]
+fn the_move_to_incremental_rebuilds_search_against_the_new_rowids() {
+    let dir = scratch("prune-reindex");
+    let store = Store::open(&dir).unwrap();
+    closed(&store, "a", DAY, 2, "apple");
+    closed(&store, "b", DAY, 2, "banana");
+    // Stand in for a VACUUM that renumbered `items`: every search row now points one item off.
+    store
+        .db()
+        .execute_batch(
+            "PRAGMA auto_vacuum = NONE; VACUUM;
+             CREATE TEMP TABLE s AS SELECT rowid AS r, text FROM said;
+             DELETE FROM said;
+             INSERT INTO said (rowid, text) SELECT r + 1, text FROM s;",
+        )
+        .unwrap();
+    assert_ne!(found(&store, "apple"), [("a".into(), 2), ("a".into(), 1)]);
+    drop(store);
+    let store = Store::open(&dir).unwrap();
+    assert_eq!(found(&store, "apple"), [("a".into(), 2), ("a".into(), 1)]);
+    assert_eq!(found(&store, "banana"), [("b".into(), 2), ("b".into(), 1)]);
+}
+
 #[test]
 fn retain_gives_the_archived_pages_back_without_a_full_vacuum() {
     let dir = scratch("prune-vacuum");
@@ -148,10 +182,17 @@ fn orphaned_uploads_go_and_the_oldest_go_over_the_cap() {
         fs::create_dir_all(dir.join("files").join(thread)).unwrap();
         fs::write(dir.join("files").join(thread).join(name), &mb).unwrap();
     }
-    let now = DAY;
-    assert_eq!(store.storage().unwrap().files, 3);
+    fs::create_dir_all(dir.join("files/fresh")).unwrap();
+    fs::write(dir.join("files/fresh/90000000-0-d.png"), b"d").unwrap();
+    let now = 2 * DAY;
+    assert_eq!(store.storage().unwrap().files, 4);
     assert_eq!(store.retain(now, &keys("")).unwrap().files, 1);
     assert!(!dir.join("files/gone").exists());
+    assert!(
+        dir.join("files/fresh/90000000-0-d.png").is_file(),
+        "a day's grace before its first save"
+    );
+    fs::remove_dir_all(dir.join("files/fresh")).unwrap();
     assert_eq!(
         store
             .retain(now, &keys("[history]\nfiles_max_mb = 1"))
@@ -190,4 +231,23 @@ fn storage_counts_each_part_of_the_data_folder() {
         (2, 3, 1, zst, 1, 5)
     );
     assert!(s.hot_db_bytes > 0);
+}
+
+#[test]
+fn a_removed_thread_leaves_nothing_for_a_new_one_with_its_id() {
+    let dir = scratch("prune-remove");
+    let store = Store::open(&dir).unwrap();
+    closed(&store, "a", 10 * DAY, 2, "old");
+    closed(&store, "b", 10 * DAY, 2, "other");
+    assert_eq!(store.retain(75 * DAY, &keys("")).unwrap().items, 4);
+    fs::create_dir_all(dir.join("files/a")).unwrap();
+    fs::write(dir.join("files/a/1-0-a.png"), b"a").unwrap();
+    store.remove("a").unwrap();
+    assert!(!dir.join("files/a").exists());
+    store.save(&sample("a", "new")).unwrap();
+    assert_eq!(store.items("a").unwrap(), Vec::<Item>::new());
+    assert_eq!(store.whole("a").unwrap(), Vec::<Item>::new());
+    assert_eq!(found(&store, "old"), Vec::<(String, u64)>::new());
+    assert_eq!(store.items("b").unwrap().len(), 2);
+    assert_eq!(found(&store, "other").len(), 2);
 }

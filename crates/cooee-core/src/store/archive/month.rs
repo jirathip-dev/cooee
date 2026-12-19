@@ -64,7 +64,6 @@ impl Store {
     }
 
     pub(super) fn write_month(&self, month: &str, lines: &[Line]) -> Result<(), StoreError> {
-        fs::create_dir_all(&self.archive).map_err(io_err(&self.archive))?;
         let path = self.month_path(month);
         let mut text = unpack_file(&path)?;
         for line in lines {
@@ -74,12 +73,44 @@ impl Store {
             })?;
             text.push(b'\n');
         }
+        self.put_month(&path, &text)
+    }
+
+    /// Takes thread `id`'s lines out of every month file, so a new thread with that id starts empty.
+    pub(in crate::store) fn forget_archived(&self, id: &str) -> Result<(), StoreError> {
+        let entries = match fs::read_dir(&self.archive) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            entries => entries.map_err(io_err(&self.archive))?,
+        };
+        for entry in entries {
+            let path = entry.map_err(io_err(&self.archive))?.path();
+            if !path.to_string_lossy().ends_with(".jsonl.zst") {
+                continue;
+            }
+            let text = unpack_file(&path)?;
+            let mut kept = Vec::with_capacity(text.len());
+            for l in text.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+                if serde_json::from_slice::<Line>(l).is_ok_and(|line| line.thread == id) {
+                    continue;
+                }
+                kept.extend_from_slice(l);
+                kept.push(b'\n');
+            }
+            if kept.len() < text.len() {
+                self.put_month(&path, &kept)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn put_month(&self, path: &Path, text: &[u8]) -> Result<(), StoreError> {
+        fs::create_dir_all(&self.archive).map_err(io_err(&self.archive))?;
         let tmp = path.with_extension("zst.tmp");
         let mut file = File::create(&tmp).map_err(io_err(&tmp))?;
-        file.write_all(&pack(&text))
+        file.write_all(&pack(text))
             .and_then(|()| file.sync_all())
             .map_err(io_err(&tmp))?;
-        fs::rename(&tmp, &path).map_err(io_err(&path))?;
+        fs::rename(&tmp, path).map_err(io_err(path))?;
         File::open(&self.archive)
             .and_then(|dir| dir.sync_all())
             .map_err(io_err(&self.archive))

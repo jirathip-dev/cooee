@@ -26,7 +26,8 @@ mod root;
 pub mod routines;
 pub mod rules;
 pub mod runner;
-pub mod scratch;
+#[cfg(test)]
+mod scratch;
 pub mod skills;
 pub mod storage;
 mod store;

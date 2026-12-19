@@ -14,7 +14,7 @@ thread_local!(static OWNED: Owned = const { Owned(RefCell::new(Vec::new())) });
 
 /// `path`, which this thread removes (folder or file) when it ends; libtest runs each test on a thread of its own.
 #[must_use]
-pub fn owned(path: PathBuf) -> PathBuf {
+pub(crate) fn owned(path: PathBuf) -> PathBuf {
     OWNED.with(|o| o.0.borrow_mut().push(path.clone()));
     path
 }

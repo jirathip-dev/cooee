@@ -67,10 +67,19 @@ impl Writer {
             path: self.path.clone(),
             source: io::Error::other("the store's writer stopped"),
         };
-        if let Some((id, _)) = &job.write {
+        let id = job.write.as_ref().map(|w| w.0.clone());
+        if let Some(id) = &id {
             *lock(&self.pending).entry(id.clone()).or_default() += 1;
         }
-        self.jobs.send(job).map_err(|_| stopped())?;
+        if self.jobs.send(job).is_err() {
+            // Nothing will store it, so a later read must not wait on it.
+            if let Some(id) = id
+                && let Some(n) = lock(&self.pending).get_mut(&id)
+            {
+                *n = n.saturating_sub(1);
+            }
+            return Err(stopped());
+        }
         if wait {
             return got.recv().map_err(|_| stopped())?;
         }
@@ -161,6 +170,24 @@ mod tests {
         Store,
         store::files::tests::{crash, crash_dir, item, scratch},
     };
+
+    #[test]
+    fn a_send_to_a_stopped_writer_fails_and_leaves_nothing_pending() {
+        let (jobs, next) = mpsc::channel();
+        drop(next);
+        let writer = Writer {
+            jobs,
+            path: PathBuf::from("cooee.db"),
+            pending: Pending::default(),
+            commits: Arc::default(),
+        };
+        assert!(
+            writer
+                .send(Some(("a".into(), item(1, "you", "hi"))), false)
+                .is_err()
+        );
+        assert_eq!(lock(&writer.pending).get("a"), Some(&0));
+    }
 
     #[test]
     fn three_hundred_queued_tool_versions_take_at_most_ten_syncs() {

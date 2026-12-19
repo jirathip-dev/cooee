@@ -12,7 +12,7 @@ impl Draw {
     }
 
     fn text(&mut self, pieces: usize) -> String {
-        const PARTS: [&str; 12] = [
+        const PARTS: [&str; 15] = [
             "a",
             "ไทย",
             " ",
@@ -25,9 +25,12 @@ impl Draw {
             "-",
             "]",
             "x",
+            "<br>",
+            "\\",
+            "<b",
         ];
         (0..pieces)
-            .map(|_| PARTS[usize::try_from(self.next(12)).unwrap()])
+            .map(|_| PARTS[usize::try_from(self.next(15)).unwrap()])
             .collect()
     }
 }
@@ -190,6 +193,13 @@ fn a_line_reads_back_as_the_note_it_was_written_from() {
         ("", "[x] done", "owner", 0)
     );
     assert_eq!(parse("not a bullet"), None);
+    assert_eq!(parse("- old<br>line").unwrap().text, "old\nline");
+    let cr = Note {
+        id: "3f".to_owned(),
+        text: "a\rb".to_owned(),
+        ..typed
+    };
+    assert_eq!(parse(line(&cr).trim_end()).unwrap().text, "a\nb");
 }
 
 #[test]

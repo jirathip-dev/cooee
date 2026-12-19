@@ -77,18 +77,28 @@ impl Store {
         for entry in fs::read_dir(&store.threads).map_err(io_err(&store.threads))? {
             let file = entry.map_err(io_err(&store.threads))?.path();
             if file.extension().is_some_and(|e| e == "jsonl") {
-                store.import(&file)?;
+                // One bad file is left in place for the user to look at; it must not stop the store opening.
+                if let Err(e) = store.import(&file) {
+                    crate::note!("skipped importing {}: {e}", file.display());
+                }
             }
         }
         for id in store.ids()? {
-            let mut t = store.load(&id)?;
-            if t.workflow.named() && !t.closed {
-                t.closed = true;
-                t.archived = true;
-                store.save(&t)?;
+            if let Err(e) = store.close_named(&id) {
+                crate::note!("skipped thread {id}: {e}");
             }
         }
         Ok(store)
+    }
+
+    fn close_named(&self, id: &str) -> Result<(), StoreError> {
+        let mut t = self.load(id)?;
+        if t.workflow.named() && !t.closed {
+            t.closed = true;
+            t.archived = true;
+            self.save(&t)?;
+        }
+        Ok(())
     }
 
     fn import(&self, file: &Path) -> Result<(), StoreError> {
@@ -195,19 +205,27 @@ impl Store {
         Ok((tmp, path))
     }
 
-    /// Removes thread `id`'s files (a start that never ran); files already gone are fine.
+    /// Removes everything of thread `id` (a start that never ran): items, archive lines and uploads; ones already gone are fine.
     pub fn remove(&self, id: &str) -> Result<(), StoreError> {
         let path = self.path(id)?;
         let lock = self.lock(id);
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
         self.writer.flush();
+        self.forget_archived(id)?;
         let db = self.db();
         db.execute(
             "DELETE FROM said WHERE rowid IN (SELECT rowid FROM items WHERE thread = ?1)",
             [id],
         )
         .and_then(|_| db.execute("DELETE FROM items WHERE thread = ?1", [id]))
+        .and_then(|_| db.execute("DELETE FROM archived WHERE thread = ?1", [id]))
         .map_err(db_err(&self.path))?;
+        drop(db);
+        let uploads = self.files.join(id);
+        match fs::remove_dir_all(&uploads) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io_err(&uploads)(e)),
+            _ => {}
+        }
         for file in [path.with_extension("jsonl.imported"), path] {
             match fs::remove_file(&file) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io_err(&file)(e)),

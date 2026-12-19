@@ -42,7 +42,7 @@ impl Store {
         let _one = RETAIN.lock().unwrap_or_else(PoisonError::into_inner);
         let items = self.archive_items(now, history)?;
         let archives = self.cap_archive(now, history)?;
-        let files = self.cap_files(history)?;
+        let files = self.cap_files(now, history)?;
         super::prune::free_pages(&self.db(), VACUUM_PAGES).map_err(db_err(&self.path))?;
         Ok(Retained {
             items,

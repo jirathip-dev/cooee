@@ -4,14 +4,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 
 use super::{
     Store, StoreError,
     archive::{DAY, month},
     error::{db_err, io_err},
+    items::read,
 };
-use crate::{config::History, storage::Storage};
+use crate::{config::History, history, storage::Storage};
 
 const MB: u64 = 1 << 20;
 
@@ -66,14 +67,16 @@ impl Store {
         Ok(dropped)
     }
 
-    pub(super) fn cap_files(&self, history: &History) -> Result<usize, StoreError> {
+    pub(super) fn cap_files(&self, now: u64, history: &History) -> Result<usize, StoreError> {
         let threads = self.uploads()?;
         let ids: BTreeSet<String> = self.ids()?.into_iter().collect();
         let mut removed = 0;
         let mut kept = Vec::new();
         for (dir, files) in threads {
             let id = dir.file_name().map(|n| n.to_string_lossy().into_owned());
-            if id.is_some_and(|id| ids.contains(&id)) {
+            // A new thread's uploads can land before its first save; only a day without one makes them orphans.
+            let young = files.iter().any(|f| f.stamp.saturating_add(DAY) > now);
+            if young || id.is_some_and(|id| ids.contains(&id)) {
                 kept.extend(files);
                 continue;
             }
@@ -165,7 +168,27 @@ pub(super) fn incremental(db: &Connection) -> rusqlite::Result<()> {
     if mode == 2 {
         return Ok(());
     }
-    db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;")
+    db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;")?;
+    // VACUUM may renumber `items`' implicit rowids, which `said` is keyed by.
+    reindex(db)
+}
+
+/// Rebuilds `said` from `items`, so each search row points at its item again.
+fn reindex(db: &Connection) -> rusqlite::Result<()> {
+    let tx = db.unchecked_transaction()?;
+    tx.execute("DELETE FROM said", [])?;
+    {
+        let mut add = tx.prepare("INSERT INTO said (rowid, text) VALUES (?1, ?2)")?;
+        let mut q = tx.prepare("SELECT rowid, body FROM items")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            let (row, body): (i64, String) = (r.get(0)?, r.get(1)?);
+            if let Some((_, text)) = read(&body).ok().as_ref().and_then(history::said) {
+                add.execute(params![row, text.to_lowercase()])?;
+            }
+        }
+    }
+    tx.commit()
 }
 
 #[cfg(test)]
