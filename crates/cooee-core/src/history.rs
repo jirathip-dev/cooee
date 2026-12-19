@@ -120,8 +120,10 @@ pub fn hits(
         if !words.iter().all(|w| lower.contains(w.as_str())) || !left.remove(id) {
             return true;
         }
-        let at = words.first().and_then(|w| lower.find(w.as_str()));
-        let at = lower[..at.unwrap_or(0)].chars().count();
+        let at = words
+            .first()
+            .and_then(|w| ranges(&text, w).first().map(|r| r[0]))
+            .unwrap_or(0);
         let from = at.saturating_sub(lead);
         let snippet: String = text.chars().skip(from).take(SNIPPET).collect();
         hits.push(Hit {
@@ -139,21 +141,30 @@ pub fn hits(
 }
 
 fn marks(snippet: &str, words: &[String]) -> Vec<[usize; 2]> {
-    let lower = snippet.to_lowercase();
     let mut out: Vec<[usize; 2]> = words
         .iter()
         .filter(|w| !w.is_empty())
-        .flat_map(|w| {
-            let n = w.chars().count();
-            let lower = &lower;
-            lower.match_indices(w.as_str()).map(move |(b, _)| {
-                let start = lower[..b].chars().count();
-                [start, start + n]
-            })
-        })
+        .flat_map(|w| ranges(snippet, w))
         .collect();
     out.sort_unstable();
     out
+}
+
+/// The character ranges in `text` of each match of `word` (lowercase), counted in `text` itself: lowercasing can change a character's length (`İ`).
+fn ranges(text: &str, word: &str) -> Vec<[usize; 2]> {
+    let mut lower = String::with_capacity(text.len());
+    let mut starts = Vec::new();
+    for c in text.chars() {
+        starts.push(lower.len());
+        lower.extend(c.to_lowercase());
+    }
+    lower
+        .match_indices(word)
+        .map(|(b, w)| {
+            let start = starts.partition_point(|&s| s <= b).saturating_sub(1);
+            [start, starts.partition_point(|&s| s < b + w.len())]
+        })
+        .collect()
 }
 
 /// [`hits`] as the history tool's text: one line each, `<thread> <date>: <snippet>`, the snippet starting a quarter of [`SNIPPET`] before the match.

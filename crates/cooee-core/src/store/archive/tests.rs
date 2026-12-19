@@ -168,3 +168,101 @@ fn a_retried_month_write_adds_no_duplicate_lines() {
     let held = read_month(&store.month_path("1970-01")).unwrap();
     assert_eq!(held.len(), 1);
 }
+
+#[test]
+fn a_retain_writes_its_month_files_without_blocking_reads_or_writes() {
+    let dir = scratch("retain-unlocked");
+    let store = Store::open(&dir).unwrap();
+    seed_ended(&store, "old", true, 40 * DAY);
+    let kept = seed_ended(&store, "open", false, 40 * DAY);
+    let ran = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = std::rc::Rc::clone(&ran);
+    MID.with_borrow_mut(|m| {
+        *m = Some(Box::new(move |store: &Store| {
+            // Both would wait on the db lock or the write transaction if retain still held them.
+            assert_eq!(store.items("old").unwrap().len(), 3);
+            let changed = at(item(1, "you", "edited while archiving"), 40 * DAY - 2);
+            store.append("open", &changed).unwrap();
+            seen.set(true);
+        }));
+    });
+    let moved = store.retain(75 * DAY, &keys(""));
+    MID.with_borrow_mut(|m| *m = None);
+    assert!(ran.get());
+    // Item 1 of "open" changed after it was read, so it stays hot; item 2 is archived.
+    assert_eq!(moved.unwrap().items, 4);
+    assert_eq!(hot_rows(&store, "old"), 0);
+    let items = store.items("open").unwrap();
+    assert_eq!(items.len(), 3);
+    assert_eq!(items.get(1..), kept.get(1..));
+    assert_eq!(
+        items.first().map(|i| &i.body),
+        Some(&item(1, "you", "edited while archiving").body)
+    );
+}
+
+#[test]
+fn a_remove_waits_for_a_running_retain() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    let dir = scratch("retain-remove");
+    let store = Store::open(&dir).unwrap();
+    seed_ended(&store, "gone", true, 40 * DAY);
+    store.retain(75 * DAY, &keys("")).unwrap();
+    let old = seed_ended(&store, "old", true, 40 * DAY);
+    let (mid, reached) = mpsc::channel();
+    let removed = Arc::new(AtomicBool::new(false));
+    let (early, done_flag) = (Arc::clone(&removed), Arc::clone(&removed));
+    MID.with_borrow_mut(|m| {
+        *m = Some(Box::new(move |_: &Store| {
+            mid.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            // Both rewrite month files: a remove in this window could drop the lines just written.
+            assert!(!early.load(Ordering::SeqCst), "remove ran during retain");
+        }));
+    });
+    std::thread::scope(|s| {
+        let store = &store;
+        s.spawn(move || {
+            reached.recv().unwrap();
+            store.remove("gone").unwrap();
+            done_flag.store(true, Ordering::SeqCst);
+        });
+        let done = store.retain(75 * DAY, &keys(""));
+        MID.with_borrow_mut(|m| *m = None);
+        done.unwrap();
+    });
+    assert!(removed.load(Ordering::SeqCst));
+    assert_eq!(store.items("old").unwrap(), old);
+    assert_eq!(store.items("gone").unwrap(), []);
+}
+
+#[test]
+fn store_files_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("retain-private");
+    let store = Store::open(&dir).unwrap();
+    seed_ended(&store, "old", true, 40 * DAY);
+    store.retain(75 * DAY, &keys("")).unwrap();
+    for file in [
+        "cooee.db",
+        "threads/old.json",
+        "archive/threads-1970-02.jsonl.zst",
+    ] {
+        let mode = fs::metadata(dir.join(file)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{file}");
+    }
+}
+
+#[test]
+fn a_tool_item_over_the_limit_in_bytes_but_not_in_characters_is_trimmed() {
+    let dir = scratch("retain-bytes");
+    let store = Store::open(&dir).unwrap();
+    let wide = at(item(1, "tool", &"ก".repeat(2000)), DAY);
+    store.append("t", &wide).unwrap();
+    assert_eq!(store.retain(9 * DAY, &keys("")).unwrap().items, 1);
+    assert_eq!(store.whole("t").unwrap(), [wide]);
+}

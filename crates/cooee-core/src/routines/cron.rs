@@ -81,7 +81,8 @@ impl Schedule {
                 .rev()
                 .find(|t| **t <= until)
                 .filter(|_| self.on(day))?;
-            u64::try_from((day * DAY + t - offset) * 60_000).ok()
+            let at = (day * DAY + t - offset).checked_mul(60_000)?;
+            u64::try_from(at).ok()
         })
     }
 
@@ -188,6 +189,15 @@ pub fn parse_local(text: &str, offset_min: i32) -> Option<u64> {
     let (y, mo, d) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);
     let (h, m) = time.split_once(':')?;
     let (h, m) = (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?);
+    // Past these, the arithmetic below could overflow; the round trip refuses any other bad field.
+    let fits = (0..=9999).contains(&y)
+        && (1..=12).contains(&mo)
+        && (1..=31).contains(&d)
+        && (0..24).contains(&h)
+        && (0..60).contains(&m);
+    if !fits {
+        return None;
+    }
     let y = if mo <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -272,5 +282,18 @@ mod tests {
         }
         let s: Schedule = serde_json::from_str("\"0  9 * * 1\"").unwrap();
         assert_eq!(serde_json::to_string(&s).unwrap(), "\"0 9 * * 1\"");
+    }
+
+    #[test]
+    fn a_huge_year_or_time_is_none_not_an_overflow() {
+        assert_eq!(parse_local("999999999999999-01-01 00:00", 0), None);
+        assert_eq!(parse_local("2024-99999999999999999-01 00:00", 0), None);
+        assert_eq!(parse_local("2024-01-01 99999999999999999:00", 0), None);
+        assert_eq!(
+            parse_local("2024-11-11 09:00", 420),
+            Some(MON + 2 * 60 * MIN)
+        );
+        let s = Schedule::parse("0 9 * * *").unwrap();
+        assert_eq!(s.latest(u64::MAX, 0), None);
     }
 }

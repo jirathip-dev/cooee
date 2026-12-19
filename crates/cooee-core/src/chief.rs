@@ -35,7 +35,8 @@ pub fn create(config: &Path, data: &Path, agent: &str) -> io::Result<Agent> {
         return Ok(a);
     }
     let d = config.join("agents").join(ID);
-    if d.exists() {
+    // A folder with no `agent.toml` is a create that stopped partway: it is finished, not refused.
+    if d.join("agent.toml").exists() {
         return Err(refused(format!(
             "{} is a persona of yours: rename its folder, then run cooee setup again",
             d.display()
@@ -55,7 +56,8 @@ pub fn create(config: &Path, data: &Path, agent: &str) -> io::Result<Agent> {
         }),
         ..Agent::default()
     };
-    for (file, bytes) in agents::files(&a) {
+    // `agent.toml` last: until it is there, `find` sees no Chief and a retry writes every file again.
+    for (file, bytes) in agents::files(&a).into_iter().rev() {
         crate::write_private(&d.join(file), &bytes)?;
     }
     find(Some(config), data).ok_or_else(|| io::Error::other("Chief's folder was not read back"))
@@ -225,3 +227,6 @@ impl Carded {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

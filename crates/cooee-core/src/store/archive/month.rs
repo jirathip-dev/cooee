@@ -1,8 +1,8 @@
 //! The archive's month files: `<data>/archive/<yyyy-mm>.jsonl.zst`, one line per item moved out of `cooee.db`.
 
 use std::{
-    fs::{self, File},
-    io::{self, Read, Write},
+    fs,
+    io::{self, Read},
     path::Path,
 };
 
@@ -33,7 +33,7 @@ impl Store {
         db: &rusqlite::Connection,
         sql: &str,
         params: P,
-    ) -> Result<Vec<Line>, StoreError> {
+    ) -> Result<Vec<(Line, String)>, StoreError> {
         let rows = db
             .prepare(sql)
             .and_then(|mut q| {
@@ -50,11 +50,12 @@ impl Store {
                         path: self.path.clone(),
                         source,
                     })?;
-                Ok(Line {
+                let line = Line {
                     thread,
                     whole: false,
                     item,
-                })
+                };
+                Ok((line, body))
             })
             .collect()
     }
@@ -114,15 +115,7 @@ impl Store {
 
     fn put_month(&self, path: &Path, text: &[u8]) -> Result<(), StoreError> {
         fs::create_dir_all(&self.archive).map_err(io_err(&self.archive))?;
-        let tmp = path.with_extension("zst.tmp");
-        let mut file = File::create(&tmp).map_err(io_err(&tmp))?;
-        file.write_all(&pack(text))
-            .and_then(|()| file.sync_all())
-            .map_err(io_err(&tmp))?;
-        fs::rename(&tmp, path).map_err(io_err(path))?;
-        File::open(&self.archive)
-            .and_then(|dir| dir.sync_all())
-            .map_err(io_err(&self.archive))
+        crate::write_private(path, &pack(text)).map_err(io_err(path))
     }
 }
 

@@ -94,6 +94,21 @@ fn a_search_finds_a_past_message_newest_first_within_the_caps() {
 }
 
 #[test]
+fn a_hit_after_a_letter_that_lowercases_longer_starts_and_marks_at_the_word() {
+    let s = store("search-fold");
+    let text = format!("{} the Kiwi pie", "İ".repeat(40));
+    s.append("t", &item(1, 1, agent(&text))).unwrap();
+    let found = hits(&s, &["t".to_owned()], "kiwi", (1, 4)).unwrap();
+    let [hit] = found.as_slice() else {
+        panic!("{found:?}")
+    };
+    assert!(hit.snippet.starts_with("the Kiwi"), "{hit:?}");
+    assert_eq!(hit.marks, vec![[4, 8]]);
+    let marked: String = hit.snippet.chars().skip(4).take(4).collect();
+    assert_eq!(marked, "Kiwi");
+}
+
+#[test]
 fn a_read_leaves_out_tool_rows_and_pages_with_before() {
     let s = store("read");
     let mut n = 0;

@@ -91,6 +91,30 @@ fn the_move_to_incremental_rebuilds_search_against_the_new_rowids() {
 }
 
 #[test]
+fn a_stop_between_the_vacuum_and_the_reindex_is_finished_on_the_next_open() {
+    let dir = scratch("prune-reindex-stop");
+    let store = Store::open(&dir).unwrap();
+    closed(&store, "a", DAY, 2, "apple");
+    closed(&store, "b", DAY, 2, "banana");
+    // The state a stop right after the one-time VACUUM leaves: incremental already, the mark set, search rows off by one.
+    store
+        .db()
+        .execute_batch(
+            "PRAGMA user_version = 1;
+             CREATE TEMP TABLE s AS SELECT rowid AS r, text FROM said;
+             DELETE FROM said;
+             INSERT INTO said (rowid, text) SELECT r + 1, text FROM s;",
+        )
+        .unwrap();
+    assert_eq!(pragma(&store, "auto_vacuum"), 2);
+    drop(store);
+    let store = Store::open(&dir).unwrap();
+    assert_eq!(found(&store, "apple"), [("a".into(), 2), ("a".into(), 1)]);
+    assert_eq!(found(&store, "banana"), [("b".into(), 2), ("b".into(), 1)]);
+    assert_eq!(pragma(&store, "user_version"), 0);
+}
+
+#[test]
 fn retain_gives_the_archived_pages_back_without_a_full_vacuum() {
     let dir = scratch("prune-vacuum");
     let store = Store::open(&dir).unwrap();

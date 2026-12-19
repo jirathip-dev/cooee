@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     fs::{self, File},
     io::{self, Write},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -46,6 +47,8 @@ impl Store {
         fs::create_dir_all(&threads).map_err(io_err(&threads))?;
         let path = dir.join("cooee.db");
         let db = Connection::open(&path).map_err(db_err(&path))?;
+        // SQLite gives `-wal` and `-shm` the database file's mode.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(io_err(&path))?;
         db.busy_timeout(Duration::from_secs(10))
             .and_then(|()| db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL;"))
             .and_then(|()| {
@@ -198,7 +201,13 @@ impl Store {
         })?;
         bytes.push(b'\n');
         let tmp = path.with_extension("json.tmp");
-        let mut file = File::create(&tmp).map_err(io_err(&tmp))?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)
+            .map_err(io_err(&tmp))?;
         file.write_all(&bytes)
             .and_then(|()| file.sync_all())
             .map_err(io_err(&tmp))?;
@@ -208,6 +217,9 @@ impl Store {
     /// Removes everything of thread `id` (a start that never ran): items, archive lines and uploads; ones already gone are fine.
     pub fn remove(&self, id: &str) -> Result<(), StoreError> {
         let path = self.path(id)?;
+        let _one = super::archive::RETAIN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let lock = self.lock(id);
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
         self.writer.flush();
