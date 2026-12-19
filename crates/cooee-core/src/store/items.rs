@@ -41,10 +41,12 @@ impl Store {
         self.path(id)?;
         self.writer.flush_thread(id);
         let db = self.db();
-        if let Some(mut all) = self.moved(&db, id)? {
-            for item in self.bodies(&db, "thread = ?1", params![id])? {
-                all.insert(item.id, item);
-            }
+        let months = self.archived_months(&db, id)?;
+        if !months.is_empty() {
+            let hot = self.bodies(&db, "thread = ?1", params![id])?;
+            drop(db);
+            let mut all = self.moved(&months, id)?;
+            all.extend(hot.into_iter().map(|i| (i.id, i)));
             let mut items: Vec<Item> = match from {
                 Page::Last => all.into_values().rev().take(n).collect(),
                 Page::Before(b) => all.range(..b).rev().take(n).map(|i| i.1.clone()).collect(),
@@ -77,7 +79,8 @@ impl Store {
     /// Thread `id`'s newest `n` items, how many are older and its approvals (#893); none if archived or unreadable.
     #[must_use]
     pub fn tail(&self, id: &str, n: usize) -> Option<(Vec<Item>, usize, Vec<Item>)> {
-        self.moved(&self.db(), id).ok()?.is_none().then_some(())?;
+        let months = self.archived_months(&self.db(), id).ok()?;
+        months.is_empty().then_some(())?;
         let items = self.page(id, Page::Last, n).ok()?;
         let db = self.db();
         let approvals = "thread = ?1 AND kind = 'approval' ORDER BY id";
@@ -93,7 +96,7 @@ impl Store {
         self.path(id)?;
         self.writer.flush_thread(id);
         let db = self.db();
-        if self.moved(&db, id)?.is_some() {
+        if !self.archived_months(&db, id)?.is_empty() {
             drop(db);
             let items = self.items(id)?;
             let after = items.iter().filter(|i| i.id > read);

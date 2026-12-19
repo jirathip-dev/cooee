@@ -131,7 +131,15 @@ pub(in crate::store) fn month(ms: u64) -> String {
     crate::history::date(ms).chars().take(7).collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many month files this thread has read.
+    pub(super) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(super) fn read_month(path: &Path) -> Result<Vec<Line>, StoreError> {
+    #[cfg(test)]
+    READS.set(READS.get() + 1);
     let text = unpack_file(path)?;
     Ok(text
         .split(|b| *b == b'\n')

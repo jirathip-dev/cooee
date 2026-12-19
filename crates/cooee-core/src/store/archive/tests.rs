@@ -266,3 +266,17 @@ fn a_tool_item_over_the_limit_in_bytes_but_not_in_characters_is_trimmed() {
     assert_eq!(store.retain(9 * DAY, &keys("")).unwrap().items, 1);
     assert_eq!(store.whole("t").unwrap(), [wide]);
 }
+
+#[test]
+fn listing_an_archived_thread_reads_its_month_files_once_and_its_tail_none() {
+    let dir = scratch("retain-glance");
+    let store = Store::open(&dir).unwrap();
+    let old = seed_ended(&store, "old", true, 40 * DAY);
+    store.retain(75 * DAY, &keys("")).unwrap();
+    month::READS.set(0);
+    assert!(store.tail("old", 2).is_none());
+    assert_eq!(month::READS.get(), 0);
+    let (items, unseen) = store.glance("old", 1).unwrap();
+    assert_eq!((items, unseen), (old, 2));
+    assert_eq!(month::READS.get(), 1);
+}

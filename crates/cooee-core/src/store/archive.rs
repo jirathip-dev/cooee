@@ -234,29 +234,31 @@ impl Store {
         Ok(items.into_values().collect())
     }
 
-    pub(super) fn moved(
+    /// The months thread `id` has items archived in: none when it was never archived.
+    pub(super) fn archived_months(
         &self,
         db: &rusqlite::Connection,
         id: &str,
-    ) -> Result<Option<BTreeMap<u64, Item>>, StoreError> {
-        let months = strings(
-            db,
-            "SELECT month FROM archived WHERE thread = ?1 ORDER BY month",
-            params![id],
-        )
-        .map_err(db_err(&self.path))?;
-        if months.is_empty() {
-            return Ok(None);
-        }
+    ) -> Result<Vec<String>, StoreError> {
+        let sql = "SELECT month FROM archived WHERE thread = ?1 ORDER BY month";
+        strings(db, sql, params![id]).map_err(db_err(&self.path))
+    }
+
+    /// Thread `id`'s items in the month files `months`; read holding no lock on `cooee.db`.
+    pub(super) fn moved(
+        &self,
+        months: &[String],
+        id: &str,
+    ) -> Result<BTreeMap<u64, Item>, StoreError> {
         let mut items = BTreeMap::new();
-        for month in &months {
+        for month in months {
             for line in read_month(&self.month_path(month))? {
                 if !line.whole && line.thread == id {
                     items.insert(line.item.id, line.item);
                 }
             }
         }
-        Ok(Some(items))
+        Ok(items)
     }
 
     pub(super) fn archived_said(
