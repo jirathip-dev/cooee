@@ -29,7 +29,7 @@ pub fn find(config: Option<&Path>, data: &Path) -> Option<Agent> {
         .filter(|a| a.role == Role::Chief)
 }
 
-/// Makes Chief's folder with `agent`, pinned to Home, Blocks and its heartbeat on (#1045); an existing Chief is returned as it is.
+/// Makes Chief's folder with `agent`: pinned to Home, drawing `show` cards, its heartbeat on (#1045); an existing Chief is returned as it is.
 pub fn create(config: &Path, data: &Path, agent: &str) -> io::Result<Agent> {
     if let Some(a) = find(Some(config), data) {
         return Ok(a);

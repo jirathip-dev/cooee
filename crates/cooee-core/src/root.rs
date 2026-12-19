@@ -88,6 +88,17 @@ mod tests {
     }
 
     #[test]
+    fn a_legacy_blocks_key_reads_as_cards_and_saves_as_cards() {
+        let a: Agent = toml::from_str("name = \"Ada\"\nblocks = \"none\"\n").unwrap();
+        assert_eq!(a.cards.as_deref(), Some("none"));
+        let text = super::toml_text(&serde_json::to_value(&a).unwrap());
+        assert!(
+            text.contains("cards = \"none\"") && !text.contains("blocks"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn config_card_can_turn_auto_update_off_but_not_set_a_program_or_trust_key() {
         let dir = std::env::temp_dir().join(format!("cooee-root-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -25,7 +25,7 @@ pub struct Config {
     pub shed_dir: Option<PathBuf>,
     /// Where threads are stored; default `$XDG_DATA_HOME/cooee/<instance>`, else `~/.local/share/cooee/<instance>`.
     pub data: Option<PathBuf>,
-    /// The sign-ins sheet's providers (`[[providers]]`), each row over the provider of its name field by field; default every registered provider with shed's record of its agent (see [`crate::provider::specs`]).
+    /// The sign-ins sheet's providers (`[[providers]]`), each row over the provider of its name field by field; default every registered provider with shed's record of its agent.
     pub providers: Option<Vec<toml::Table>>,
     /// Retired (#1007): the server's default theme pack; read, logged and ignored.
     pub theme: Retired,

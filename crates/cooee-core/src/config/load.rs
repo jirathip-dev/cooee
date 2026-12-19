@@ -44,7 +44,7 @@ impl Config {
         })
     }
 
-    /// Reads `path`; a missing file gives the defaults.
+    /// Reads `path`; a missing file gives the defaults. `instance` stays the default: the caller sets it (`cooee --instance`), as `data_dir` reads it.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,

@@ -141,7 +141,7 @@ pub struct Agent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spoken: Option<String>,
     /// The kit of cards its replies may use (#776), one of [`super::show::NAMES`] or `none` (text only); unset: `show` (#854).
-    /// Legacy `agent.toml`s name it `blocks`.
+    /// Legacy `agent.toml`s name it `blocks`: the alias only reads them (see `.drover/rules.md`, rule 2); saves write `cards`.
     #[serde(skip_serializing_if = "Option::is_none", alias = "blocks")]
     pub cards: Option<String>,
     /// What it is for (#802); none: Chief's routing tool doesn't list it. A save that leaves it out keeps it.
