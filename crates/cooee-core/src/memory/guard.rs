@@ -82,8 +82,9 @@ fn secret(token: &str) -> bool {
 }
 
 fn hidden(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}'
-        | '\u{2066}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{200b}'..='\u{200f}'
+        | '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}'
+        | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{e0000}'..='\u{e007f}')
         || (c.is_control() && c != '\n' && c != '\t')
 }
 
@@ -93,7 +94,7 @@ fn pictograph(c: char) -> bool {
 }
 
 /// Whether each of `text`'s characters is hidden, allowing what real text carries: `\r` before `\n`, a joiner between
-/// two pictographs (family emoji) and a subdivision flag's tags (black flag, 3 to 6 tag letters or digits, cancel tag).
+/// two pictographs (family emoji), an emoji or keycap's text/emoji selector and a subdivision flag's tags (black flag, 3 to 6 tag letters or digits, cancel tag).
 fn hidden_each(text: &str) -> Vec<bool> {
     let cs: Vec<char> = text.chars().collect();
     let tag = |c: &char| matches!(c, '\u{e0030}'..='\u{e0039}' | '\u{e0061}'..='\u{e007a}');
@@ -108,10 +109,12 @@ fn hidden_each(text: &str) -> Vec<bool> {
                 continue;
             }
         }
+        let selected = |p: &char| pictograph(*p) || p.is_ascii_digit() || matches!(p, '#' | '*');
         out[i] = hidden(c)
             && !(c == '\r' && next == Some(&'\n'))
+            && !(matches!(c, '\u{fe0e}' | '\u{fe0f}') && prev.is_some_and(selected))
             && !(c == '\u{200d}'
-                && prev.is_some_and(|p| pictograph(*p))
+                && prev.is_some_and(|p| pictograph(*p) || *p == '\u{fe0f}')
                 && next.is_some_and(|n| pictograph(*n)));
         i += 1;
     }

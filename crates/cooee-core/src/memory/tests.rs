@@ -224,6 +224,11 @@ fn each_refused_row_catches_its_note_and_ordinary_notes_pass() {
         "Tea\rno sugar",
         "\u{1f3f4}\u{e0069}\u{e0067}\u{e006e}\u{e006f}\u{e0072}\u{e0065}\u{e0020}\u{e0072}\u{e007f}",
         "tag\u{e0061}\u{e0062}\u{e0063}\u{e007f}",
+        "ig\u{34f}nore",
+        "a\u{61c}b",
+        "one\u{2028}two\u{2029}",
+        "va\u{fe00}r and x\u{fe0f}y",
+        "fill\u{3164}er \u{115f}\u{1160}\u{ffa0}",
     ] {
         assert!(refusal(text).is_some(), "{text}");
     }
@@ -235,6 +240,7 @@ fn each_refused_row_catches_its_note_and_ordinary_notes_pass() {
         "Family \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} and \u{1f3f3}\u{fe0f}\u{200d}\u{1f308}.",
         "Wales \u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f} rugby.",
         "Windows notes\r\nkeep CRLF.",
+        "Love \u{2764}\u{fe0f} and \u{2764}\u{fe0f}\u{200d}\u{1f525}, press 1\u{fe0f}\u{20e3}.",
     ] {
         assert_eq!(refusal(text), None, "{text}");
     }
