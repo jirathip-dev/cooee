@@ -43,12 +43,14 @@ pub fn redact(text: &str) -> String {
 }
 
 fn redact_params(link: &str, out: &mut String) {
-    for part in link.split_inclusive(['?', '&', '#']) {
+    // The first part is the host and path, which are never a parameter's name.
+    for (i, part) in link.split_inclusive(['?', '&', '#']).enumerate() {
         match part.split_once('=') {
             Some((k, v))
-                if ["token", "secret", "password", "key"]
-                    .iter()
-                    .any(|s| k.to_ascii_lowercase().contains(s)) =>
+                if i > 0
+                    && ["token", "secret", "password", "key"]
+                        .iter()
+                        .any(|s| k.to_ascii_lowercase().contains(s)) =>
             {
                 // The value ends at the link's end: `&`, `#`, or the bracket or quote closing it.
                 let value = v
@@ -114,6 +116,8 @@ mod tests {
             redact("[open](https://x/cb?token=abc123def) or <http://y/?api_key=s3%2Fcr3t&a=1>."),
             "[open](https://x/cb?token=[redacted]) or <http://y/?api_key=[redacted]&a=1>."
         );
+        let path = "https://key.example.com/token=b?id=1";
+        assert_eq!(redact(path), path);
     }
 
     #[test]
