@@ -13,7 +13,7 @@ use crate::agents::Home;
 mod escape;
 mod guard;
 
-pub use guard::{REFUSED, Rule, refusal, shown};
+pub use guard::{By, REFUSED, Rule, refusal, shown};
 
 /// The most characters an agent's notes hold in all (#216).
 pub const CAP: usize = 2000;
@@ -154,8 +154,8 @@ fn write(path: &Path, notes: &[Note]) -> io::Result<()> {
     crate::write_private(path, text.as_bytes())
 }
 
-/// Applies `e` `by` (`persona` or `owner`) at `at` to the agent's notes: the note added or replaced (an exact duplicate is the note already there), none when it only forgets.
-pub fn remember(home: &Home, by: &str, e: &Edit, at: u64) -> io::Result<Option<Note>> {
+/// Applies `e` `by` at `at` to the agent's notes: the note added or replaced (an exact duplicate is the note already there), none when it only forgets.
+pub fn remember(home: &Home, by: By, e: &Edit, at: u64) -> io::Result<Option<Note>> {
     let _guard = files();
     screen(by, e)?;
     apply(
@@ -176,12 +176,9 @@ fn files() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Refuses a non-owner's text per [`refusal`]; the owner is never scanned.
-fn screen(by: &str, e: &Edit) -> io::Result<()> {
-    match e.text.as_deref().and_then(refusal) {
-        Some(why) if by != "owner" => Err(refused(why.to_owned())),
-        _ => Ok(()),
-    }
+fn screen(by: By, e: &Edit) -> io::Result<()> {
+    by.screen(e.text.as_deref())
+        .map_err(|why| refused(why.to_owned()))
 }
 
 /// Shared facts in the owner's configuration.
@@ -197,8 +194,8 @@ fn read(path: &Path) -> io::Result<String> {
     }
 }
 
-/// Applies `e` `by` (`owner`, never scanned, or `persona`, refused per [`refusal`]) to the shared owner facts.
-pub fn owner_edit(config: &Path, by: &str, e: &Edit, at: u64) -> io::Result<Option<Note>> {
+/// Applies `e` `by` (the owner's never scanned, a persona's refused per [`refusal`]) to the shared owner facts.
+pub fn owner_edit(config: &Path, by: By, e: &Edit, at: u64) -> io::Result<Option<Note>> {
     let _guard = files();
     screen(by, e)?;
     apply(
@@ -214,7 +211,7 @@ pub fn owner_edit(config: &Path, by: &str, e: &Edit, at: u64) -> io::Result<Opti
 fn apply(
     path: &Path,
     mut notes: Vec<Note>,
-    by: &str,
+    by: By,
     e: &Edit,
     at: u64,
     cap: usize,
@@ -227,7 +224,10 @@ fn apply(
         return Err(refused(format!("no note {gone}; the notes are: {ids}")));
     }
     notes.retain(|n| !e.forget.contains(&n.id));
-    let (text, by) = (e.text.as_deref().unwrap_or_default().trim(), by.to_owned());
+    let (text, by) = (
+        e.text.as_deref().unwrap_or_default().trim(),
+        by.as_str().to_owned(),
+    );
     let kept = match (text, &e.replaces) {
         ("", None) if !e.forget.is_empty() => None,
         ("", _) => return Err(refused("a note needs text".to_owned())),

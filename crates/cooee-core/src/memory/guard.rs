@@ -161,3 +161,31 @@ pub fn shown(text: &str) -> String {
     });
     each.collect()
 }
+
+/// Who edits notes: the owner's own text is never scanned, a persona's is refused per [`refusal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum By {
+    /// The owner, from the app.
+    Owner,
+    /// A persona, through its `remember` tool.
+    Persona,
+}
+
+impl By {
+    /// The name kept in a note's `by`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Persona => "persona",
+        }
+    }
+
+    /// Refuses a persona's `text` per [`refusal`].
+    pub(super) fn screen(self, text: Option<&str>) -> Result<(), &'static str> {
+        match (self, text.and_then(refusal)) {
+            (Self::Persona, Some(why)) => Err(why),
+            _ => Ok(()),
+        }
+    }
+}
