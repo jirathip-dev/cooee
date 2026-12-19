@@ -139,8 +139,8 @@ fn field(word: &str, (lo, hi): (u8, u8)) -> Option<u64> {
     let mut bits = 0;
     for item in word.split(',') {
         let (range, step) = match item.split_once('/') {
-            Some((r, s)) => (r, s.parse::<u8>().ok().filter(|s| *s > 0)?),
-            None => (item, 1),
+            Some((r, s)) => (r, Some(s.parse::<u8>().ok().filter(|s| *s > 0)?)),
+            None => (item, None),
         };
         let (a, b) = match range.split_once('-') {
             _ if range == "*" => (lo, hi),
@@ -148,12 +148,14 @@ fn field(word: &str, (lo, hi): (u8, u8)) -> Option<u64> {
             None => range
                 .parse()
                 .ok()
-                .map(|n| (n, if step > 1 { hi } else { n }))?,
+                .map(|n| (n, if step.is_some() { hi } else { n }))?,
         };
         if a < lo || b > hi || a > b {
             return None;
         }
-        bits |= (a..=b).step_by(step.into()).fold(0, |m, n| m | (1 << n));
+        bits |= (a..=b)
+            .step_by(step.unwrap_or(1).into())
+            .fold(0, |m, n| m | (1 << n));
     }
     Some(bits)
 }
@@ -276,6 +278,11 @@ mod tests {
                 .ends_with("runs more often than every 15 minutes")
         );
         assert!(Schedule::parse("0 0 29 2 *").is_ok());
+        assert_eq!(
+            field("9/1", (0, 23)),
+            Some((9..=23).fold(0, |m, n| m | (1 << n)))
+        );
+        assert_eq!(field("9", (0, 23)), Some(1 << 9));
         for never in ["0 0 30 2 *", "0 0 31 4,6 *", "0 0 30,31 2 *"] {
             let e = Schedule::parse(never).unwrap_err();
             assert!(e.ends_with("never runs: no such date"), "{never}: {e}");
