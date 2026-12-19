@@ -48,16 +48,16 @@ pub struct Config {
     pub perf: Perf,
     /// Log rotation (`[logs]`).
     pub logs: crate::logs::Logs,
-    /// The MCP servers profiles pick from (`[[mcp]]`, #56); #3 types and checks them.
-    pub mcp: Vec<toml::Table>,
+    /// The MCP servers profiles pick from (`[[mcp]]`, #56).
+    pub mcp: Vec<crate::mcp::Server>,
     /// Retired (#1037): the agent browser's Chromium; read, logged and ignored.
     pub chromium: Retired,
     /// Retired (#1037): the desks' `container` CLI; read, logged and ignored.
     pub container: Retired,
     /// Apple push for the native app (`[apns]`, #130); its key is `<data>/apns.p8`.
     pub apns: Option<Apns>,
-    /// GitHub webhooks for routines (`[hooks]`, #261); off when unset; #3 types and checks them.
-    pub hooks: Option<toml::Table>,
+    /// GitHub webhooks for routines (`[hooks]`, #261); off when unset.
+    pub hooks: Option<crate::routines::Hooks>,
     /// Whether `cooee update` (its timer, every 15 minutes) installs the feed's newest release (default on, #332); off for packagers.
     pub auto_update: bool,
     /// The release feed `cooee update` reads, a URL or a path (#1215); default the public releases feed.

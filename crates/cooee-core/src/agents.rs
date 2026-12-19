@@ -3,6 +3,7 @@ mod brief;
 mod check;
 mod fallback;
 mod home;
+mod launch;
 mod list;
 pub mod main_chat;
 pub mod route;

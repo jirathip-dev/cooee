@@ -6,15 +6,26 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
+p256.workspace = true
+qrcode = { workspace = true, features = ["svg"] }
 rusqlite.workspace = true
 ruzstd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 shed-proto.workspace = true
+shed-secrets.workspace = true
+shed-catalog.workspace = true
+shed-client.workspace = true
+shed-skills.workspace = true
+hkdf.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 toml_edit.workspace = true
+
+[dev-dependencies]
+shed-client = { workspace = true, features = ["fake"] }
 
 [lints]
 workspace = true

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub mod chain;
+
 /// The account that asks shed to pick the one with the most headroom and switch on a limit (#765).
 pub const AUTO: &str = "auto";
 

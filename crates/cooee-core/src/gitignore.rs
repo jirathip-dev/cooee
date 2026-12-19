@@ -12,6 +12,8 @@ accounts/
 devices.json
 push.json
 .env
+# Mail kept for an inbox, and its sends' drafts:
+mail/
 # Caches, locks and half-written files:
 .themes-stage/
 themes-dev/
@@ -49,6 +51,10 @@ mod tests {
         fs::remove_dir_all(&dir).ok();
         fs::create_dir_all(&dir).unwrap();
         assert!(write(&dir).unwrap());
+        let text = fs::read_to_string(dir.join(".gitignore")).unwrap();
+        for private in ["secrets/", "accounts/", "mail/"] {
+            assert!(text.lines().any(|l| l == private), "{private}");
+        }
         fs::write(dir.join(".gitignore"), "mine\n").unwrap();
         assert!(!write(&dir).unwrap());
         assert_eq!(

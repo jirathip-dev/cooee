@@ -65,7 +65,14 @@ impl Config {
         config.plugins.note("plugins", path);
         config.plugin_index.note("plugin_index", path);
         config.theme.note("theme", path);
-        // #3 (Wave 3) checks `[[mcp]]` and `[[providers]]` here against the MCP registry and shed's catalog.
+        crate::mcp::check(&config.mcp).map_err(|why| ConfigError::Mcp {
+            path: path.to_owned(),
+            why,
+        })?;
+        check_providers(config.providers.as_deref()).map_err(|why| ConfigError::Invalid {
+            path: path.to_owned(),
+            why,
+        })?;
         let home = crate::env_var("HOME").map(PathBuf::from);
         let roots = config
             .roots
@@ -81,6 +88,23 @@ impl Config {
             ..config
         })
     }
+}
+
+/// Checks `[[providers]]` as [`crate::provider::specs`] reads them, before shed's catalog is known: a row that
+/// names no `agent` may be a partial override of a provider only the catalog has, which fills it in at runtime.
+fn check_providers(rows: Option<&[toml::Table]>) -> Result<(), String> {
+    let rows = rows.map(|rows| {
+        rows.iter()
+            .map(|r| {
+                let mut r = r.clone();
+                if let Some(name) = r.get("name").cloned().filter(|_| !r.contains_key("agent")) {
+                    r.insert("agent".to_owned(), name);
+                }
+                r
+            })
+            .collect::<Vec<_>>()
+    });
+    crate::provider::specs(rows.as_deref(), &shed_catalog::Catalog::default()).map(drop)
 }
 
 #[cfg(test)]
@@ -117,5 +141,52 @@ mod tests {
                 ..Config::default()
             }
         );
+    }
+
+    fn load_text(name: &str, text: &str) -> Result<Config, ConfigError> {
+        let path = crate::scratch::owned(
+            env::temp_dir().join(format!("cooee-{name}-{}.toml", std::process::id())),
+        );
+        fs::write(&path, text).unwrap();
+        let config = Config::load(&path);
+        fs::remove_file(&path).unwrap();
+        config
+    }
+
+    #[test]
+    fn a_bad_provider_row_is_refused() {
+        let err = load_text(
+            "bad-provider",
+            "[[providers]]\nname = \"x\"\nbase = \"nope\"\n",
+        );
+        assert!(matches!(err, Err(ConfigError::Invalid { .. })), "{err:?}");
+        let typed = load_text(
+            "typed-provider",
+            "[[providers]]\nname = \"x\"\ncheapest = 1\n",
+        );
+        assert!(
+            matches!(typed, Err(ConfigError::Invalid { .. })),
+            "{typed:?}"
+        );
+    }
+
+    #[test]
+    fn a_partial_row_over_a_provider_only_shed_knows_is_kept() {
+        let row = "[[providers]]\nname = \"opencode\"\ncheapest = \"small\"\n";
+        let config = load_text("catalog-provider", row).unwrap();
+        assert_eq!(config.providers.unwrap().len(), 1);
+    }
+
+    #[test]
+    fn hooks_are_typed_and_a_misspelled_key_is_refused() {
+        let hooks =
+            "[hooks]\nbind = \"127.0.0.1:4748\"\nurl = \"https://m.ts.net:8443/hooks/github\"\n";
+        let config = load_text("hooks", hooks).unwrap();
+        let hooks = config.hooks.unwrap();
+        assert_eq!(hooks.bind.port(), 4748);
+        assert_eq!(hooks.api, "https://api.github.com");
+        let typo = "[hooks]\nbind = \"127.0.0.1:4748\"\nurl = \"u\"\napi_url = \"x\"\n";
+        let err = load_text("hooks-typo", typo);
+        assert!(matches!(err, Err(ConfigError::Parse { .. })), "{err:?}");
     }
 }

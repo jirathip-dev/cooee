@@ -17,6 +17,10 @@ publish = false
 cooee-core = { path = "crates/cooee-core" }
 cooee-birds = { path = "crates/cooee-birds" }
 cooee-server = { path = "crates/cooee-server" }
+# Pairing and connectors (#3): base64url passkey fields, PKCE pairs, Gmail bodies, P-256 ES256 passkey signatures and the pairing link's QR code.
+base64 = "=0.22.1"
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
+qrcode = { version = "=0.14.1", default-features = false }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 thiserror = "=2.0.21"
@@ -28,6 +32,14 @@ ruzstd = "=0.9.1"
 sha2 = "=0.11.1"
 # shed's API types (approval options, execute keys, sessions): the same crate shed-client re-exports as `proto`.
 shed-proto = "=0.3.0"
+# The keychain (macOS) or 0600 files every secret lives in (#3).
+shed-secrets = "=0.3.0"
+# shed's client, its built-in agent records and the skill library (#3).
+shed-client = "=0.3.0"
+shed-catalog = "=0.3.0"
+shed-skills = "=0.3.0"
+# HMAC-SHA256 for GitHub and webhook routines' signatures (its `hmac` re-export) (#3).
+hkdf = "=0.13.0"
 toml = { version = "=1.2.1", default-features = false, features = ["parse", "serde"] }
 # Surgical config saves: only the touched keys change, comments and layout stay.
 toml_edit = { version = "=0.25.18", default-features = false, features = ["parse", "display"] }

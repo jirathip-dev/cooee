@@ -5,10 +5,15 @@ pub use crate::chat::{
     ChoiceOption, Field, Form, Input, Item, Persona, Series, Summary, Table, Turn, Via,
 };
 pub use crate::config::{Apns, ApnsEnv, Config, ConfigError, Perf, env_var, save_roots};
+pub use crate::devices::{Asking, Claim, Credential, Device, Devices, Peek, label};
 pub use crate::login::{Spec, links, redact};
+pub use crate::profiles::Profile;
+pub use crate::provider::{Entry, Plain, Provider, Providers, agents_fix};
+pub use crate::shed::{Agent, Launch, SHED_MIN_PROTOCOL, Shed, ShedError, Streamed, shed_fix};
 pub use crate::store::{
     FORMAT, Kind, Member, Message, Queued, Reason, Role, RoomTurn, Store, StoreError, Thread,
 };
+pub use shed_client::Calls;
 pub use shed_proto;
 
 pub(crate) fn toml_text(v: &serde_json::Value) -> String {

@@ -4,14 +4,18 @@ use serde::Serialize;
 
 use crate::{Body, Item, Store, StoreError, redact, store::Page};
 
+mod watermark;
+
+pub use watermark::{Beat, Watermark, watermark};
+
 /// At most this many hits a search.
 pub const HITS: usize = 5;
 /// A hit's snippet is at most this many characters.
 pub const SNIPPET: usize = 200;
 /// A read is at most this many characters.
 pub const PAGE: usize = 4000;
-/// A consolidation or heartbeat run reads at most this many characters of new history (#219, #498); #3 ports the
-/// routines' watermarks that mark where each run read to.
+/// A consolidation or heartbeat run reads at most this many characters of new history (#219, #498); a [`Watermark`]
+/// marks where each run read to.
 pub const NEW: usize = 20_000;
 
 /// What `threads` said after line `mark` (ms), a routine's prompts left out: none when nothing was said since, or with `owner`, when the owner said nothing since; else the newest lines that fit in [`NEW`] characters, oldest first, `<thread> <date> <who>: <text>` each, and the newest line's time, the next mark.

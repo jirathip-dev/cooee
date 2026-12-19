@@ -16,7 +16,7 @@ pub fn sha256(data: &[u8]) -> String {
     hex(&sha2::Sha256::digest(data))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut s, b| {
         write!(s, "{b:02x}").ok();
         s

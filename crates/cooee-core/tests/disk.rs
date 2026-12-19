@@ -15,4 +15,19 @@ fn a_patch_changes_only_the_keys_that_differ() {
     assert_eq!(patch(&out, now, now).unwrap(), out);
 }
 
-// #3 (Wave 3) ports `a_routine_save_keeps_the_comments` with the routine book (`routines.toml`).
+#[test]
+fn a_routine_save_keeps_the_comments() {
+    let dir = std::env::temp_dir().join(format!("cooee-disk-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let mine = "# mine\n\n[[routine]]\nid = \"r1\" # first\nname = \"Renewals\"\n\
+                when = \"0 9 * * 1\"\nprompt = \"Renewals due?\"\nplace = { in = \"chat\", thread = \"t-1\" }\n";
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("routines.toml"), mine).unwrap();
+    let file = cooee_core::routines::Routines::new(&dir, &dir);
+    let mut r = file.load().unwrap();
+    r.routines[0].prompt = "Renewals?".to_owned();
+    file.save(&r).unwrap();
+    let now = std::fs::read_to_string(dir.join("routines.toml")).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(now, mine.replace("Renewals due?", "Renewals?"));
+}

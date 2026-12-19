@@ -17,6 +17,10 @@ pub const ID: &str = "chief";
 const CHARACTER: &str = include_str!("chief/CHARACTER.md");
 const INSTRUCTIONS: &str = include_str!("chief/INSTRUCTIONS.md");
 
+mod access;
+
+pub use access::Access;
+
 fn refused(why: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, why.into())
 }
@@ -115,7 +119,7 @@ pub const PERSONA_KEYS: &str =
 /// The only config keys Chief may propose: none starts a program, names a secret, a path or what cooee trusts, opens the server to other hosts, or changes how long an approval waits.
 pub const CHIEF_KEYS: &str = "port auto_update update_channel perf logs history fresh";
 
-/// A change that waits on the owner's card; #3 adds the MCP registry's and persona access constructors.
+/// A change that waits on the owner's card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     McpRemove(String),

@@ -96,7 +96,8 @@ pub struct Agent {
     /// Who may ask it with `ask_persona` (#1000).
     #[serde(skip_serializing_if = "WhoCanMessage::is_anyone")]
     pub who_can_message: WhoCanMessage,
-    /// Pinned to the native app's Home row (#139).
+    /// Pinned to the native app's Home row (#139); unpinned is left out of `agent.toml`, as legacy wrote it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
     /// Retired (#1269): its chat was a list of topics; read and ignored, it has one chat.
     #[serde(skip_serializing)]

@@ -1,7 +1,7 @@
 use std::{fmt::Write as _, fs, path::Path};
 
 use super::{Agent, Style, home, show};
-use crate::memory;
+use crate::{memory, skills};
 
 /// What a setup chat's brief adds (#270).
 pub const SETUP: &str = "This is a setup chat. Interview the owner, one question at a time, about your purpose, \
@@ -41,16 +41,17 @@ impl Agent {
             }
         }
         let mut notes = String::new();
-        // #3 (Wave 3) lists the persona's skills here from its skill folder (`shed-skills`).
-        let skills = section(
-            "Your skills (read one with cooee's skill tool):",
-            String::new(),
-        );
+        let mut skills = String::new();
         if let Some(h) = &home {
             for n in memory::notes(h) {
                 write!(notes, "\n- [{}] {}", n.id, n.text).ok();
             }
+            let listed = skills::folder(h).list().map(|l| l.skills);
+            for s in listed.unwrap_or_default() {
+                write!(skills, "\n- {}: {}", s.name, s.description).ok();
+            }
         }
+        let skills = section("Your skills (read one with cooee's skill tool):", skills);
         let owner = section("About the owner:", owner);
         let notes = section("Your notes (edit them with your remember tool):", notes);
         let routine = home
@@ -89,5 +90,34 @@ mod tests {
         assert!(brief.starts_with("My timezone:\n\nRules:"), "{brief}");
         assert!(!brief.contains("About the owner"), "{brief}");
         assert!(!brief.contains("Your notes"), "{brief}");
+    }
+
+    #[test]
+    fn the_brief_lists_each_skill_by_name_and_description_never_its_body() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-brief-skills-{}", std::process::id())),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+        let skill = dir.join("agents/scout/skills/research");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(dir.join("agents/scout/agent.toml"), "").unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            "---\nname: research\ndescription: Find good sources.\n---\nThe secret steps.\n",
+        )
+        .unwrap();
+        let a = Agent {
+            id: "scout".to_owned(),
+            ..Agent::default()
+        };
+        let brief = a.brief(Some(&dir));
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(
+            brief.contains(
+                "Your skills (read one with cooee's skill tool):\n- research: Find good sources."
+            ),
+            "{brief}"
+        );
+        assert!(!brief.contains("The secret steps"), "{brief}");
     }
 }
