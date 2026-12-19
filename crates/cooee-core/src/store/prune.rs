@@ -60,7 +60,12 @@ impl Store {
                 .execute("DELETE FROM archived WHERE month = ?1", [&m])
                 .map_err(db_err(&self.path))?;
             let path = self.month_path(&m);
-            fs::remove_file(&path).map_err(io_err(&path))?;
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(io_err(&path)(e));
+                }
+                _ => {}
+            }
             total = total.saturating_sub(bytes);
             dropped += 1;
         }
