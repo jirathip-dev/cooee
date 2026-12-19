@@ -8,6 +8,13 @@ publish.workspace = true
 [dependencies]
 cooee-core.workspace = true
 serde.workspace = true
+thiserror.workspace = true
+wgpu = "31"
+pollster = "1"
+
+[dev-dependencies]
+naga = { version = "31", features = ["wgsl-in"] }
+png = "0.18"
 
 [lints]
 workspace = true
