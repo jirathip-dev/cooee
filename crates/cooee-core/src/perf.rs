@@ -3,6 +3,7 @@ use std::{
     fmt::Write as _,
     fs::{self, File, OpenOptions},
     io::{self, Write},
+    os::unix::fs::OpenOptionsExt as _,
     path::Path,
     sync::{Mutex, OnceLock, PoisonError},
     time::{Instant, UNIX_EPOCH},
@@ -35,6 +36,7 @@ pub fn init(data: &Path, slow_ms: u64) -> io::Result<()> {
     let file = OpenOptions::new()
         .create(true)
         .append(true)
+        .mode(0o600)
         .open(data.join(FILE))?;
     LOG.set(Log {
         file: Mutex::new(file),
@@ -297,6 +299,18 @@ pub fn store_table(rows: &[(&str, Vec<u64>)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_is_only_the_owners_to_read() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-perf-log-{}", std::process::id())),
+        );
+        init(&dir, 1000).unwrap();
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &fs::metadata(dir.join(FILE)).unwrap().permissions(),
+        );
+        assert_eq!(mode & 0o777, 0o600);
+    }
 
     #[test]
     #[ignore = "nightly perf gate (local/perf)"]
