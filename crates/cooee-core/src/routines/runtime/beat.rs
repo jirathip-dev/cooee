@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use serde_json::Value;
+use crate::api::RoutineRow;
 
 use super::{Host, Runner};
 use crate::{
@@ -107,7 +107,7 @@ impl<H: Host> Runner<H> {
 
     /// Persona `persona`'s heartbeat as Settings › routines lists it at `now`: its schedule, whether it runs, and its last run.
     #[must_use]
-    pub fn beat(&self, persona: &str, now: u64) -> Option<Value> {
+    pub fn beat(&self, persona: &str, now: u64) -> Option<RoutineRow> {
         let p = agents::find(self.config.as_deref(), &self.data, persona).ok()?;
         let h = p.heartbeat?;
         let key = format!("{HEARTBEAT}-{}", p.id);
@@ -126,8 +126,13 @@ impl<H: Host> Runner<H> {
             },
         );
         let when = h.schedule().map_or_default(|s| s.describe());
-        Some(
-            serde_json::json!({ "id": HEARTBEAT, "name": "Heartbeat", "when": when, "on": h.on && !paused, "next": next }),
-        )
+        Some(RoutineRow {
+            id: HEARTBEAT.to_owned(),
+            name: "Heartbeat".to_owned(),
+            when,
+            on: h.on && !paused,
+            url: None,
+            next: Some(next),
+        })
     }
 }

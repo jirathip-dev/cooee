@@ -30,7 +30,35 @@ pub fn random(n: usize) -> io::Result<Vec<u8>> {
     Ok(b)
 }
 
-/// Replaces `path` with `bytes`, mode 0600: a temp file of its own (named by process and write, so concurrent writers never share one) fsynced and renamed over it.
+/// The lock beside `path`: its whole name and `.lock`, so no sibling of another extension shares it.
+#[must_use]
+pub(crate) fn lock_of(path: &Path) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    name.into()
+}
+
+/// Opens the lock beside `path` ([`lock_of`]), owner-only, to be locked. An older, wider one is narrowed; one this
+/// user can't narrow (another user's) is used as it is, since locking it needs no more. It stays: removing it
+/// while another process waits on it would let a third lock a fresh file.
+pub(crate) fn lock_file(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(path.parent().unwrap_or(path))?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(lock_of(path))?;
+    match lock.set_permissions(fs::Permissions::from_mode(0o600)) {
+        Err(e) if e.kind() != io::ErrorKind::PermissionDenied => Err(e),
+        _ => Ok(lock),
+    }
+}
+
+/// Replaces `path` with `bytes`, mode 0600: a temp file of its own (its whole name plus process and write, so
+/// concurrent writers and same-stem files never share one) fsynced and renamed over it. A failed write leaves no
+/// temp file behind.
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     static WRITES: AtomicU64 = AtomicU64::new(0);
     // A bare file name's parent is "", which can't be opened to sync: it is the current folder.
@@ -40,17 +68,27 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("tmp-{}-{n}", std::process::id()));
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".tmp-{}-{n}", std::process::id()));
+    let tmp = dir.join(name);
+    let placed = place(&tmp, path, bytes);
+    if placed.is_err() {
+        fs::remove_file(&tmp).ok();
+    }
+    placed?;
+    fs::File::open(dir)?.sync_all()
+}
+
+fn place(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut f = fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
-        .open(&tmp)?;
+        .open(tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
-    fs::rename(&tmp, path)?;
-    fs::File::open(dir)?.sync_all()
+    fs::rename(tmp, path)
 }
 
 #[cfg(test)]
@@ -75,6 +113,24 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"[]");
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn a_failed_private_write_leaves_no_temp_file_and_same_stems_stay_apart() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-bytes-tmp-{}", std::process::id())),
+        );
+        // Renaming a file over a folder fails, after the temp file was written.
+        fs::create_dir_all(dir.join("a.txt")).unwrap();
+        assert!(write_private(&dir.join("a.txt"), b"x").is_err());
+        write_private(&dir.join("a.png"), b"p").unwrap();
+        let mut names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a.png", "a.txt"]);
+        assert_eq!(fs::read(dir.join("a.png")).unwrap(), b"p");
     }
 
     #[test]

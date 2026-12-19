@@ -5,14 +5,14 @@ use std::{io, sync::PoisonError};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier as _};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use super::{CHALLENGE_TTL, Headers, Pairing, rp_id};
+use super::{CHALLENGE_TTL, CHALLENGES, Headers, Pairing, rp_id};
 use crate::{Credential, Device, Devices};
 
 /// A `navigator.credentials.get` answer: the passkey's id and its client data, authenticator data and signature, base64url.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assertion {
     /// The credential id.
     pub id: String,
@@ -25,7 +25,7 @@ pub struct Assertion {
 }
 
 /// A `navigator.credentials.create` answer: the passkey's id, its SPKI public key, client data and authenticator data, base64url.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewPasskey {
     /// The credential id.
     pub id: String,
@@ -73,18 +73,30 @@ pub fn signed(key: &[u8], auth: &[u8], client: &[u8], sig: &[u8]) -> bool {
 }
 
 impl Pairing {
-    /// A new challenge, good for 5 minutes (the 32 newest are kept).
+    /// A new challenge for an unpaired caller, good for 5 minutes (the 32 newest such are kept).
     pub fn challenge(&self, now: u64) -> io::Result<String> {
+        self.challenge_by(false, now)
+    }
+
+    /// A new challenge for a paired device, good for 5 minutes: kept apart from the unpaired callers' (the 32
+    /// newest of each are kept), so no flood of open challenges can push out the owner's mid Face ID.
+    pub fn owned_challenge(&self, now: u64) -> io::Result<String> {
+        self.challenge_by(true, now)
+    }
+
+    fn challenge_by(&self, paired: bool, now: u64) -> io::Result<String> {
         let c = B64.encode(crate::random(32)?);
         let mut all = self
             .challenges
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        all.retain(|(_, at)| at + CHALLENGE_TTL > now);
-        if all.len() >= 32 {
-            all.remove(0);
+        all.retain(|(_, at, _)| at + CHALLENGE_TTL > now);
+        if all.iter().filter(|(_, _, p)| *p == paired).count() >= CHALLENGES
+            && let Some(i) = all.iter().position(|(_, _, p)| *p == paired)
+        {
+            all.remove(i);
         }
-        all.push((c.clone(), now));
+        all.push((c.clone(), now, paired));
         Ok(c)
     }
 
@@ -96,7 +108,7 @@ impl Pairing {
             .unwrap_or_else(PoisonError::into_inner);
         let found = all
             .iter()
-            .position(|(c, at)| c == challenge && at + CHALLENGE_TTL > now);
+            .position(|(c, at, _)| c == challenge && at + CHALLENGE_TTL > now);
         found.map(|i| all.remove(i)).is_some()
     }
 

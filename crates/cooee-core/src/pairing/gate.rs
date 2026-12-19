@@ -78,17 +78,20 @@ pub fn pass(
     if !host.is_some_and(|h| ours(names, h)) || origin == Some(false) {
         return Pass::Refused(403, "forbidden: foreign Host or Origin");
     }
-    if OPEN.contains(&path) || path.starts_with("/mcp/agent/") {
-        return Pass::Open;
-    }
+    let open = OPEN.contains(&path) || path.starts_with("/mcp/agent/");
     let found = match h.jar(COOKIE).map(|t| devices.find(t, now)).transpose() {
         Ok(found) => found.flatten(),
+        // An open call still goes through; it is only not known as a paired device's.
+        Err(_) if open => None,
         Err(e) => {
             crate::note!("cooee: devices: {e}");
             return Pass::Refused(503, "cooee can't read its paired devices: try again soon.");
         }
     };
     match found {
+        // An open call from a paired device is still that device's (its passkey challenge is kept apart).
+        Some(d) if open => Pass::Paired(d),
+        None if open => Pass::Open,
         Some(d) => Pass::Paired(d),
         None if PAIR.contains(&path) => Pass::Unpaired,
         None if path == "/stream" || path.starts_with("/stream/") => asking(devices, h, now),

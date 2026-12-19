@@ -19,10 +19,10 @@ const DEFAULT: &str = "default";
 const PROBE: Duration = Duration::from_secs(30);
 
 /// A provider's login as the page sees it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct View {
     /// `running`, `ended` (`why` says how) or `none`.
-    pub state: &'static str,
+    pub state: String,
     /// The terminal's screen, as shed redacts it, while it runs.
     pub screen: String,
     /// The links on the screen.
@@ -140,7 +140,7 @@ impl Logins {
         self.provider(name)?;
         if let Some(screen) = self.running(name).and_then(|t| self.shed.screen(&t).ok()) {
             return Ok(View {
-                state: "running",
+                state: "running".to_owned(),
                 links: links(&screen),
                 screen,
                 why: None,
@@ -152,7 +152,7 @@ impl Logins {
             _ => (None, None),
         };
         Ok(View {
-            state: if why.is_some() { "ended" } else { "none" },
+            state: if why.is_some() { "ended" } else { "none" }.to_owned(),
             screen: String::new(),
             links: Vec::new(),
             why,

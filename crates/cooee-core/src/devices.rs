@@ -60,9 +60,11 @@ struct Request {
     answer: Option<(bool, String)>,
 }
 
-const REQUESTS: usize = 4;
+/// The requests that may wait for an answer at once (another is refused until one is answered, cancelled or runs out).
+pub(crate) const REQUESTS: usize = 4;
 
-const ASK_TTL: u64 = 5 * 60 * 1000;
+/// How long a request holds, in milliseconds.
+pub(crate) const ASK_TTL: u64 = 5 * 60 * 1000;
 
 /// What a new device's claim finds: its request gone (expired, cancelled or never made), still waiting, declined (by which device), or its token.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +86,7 @@ pub enum Peek {
 }
 
 /// An open request as paired devices see it: its id, check word, what asks and when.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asking {
     /// The first 8 hex digits of its claim's hash.
     pub id: String,
@@ -220,8 +222,7 @@ impl Devices {
     }
 
     fn change<T>(&self, f: impl FnOnce(&mut File) -> io::Result<T>) -> io::Result<T> {
-        fs::create_dir_all(self.path.parent().unwrap_or(&self.path))?;
-        let lock = fs::File::create(self.path.with_extension("lock"))?;
+        let lock = crate::bytes::lock_file(&self.path)?;
         lock.lock()?;
         let mut file = self.load()?;
         let out = f(&mut file)?;

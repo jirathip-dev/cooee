@@ -43,6 +43,15 @@ hkdf = "=0.13.0"
 toml = { version = "=1.2.1", default-features = false, features = ["parse", "serde"] }
 # Surgical config saves: only the touched keys change, comments and layout stay.
 toml_edit = { version = "=0.25.18", default-features = false, features = ["parse", "display"] }
+# The HTTP server of cooee serve (#4): pinned as legacy (tokio and flate2 at the versions staging already locks), only the features it uses.
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "matched-path", "original-uri", "query", "tokio"] }
+serde_urlencoded = "=0.7.1"
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "sync"] }
+futures-util = { version = "=0.3.34", default-features = false }
+# Gzip replies: gzip only, no brotli.
+flate2 = "=1.1.11"
+# launchd and systemd jobs: written, loaded and restarted by farrier (#4).
+farrier-service = "=0.1.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

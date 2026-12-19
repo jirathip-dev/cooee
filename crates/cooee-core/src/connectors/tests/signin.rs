@@ -13,6 +13,11 @@ use crate::{
     mcp::{AuthKind, Server},
 };
 
+/// `x` as JSON, to read it as the wire has it.
+fn v(x: impl serde::Serialize) -> serde_json::Value {
+    serde_json::to_value(x).unwrap()
+}
+
 #[derive(Default)]
 struct Fake {
     codes: HashMap<String, (String, String)>,
@@ -108,7 +113,7 @@ const T0: u64 = 1_800_000_000_000;
 const HOUR: u64 = 3_600_000;
 
 fn begin(c: &Connectors, s: &Server, fake: &Mutex<Fake>, code: &str) -> String {
-    let started = c.signin(s, "main", ORIGIN, T0).unwrap();
+    let started = v(c.signin(s, "main", ORIGIN, T0).unwrap());
     let open = started["open"].as_str().unwrap();
     let q = pairs(open.split_once('?').unwrap().1);
     assert_eq!(
@@ -136,7 +141,7 @@ fn signs_in_with_pkce_refreshes_before_expiry_and_signs_out_with_a_revoke() {
     let (data, c, s, fake) = setup("signin", Some(AuthKind::OAuth));
     let state = begin(&c, &s, &fake, "code-1");
     let flow = c.callback(&state, Ok("code-1"), T0 + 1000).unwrap();
-    assert_eq!(c.flow(&flow, T0 + 2000).unwrap()["state"], "signed_in");
+    assert_eq!(v(c.flow(&flow, T0 + 2000).unwrap())["state"], "signed_in");
     assert_eq!(
         c.callback(&state, Ok("code-1"), T0 + 3000),
         None,
@@ -226,7 +231,7 @@ fn a_stale_unknown_or_unchecked_sign_in_is_refused_and_a_refused_refresh_needs_s
         ("another-challenge".to_owned(), String::new()),
     );
     let flow = c.callback(&state, Ok("code-2"), T0).unwrap();
-    let ended = c.flow(&flow, T0).unwrap();
+    let ended = v(c.flow(&flow, T0).unwrap());
     assert_eq!(
         (ended["state"].as_str(), ended["why"].as_str()),
         (
@@ -238,7 +243,7 @@ fn a_stale_unknown_or_unchecked_sign_in_is_refused_and_a_refused_refresh_needs_s
     let state = begin(&c, &s, &fake, "code-3");
     let denied = c.callback(&state, Err("access_denied"), T0).unwrap();
     assert_eq!(
-        c.flow(&denied, T0).unwrap()["why"],
+        v(c.flow(&denied, T0).unwrap())["why"],
         "the service said: access_denied"
     );
 
@@ -250,7 +255,7 @@ fn a_stale_unknown_or_unchecked_sign_in_is_refused_and_a_refused_refresh_needs_s
             .unwrap_err()
             .contains("needs sign-in")
     );
-    let list = c.list(&[s], &[]).unwrap();
+    let list = v(c.list(&[s], &[]).unwrap());
     assert_eq!(
         list["connectors"][0]["accounts"][0]["state"],
         "needs_sign_in"
@@ -262,10 +267,8 @@ fn a_token_is_pasted_once_and_sent_in_its_header() {
     let (data, c, s, _) = setup("token", Some(AuthKind::Token));
     let flow = c
         .signin(&s, "main", ("https://evil.example", "x"), T0)
-        .unwrap()["flow"]
-        .as_str()
         .unwrap()
-        .to_owned();
+        .flow;
     assert!(c.paste("acme", &flow, "line\nbreak", T0).is_err());
     c.paste("acme", &flow, "tok-1", T0).unwrap();
     assert!(
@@ -303,7 +306,7 @@ fn a_flow_exchanging_its_code_still_waits() {
     let (_data, c, s, fake) = setup("exchanging", Some(AuthKind::OAuth));
     let state = begin(&c, &s, &fake, "code-1");
     let flow = c.taken(&state, T0 + 1000).unwrap();
-    let now = c.flow(&flow, T0 + 1000).unwrap();
+    let now = v(c.flow(&flow, T0 + 1000).unwrap());
     assert_eq!(
         (now["state"].as_str(), now["why"].as_str()),
         (Some("waiting"), None)
@@ -316,7 +319,7 @@ fn a_refresh_the_server_is_too_busy_for_keeps_the_account_signed_in() {
     let state = begin(&c, &s, &fake, "code-1");
     c.callback(&state, Ok("code-1"), T0).unwrap();
     let state_of = |c: &Connectors| {
-        c.list(std::slice::from_ref(&s), &[]).unwrap()["connectors"][0]["accounts"][0]["state"]
+        v(c.list(std::slice::from_ref(&s), &[]).unwrap())["connectors"][0]["accounts"][0]["state"]
             .clone()
     };
     fake.lock().unwrap().refresh_down = true;

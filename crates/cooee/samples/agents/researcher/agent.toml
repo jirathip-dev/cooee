@@ -1,0 +1,13 @@
+name = "Researcher"
+agent = "claude-acp"
+cards = "show"
+
+[purpose]
+role = "Researcher"
+use = "deep reading on any topic, with sources, and notes or tables you can keep"
+
+[[mcp]]
+server = "search"
+
+[[mcp]]
+server = "fetch"

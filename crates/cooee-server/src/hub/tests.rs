@@ -1,0 +1,90 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use cooee_core::shed_proto::{ApprovalOption, Event, EventKind};
+use cooee_core::{Config, Shed, api::StreamEvent};
+use serde_json::json;
+use tokio::sync::broadcast;
+
+use super::*;
+
+pub(super) fn hub(dir: &Path) -> Arc<Hub> {
+    hub_on(dir, &dir.join("no-shed-dir"))
+}
+
+pub(super) fn hub_on(dir: &Path, shed_dir: &Path) -> Arc<Hub> {
+    let shed = Shed::new(Some(shed_dir));
+    Hub::open(Seed {
+        shed,
+        providers: cooee_core::Providers::default(),
+        data: &dir.join("data"),
+        config: &Config::default(),
+    })
+    .unwrap()
+}
+
+pub(super) fn scratch(name: &str) -> PathBuf {
+    let dir = crate::scratch::owned(
+        std::env::temp_dir().join(format!("cooee-hub-{name}-{}", std::process::id())),
+    );
+    fs::remove_dir_all(&dir).ok();
+    fs::create_dir_all(dir.join("data/threads")).unwrap();
+    dir
+}
+
+pub(super) fn seed(dir: &Path, id: &str, lines: &str) {
+    let threads = dir.join("data/threads");
+    let meta = json!({ "format": 1, "thread": { "id": id, "title": id, "messages": [], "terminal": format!("cooee-{id}") } });
+    fs::write(threads.join(format!("{id}.json")), meta.to_string()).unwrap();
+    fs::write(threads.join(format!("{id}.jsonl")), lines).unwrap();
+}
+
+pub(super) fn event(id: &str, seq: u64, kind: EventKind) -> Event {
+    Event {
+        seq,
+        name: format!("cooee-{id}"),
+        labels: BTreeMap::new(),
+        kind,
+        replay: false,
+        parent: None,
+    }
+}
+
+pub(super) fn texts(rx: &mut broadcast::Receiver<Out>) -> Vec<Out> {
+    std::iter::from_fn(|| rx.try_recv().ok()).collect()
+}
+
+pub(super) fn joined(outs: &[Out]) -> String {
+    outs.iter()
+        .filter_map(|o| match &o.event {
+            StreamEvent::Text(t) => Some(t.text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(super) fn text(t: &str) -> EventKind {
+    EventKind::Text {
+        text: t.into(),
+        parent_call: None,
+    }
+}
+
+pub(super) fn ask(
+    id: String,
+    tool: String,
+    options: Vec<ApprovalOption>,
+    call: Option<serde_json::Value>,
+) -> EventKind {
+    EventKind::ApprovalRequest {
+        id,
+        tool,
+        options,
+        call,
+        parent_call: None,
+    }
+}

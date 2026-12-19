@@ -124,7 +124,8 @@ impl Turn {
 }
 
 /// One row of the thread list.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Summary {
     /// The thread's id.
     pub id: String,

@@ -125,7 +125,7 @@ pub fn used(data: &Path, name: &str, persona: &str) -> io::Result<()> {
 }
 
 /// A saved secret as the Secrets sheet lists it: its name, whose it is, who used it and when; never its value.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Listed {
     /// The name it is saved under (`FLIGHTS_KEY`, `coder.SITE_KEY`, `connector.linear.main`).
     pub key: String,

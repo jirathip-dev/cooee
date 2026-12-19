@@ -5,7 +5,7 @@
 mod tests;
 mod tokens;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Summary, shed_proto::ApprovalOption};
 
@@ -20,7 +20,7 @@ pub enum Event {
 }
 
 /// The one Live Activity's state: the top thread, ranked asks › failed › running, and the rest as `+N`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shown {
     /// `ask`, `failed`, `running` or `ended`.
     pub kind: String,
@@ -114,7 +114,7 @@ pub fn due(sent: Option<&(Shown, u64)>, next: Option<&Shown>, now: u64) -> Optio
 }
 
 /// One row of the glance: a thread that needs you or runs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Glanced {
     /// The thread it opens.
     pub thread: String,
@@ -137,7 +137,7 @@ pub struct Glanced {
 }
 
 /// An open approval card: its item, what it asks and the options it offers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {
     /// The card's item id: an answer names it, so it never lands on a later card.
     pub item: u64,
@@ -148,7 +148,7 @@ pub struct Pending {
 }
 
 /// What the widgets show (`GET /glance`): the asks and what runs, as of `at`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Overview {
     /// When it was read, in Unix milliseconds.
     pub at: u64,

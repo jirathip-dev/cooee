@@ -1,8 +1,7 @@
-use serde_json::{Value, json};
-
 use super::{Auth, Connectors, Entry, Target, Tools, accounts::State, calls};
 use crate::{
     agents::Agent,
+    api::{AccountRow, ConnectorRow, ConnectorsSheet, ToolsRow},
     mcp::{Pick, Server, Source},
 };
 
@@ -31,18 +30,29 @@ fn shown(e: &Entry) -> Shown<'_> {
 fn row(
     (name, e, (source, url, auth)): Shown<'_>,
     tools: &Tools,
-    (enabled, accounts): (bool, Vec<Value>),
-) -> Value {
+    (enabled, accounts): (bool, Vec<AccountRow>),
+) -> ConnectorRow {
     let host = url
         .split_once("://")
         .map_or("", |(_, r)| r.split('/').next().unwrap_or_default());
-    json!({
-        "name": name, "label": e.map_or(name.as_str(), |e| &e.label),
-        "publisher": e.map_or("", |e| &e.publisher), "source": source, "reviewed": e.is_some(),
-        "host": host, "leaves": e.map_or("", |e| &e.leaves), "checked": e.map(|e| e.reviewed.to_string()),
-        "auth": auth, "enabled": enabled, "accounts": accounts,
-        "tools": { "read": tools.read, "write": tools.write, "never": tools.never },
-    })
+    ConnectorRow {
+        label: e.map_or(name.as_str(), |e| &e.label).to_owned(),
+        publisher: e.map_or("", |e| &e.publisher).to_owned(),
+        source: source.to_owned(),
+        reviewed: e.is_some(),
+        host: host.to_owned(),
+        leaves: e.map_or("", |e| &e.leaves).to_owned(),
+        checked: e.map(|e| e.reviewed.to_string()),
+        auth: auth.to_owned(),
+        enabled,
+        accounts,
+        tools: ToolsRow {
+            read: tools.read.clone(),
+            write: tools.write.clone(),
+            never: tools.never.clone(),
+        },
+        name,
+    }
 }
 
 fn source(s: &Server) -> Shown<'_> {
@@ -62,20 +72,20 @@ fn source(s: &Server) -> Shown<'_> {
 impl Connectors {
     /// The Connectors sheet: the catalogue, and each registry server with its accounts and the personas that use
     /// each.
-    pub fn list(&self, servers: &[Server], personas: &[Agent]) -> Result<Value, String> {
+    pub fn list(&self, servers: &[Server], personas: &[Agent]) -> Result<ConnectorsSheet, String> {
         let file = self.load()?;
-        let catalogue: Vec<Value> = super::catalogue()
+        let catalogue: Vec<ConnectorRow> = super::catalogue()
             .iter()
             .map(|e| row(shown(e), &e.tools, (false, Vec::new())))
             .collect();
         let mut connectors = Vec::new();
         for s in servers {
-            let used = |account: &str| -> Vec<&str> {
+            let used = |account: &str| -> Vec<String> {
                 let pick = |m: &Pick| m.server == s.name && m.account.as_deref() == Some(account);
                 personas
                     .iter()
                     .filter(|p| p.mcp.iter().any(pick))
-                    .map(|p| p.name.as_str())
+                    .map(|p| p.name.clone())
                     .collect()
             };
             let accounts = file
@@ -85,14 +95,23 @@ impl Connectors {
                 .map(|a| {
                     let (state, why) = match &a.state {
                         State::SignedIn => ("signed_in", None),
-                        State::NeedsSignIn { why } => ("needs_sign_in", Some(why)),
+                        State::NeedsSignIn { why } => ("needs_sign_in", Some(why.clone())),
                     };
-                    json!({ "name": a.name, "state": state, "why": why, "scopes": a.scopes, "since": a.since,
-                            "personas": used(&a.name) })
+                    AccountRow {
+                        name: a.name.clone(),
+                        state: state.to_owned(),
+                        why,
+                        scopes: a.scopes.clone(),
+                        since: a.since,
+                        personas: used(&a.name),
+                    }
                 })
                 .collect();
             connectors.push(row(source(s), &calls::tools(s), (s.enabled, accounts)));
         }
-        Ok(json!({ "catalogue": catalogue, "connectors": connectors }))
+        Ok(ConnectorsSheet {
+            catalogue,
+            connectors,
+        })
     }
 }

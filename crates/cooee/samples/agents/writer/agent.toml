@@ -1,0 +1,7 @@
+name = "Writer"
+agent = "claude-acp"
+cards = "show"
+
+[purpose]
+role = "Writer"
+use = "drafting and editing emails, posts, letters and documents"

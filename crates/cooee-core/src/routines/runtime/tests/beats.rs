@@ -92,13 +92,10 @@ fn a_heartbeat_reads_what_is_new_as_the_persona_and_pushes_once_on_notify() {
     );
     let row = r.beat("ada", MON + HOUR + MIN).unwrap();
     assert_eq!(
-        row["next"],
+        row.next.as_deref().unwrap(),
         "last run 2024-11-11 01:01: read 1 new lines, 13 characters · pushed"
     );
-    assert_eq!(
-        (row["when"].as_str(), row["on"].as_bool()),
-        (Some("0 * * * *"), Some(true))
-    );
+    assert_eq!((row.when.as_str(), row.on), ("0 * * * *", true));
 }
 
 #[test]

@@ -33,7 +33,7 @@ pub struct Note {
 }
 
 /// A `remember` (#216): drop the notes in `forget`, then add `text`, or put it in place of note `replaces`.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Edit {
     /// The note's text.

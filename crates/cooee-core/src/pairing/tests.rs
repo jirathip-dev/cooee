@@ -177,3 +177,75 @@ fn a_pairing_link_carries_its_code_as_a_qr_code_for_this_host() {
     );
     assert!(d.code_open(1).unwrap());
 }
+
+#[test]
+fn each_address_makes_only_so_many_requests_to_pair_while_one_holds() {
+    use crate::devices::ASK_TTL;
+    let pairing = Pairing::default();
+    for _ in 0..ASKS_EACH {
+        assert_eq!(pairing.may_ask("1.2.3.4", 1), Ok(()));
+    }
+    assert_eq!(pairing.may_ask("1.2.3.4", 1), Err(ASK_TTL / 1000));
+    assert_eq!(
+        pairing.may_ask("5.6.7.8", 1),
+        Ok(()),
+        "another address is apart"
+    );
+    pairing.unask("1.2.3.4", 1);
+    assert_eq!(
+        pairing.may_ask("1.2.3.4", 2),
+        Ok(()),
+        "a request never made is given back"
+    );
+    assert!(pairing.may_ask("1.2.3.4", 2).is_err());
+    assert_eq!(pairing.may_ask("1.2.3.4", ASK_TTL + 1), Ok(()));
+}
+
+#[test]
+fn an_ipv6_caller_is_counted_by_its_slash_64_but_a_tailnet_device_by_itself() {
+    use super::bucket;
+    let from = |f| Headers {
+        forwarded: Some(f),
+        ..Headers::default()
+    };
+    let a = from("2001:db8:1:2:aaaa::1").client();
+    assert_eq!(a, "2001:db8:1:2::/64");
+    assert_eq!(a, from("2001:db8:1:2:bbbb:cccc:dddd:eeee").client());
+    assert_ne!(a, from("2001:db8:1:3::1").client());
+    let tailnet = "fd7a:115c:a1e0:ab12:4843:cd96:626b:430b";
+    assert_eq!(bucket(tailnet), tailnet);
+    assert_ne!(
+        bucket(tailnet),
+        bucket("fd7a:115c:a1e0:ab12:4843:cd96:626b:430c")
+    );
+    assert_eq!(bucket("::ffff:10.0.0.7"), "10.0.0.7");
+    assert_eq!(bucket("203.0.113.2"), "203.0.113.2");
+    assert_eq!(bucket("not an address"), "not an address");
+    let p = Pairing::default();
+    for _ in 0..ASKS_EACH {
+        assert_eq!(p.may_ask(&from("2001:db8::1").client(), 1), Ok(()));
+    }
+    assert!(
+        p.may_ask(&from("2001:db8::2").client(), 1).is_err(),
+        "a fresh address in the same /64 gets no fresh count"
+    );
+}
+
+#[test]
+fn cancelling_a_request_frees_its_place_but_not_the_callers_count_so_it_cant_notify_without_end() {
+    let dir = crate::scratch::owned(
+        std::env::temp_dir().join(format!("cooee-pairing-cancel-{}", std::process::id())),
+    );
+    std::fs::remove_dir_all(&dir).ok();
+    let (d, p) = (Devices::new(&dir), Pairing::default());
+    for at in 1..=ASKS_EACH as u64 {
+        assert_eq!(p.may_ask("1.2.3.4", at), Ok(()));
+        let (_, claim) = d.ask("Mozilla (iPad)", at).unwrap().unwrap();
+        d.cancel(&claim).unwrap();
+    }
+    assert_eq!(d.asking(9).unwrap(), [], "the store's places are free");
+    assert!(
+        p.may_ask("1.2.3.4", 9).is_err(),
+        "the caller's count still holds"
+    );
+}

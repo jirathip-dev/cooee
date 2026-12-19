@@ -18,13 +18,27 @@ fn another_process_waits_while_a_change_is_in_progress() {
     let d = scratch("lock");
     d.pair(0).unwrap();
     let other = d.change(|_| {
-        let lock = fs::File::create(d.path.with_extension("lock"))?;
+        let lock = fs::File::create(crate::bytes::lock_of(&d.path))?;
         Ok(lock.try_lock())
     });
     assert!(
         matches!(other.unwrap(), Err(fs::TryLockError::WouldBlock)),
         "the CLI's approve can't land between the server's load and save"
     );
+}
+
+#[test]
+fn the_lock_is_owner_only_named_after_the_whole_file_and_an_older_wide_one_is_narrowed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = |p: &std::path::Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let d = scratch("lock-mode");
+    let lock = crate::bytes::lock_of(&d.path);
+    assert_eq!(lock.file_name().unwrap(), "devices.json.lock");
+    d.pair(0).unwrap();
+    assert_eq!(mode(&lock), 0o600);
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o644)).unwrap();
+    d.pair(1).unwrap();
+    assert_eq!(mode(&lock), 0o600);
 }
 
 #[test]
@@ -71,7 +85,7 @@ fn expired_and_guessed_codes_are_refused() {
 #[test]
 fn a_request_waits_for_an_answer_then_pairs_once_or_is_declined() {
     let d = scratch("request");
-    let (word, claim) = d.ask("Mozilla/5.0 (iPad)", 0).unwrap();
+    let (word, claim) = d.ask("Mozilla/5.0 (iPad)", 0).unwrap().unwrap();
     assert_eq!(word.split(' ').count(), 2);
     assert_eq!(d.collect(&claim, 1).unwrap(), Claim::Waiting);
     let open = d.asking(1).unwrap();
@@ -102,7 +116,7 @@ fn a_request_waits_for_an_answer_then_pairs_once_or_is_declined() {
     let disk = fs::read_to_string(&d.path).unwrap();
     assert!(!disk.contains(&claim) && !disk.contains(&token), "{disk}");
 
-    let (_, claim) = d.ask("x", 0).unwrap();
+    let (_, claim) = d.ask("x", 0).unwrap().unwrap();
     let id = d.asking(0).unwrap()[0].id.clone();
     assert!(d.answer(&id, false, "iPhone", 1).unwrap());
     assert!(!d.answer(&id, true, "iPhone", 1).unwrap(), "answered once");
@@ -112,17 +126,31 @@ fn a_request_waits_for_an_answer_then_pairs_once_or_is_declined() {
     );
     assert_eq!(d.collect(&claim, 2).unwrap(), Claim::Gone);
 
-    let (_, claim) = d.ask("x", 0).unwrap();
+    let (_, claim) = d.ask("x", 0).unwrap().unwrap();
     assert_eq!(d.asking(ASK_TTL).unwrap(), []);
     assert_eq!(d.collect(&claim, ASK_TTL).unwrap(), Claim::Gone);
-    let (_, claim) = d.ask("x", 0).unwrap();
+    let (_, claim) = d.ask("x", 0).unwrap().unwrap();
     d.cancel(&claim).unwrap();
     assert_eq!(d.collect(&claim, 1).unwrap(), Claim::Gone);
-    let first = d.ask("x", 0).unwrap().1;
-    for _ in 0..REQUESTS {
-        d.ask("x", 0).unwrap();
+}
+
+#[test]
+fn a_full_list_of_waiting_requests_refuses_another_and_keeps_the_first() {
+    let d = scratch("asks-full");
+    let first = d.ask("x", 0).unwrap().unwrap().1;
+    for _ in 1..REQUESTS {
+        d.ask("x", 0).unwrap().unwrap();
     }
-    assert_eq!(d.collect(&first, 1).unwrap(), Claim::Gone);
+    assert_eq!(d.ask("x", 1).unwrap(), Err(ASK_TTL / 1000));
+    assert_eq!(d.collect(&first, 1).unwrap(), Claim::Waiting);
+    // An answered or cancelled request frees its place.
+    let id = d.asking(1).unwrap()[0].id.clone();
+    assert!(d.answer(&id, false, "iPhone", 1).unwrap());
+    let (_, other) = d.ask("x", 1).unwrap().unwrap();
+    assert!(d.ask("x", 1).unwrap().is_err());
+    d.cancel(&other).unwrap();
+    assert!(d.ask("x", 1).unwrap().is_ok());
+    assert!(d.ask("x", ASK_TTL).unwrap().is_ok(), "the first ran out");
 }
 
 #[test]

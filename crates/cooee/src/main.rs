@@ -1,6 +1,72 @@
-//! Cooee CLI entry point (`setup`, `serve`, `pair`, `perf`).
+//! The `cooee` CLI: `setup`, `serve`, `pair`, `perf`, `doctor` and the rest of its commands (see `cmd`).
 
-fn main() {
-    let status = cooee_server::health();
-    assert!(status.ok);
+#![forbid(unsafe_code)]
+
+use std::{env, process::ExitCode};
+
+use cli::{Failed, Invocation};
+
+mod cli;
+mod cmd;
+mod devices;
+mod doctor;
+mod keychain;
+mod service;
+mod setup;
+mod update;
+
+fn usage_line() -> String {
+    let parts: Vec<&str> = cmd::ALL.iter().map(|c| c.usage).collect();
+    format!(
+        "usage: cooee <{}> [--instance <name>] [--config <file>] | cooee --version",
+        parts.join(" | ")
+    )
+}
+
+fn named(instance: &str) -> bool {
+    !instance.is_empty()
+        && instance
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn main() -> ExitCode {
+    let usage = usage_line();
+    let flags = cmd::ALL.iter().flat_map(|c| c.flags);
+    let inv = match Invocation::parse(env::args().skip(1).collect(), flags, usage.clone()) {
+        Ok(inv) => inv,
+        Err(failed) => return exit(Err(failed), &usage),
+    };
+    if !named(inv.instance()) {
+        cooee_core::note!("cooee: an instance name is lowercase letters, digits and `-`");
+        return ExitCode::from(2);
+    }
+    let result = match inv.words().as_slice() {
+        ["--version" | "-V"] => return update::version(),
+        ["--help" | "-h"] => {
+            cooee_core::say!("{usage}");
+            return ExitCode::SUCCESS;
+        }
+        [word, ..] => cmd::ALL
+            .iter()
+            .find(|c| c.name == *word)
+            .map_or(Err(Failed::Usage), |c| (c.run)(&inv)),
+        [] => Err(Failed::Usage),
+    };
+    exit(result, &usage)
+}
+
+fn exit(result: Result<(), Failed>, usage: &str) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failed::Usage) => {
+            cooee_core::note!("{usage}");
+            ExitCode::from(2)
+        }
+        Err(Failed::Because(e)) => {
+            cooee_core::note!("cooee: {e}");
+            ExitCode::FAILURE
+        }
+        Err(Failed::Exit(code)) => code,
+    }
 }

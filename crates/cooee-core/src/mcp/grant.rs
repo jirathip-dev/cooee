@@ -43,13 +43,23 @@ pub fn token(key: &str, thread: &str) -> String {
     crate::sha256(format!("{key}:{thread}").as_bytes())
 }
 
-/// cooee's MCP key at `path` (`mcp.key`): made once (32 random bytes, hashed), owner-only; made again when the file
-/// is empty or too short to be one, so no thread's token is ever predictable.
+/// cooee's MCP key at `path` (`mcp.key`): made once (32 random bytes, hashed), owner-only, and read back exactly as
+/// stored (a trailing newline too) so every thread's token stays the same across upgrades; made again only when
+/// the file is empty or too short to be one, whose tokens could be guessed. A lock beside it (`mcp.key.lock`,
+/// owner-only) lets only one of two cooees starting together make it.
 pub fn key(path: &Path) -> io::Result<String> {
-    if let Ok(k) = fs::read_to_string(path)
-        && k.trim().len() >= 64
-    {
-        return Ok(k.trim().to_owned());
+    let read = || {
+        fs::read_to_string(path)
+            .ok()
+            .filter(|k| k.trim().len() >= 64)
+    };
+    if let Some(k) = read() {
+        return Ok(k);
+    }
+    let lock = crate::bytes::lock_file(path)?;
+    lock.lock()?;
+    if let Some(k) = read() {
+        return Ok(k);
     }
     let k = crate::sha256(&crate::random(32)?);
     crate::write_private(path, k.as_bytes())?;
@@ -113,9 +123,7 @@ pub(super) fn post(var: &str, path: &str, body: &Value) -> Result<String, String
     let (url, token) = var
         .split_once(' ')
         .ok_or(format!("{VAR} is `<url> <token>`"))?;
-    let host = url
-        .strip_prefix("http://")
-        .ok_or("cooee's URL is http://host:port")?;
+    let (host, path) = target(url, path)?;
     let body = body.to_string();
     let mut s = TcpStream::connect(host).map_err(|e| format!("cooee at {url}: {e}"))?;
     s.set_read_timeout(Some(Duration::from_secs(630)))
@@ -136,10 +144,48 @@ pub(super) fn post(var: &str, path: &str, body: &Value) -> Result<String, String
     }
 }
 
+/// The host to reach `url` at, and `path` below its base (`http://127.0.0.1:4747/api/v1` + `/mcp/agent/x`).
+fn target<'a>(url: &'a str, path: &str) -> Result<(&'a str, String), String> {
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or("cooee's URL is http://host:port")?;
+    let (host, base) = rest.split_once('/').unwrap_or((rest, ""));
+    let base = base.trim_end_matches('/');
+    let path = if base.is_empty() {
+        path.to_owned()
+    } else {
+        format!("/{base}{path}")
+    };
+    Ok((host, path))
+}
+
 pub(super) fn grant(server: &str, thread: &str) -> Result<Grant, String> {
     let g = ask(
         "/mcp/agent/grant",
         &json!({ "thread": thread, "server": server }),
     )?;
     serde_json::from_value(g).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::target;
+
+    #[test]
+    fn a_call_goes_below_the_urls_base_path() {
+        let at = |url| target(url, "/mcp/agent/grant").unwrap();
+        assert_eq!(
+            at("http://127.0.0.1:1/api/v1"),
+            ("127.0.0.1:1", "/api/v1/mcp/agent/grant".to_owned())
+        );
+        assert_eq!(
+            at("http://127.0.0.1:1/api/v1/"),
+            ("127.0.0.1:1", "/api/v1/mcp/agent/grant".to_owned())
+        );
+        assert_eq!(
+            at("http://127.0.0.1:1"),
+            ("127.0.0.1:1", "/mcp/agent/grant".to_owned())
+        );
+        assert!(target("https://x", "/y").is_err());
+    }
 }

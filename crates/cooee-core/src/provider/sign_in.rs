@@ -3,7 +3,7 @@
 use crate::shed_proto;
 
 /// An account's sign-in state as cooee surfaces it, derived from shed's `flow` and `drift`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AccountSignIn {
     SignedOut,

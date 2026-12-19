@@ -153,7 +153,7 @@ pub struct Ask {
 }
 
 /// Settings › routines' edit: each field given is changed.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Edit {
     /// A new name.
     pub name: Option<String>,

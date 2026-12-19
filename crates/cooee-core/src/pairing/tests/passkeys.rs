@@ -159,3 +159,18 @@ fn a_ceremony_needs_its_kind_an_open_challenge_this_site_and_face_id() {
     );
     assert_eq!(d.passkeys().unwrap(), []);
 }
+
+#[test]
+fn a_flood_of_open_challenges_keeps_a_paired_devices_challenge() {
+    let pairing = Pairing::default();
+    let owner = pairing.owned_challenge(1).unwrap();
+    let first_open = pairing.challenge(1).unwrap();
+    for _ in 0..CHALLENGES * 4 {
+        pairing.challenge(1).unwrap();
+    }
+    assert!(
+        !pairing.take(&first_open, 1),
+        "open ones push each other out"
+    );
+    assert!(pairing.take(&owner, 1), "but not the owner's");
+}

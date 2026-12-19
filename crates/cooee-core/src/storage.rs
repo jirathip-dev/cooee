@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// What one retention pass did (#364, #1337).
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Retained {
     /// Items moved to the archive or trimmed.
     pub items: usize,
@@ -12,7 +12,7 @@ pub struct Retained {
 }
 
 /// What the data folder holds (#1337): `cooee.db`, the archive and the uploaded files.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Storage {
     /// `cooee.db` and its write-ahead log, in bytes.
     pub hot_db_bytes: u64,

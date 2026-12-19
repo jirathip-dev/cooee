@@ -1,12 +1,29 @@
 [package]
 name = "cooee-server"
+description = "cooee's HTTP server: the typed /api/v1 domain API, its SSE events, pairing and push."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum.workspace = true
+base64.workspace = true
+cooee-core.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
+p256.workspace = true
+qrcode = { workspace = true, features = ["svg"] }
 serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "signal", "time"] }
+
+[dev-dependencies]
+shed-client = { workspace = true, features = ["fake"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [lints]
 workspace = true

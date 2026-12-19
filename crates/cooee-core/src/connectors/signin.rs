@@ -1,5 +1,4 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use serde_json::{Value, json};
 
 use super::{
     Auth, Client as Kind, Connectors, HttpsUrl, Name, TEN_MINUTES,
@@ -8,7 +7,10 @@ use super::{
     lock, text,
     tokens::{self, Credential, Refused, Secret},
 };
-use crate::mcp::Server;
+use crate::{
+    api::{FlowState, SignInStart},
+    mcp::Server,
+};
 
 struct Started {
     state: Secret,
@@ -78,7 +80,7 @@ impl Connectors {
         account: &str,
         (origin, host): (&str, &str),
         now: u64,
-    ) -> Result<Value, String> {
+    ) -> Result<SignInStart, String> {
         let account = Name::try_from(account)?.as_str().to_owned();
         let (url, way, auth) = discover::target(s)?;
         let id = random(16)?;
@@ -94,7 +96,11 @@ impl Connectors {
             Auth::None => return Err(format!("{} needs no sign-in", s.name)),
             Auth::Token { help, .. } => {
                 self.start(flow(Pending::Token), now);
-                return Ok(json!({ "flow": id, "help": help }));
+                return Ok(SignInStart {
+                    flow: id,
+                    help: Some(help),
+                    ..SignInStart::default()
+                });
             }
             Auth::OAuth {
                 issuer,
@@ -125,7 +131,12 @@ impl Connectors {
             scopes,
         };
         self.start(flow(Pending::OAuth(Box::new(started))), now);
-        Ok(json!({ "flow": id, "open": open, "until": "cooee" }))
+        Ok(SignInStart {
+            flow: id,
+            help: None,
+            open: Some(open),
+            until: Some("cooee".to_owned()),
+        })
     }
 
     fn signed_in(
@@ -194,7 +205,7 @@ impl Connectors {
 
     /// Sign-in `id`'s state: `waiting` (also while its code is exchanged), `signed_in` or `failed` (and why).
     #[must_use]
-    pub fn flow(&self, id: &str, now: u64) -> Option<Value> {
+    pub fn flow(&self, id: &str, now: u64) -> Option<FlowState> {
         let flows = lock(&self.flows);
         let f = flows.iter().find(|f| f.id == id)?;
         let (state, why) = match &f.ended {
@@ -206,7 +217,12 @@ impl Connectors {
             }
             None => ("waiting", None),
         };
-        Some(json!({ "state": state, "connector": f.connector, "account": f.account, "why": why }))
+        Some(FlowState {
+            state: state.to_owned(),
+            connector: f.connector.clone(),
+            account: f.account.clone(),
+            why: why.map(str::to_owned),
+        })
     }
 
     /// Takes the flow waiting for `state` as [`Self::callback`] does, without exchanging its code: its id.

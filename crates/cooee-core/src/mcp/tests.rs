@@ -211,7 +211,7 @@ fn a_server_with_the_wrong_fields_for_its_source_is_refused() {
 }
 
 #[test]
-fn an_empty_or_short_mcp_key_is_made_again_so_no_token_is_predictable() {
+fn a_weak_mcp_key_is_made_again_and_a_kept_one_is_read_as_stored() {
     let dir = crate::scratch::owned(
         std::env::temp_dir().join(format!("cooee-mcp-key-{}", std::process::id())),
     );
@@ -224,4 +224,43 @@ fn an_empty_or_short_mcp_key_is_made_again_so_no_token_is_predictable() {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), k, "it is saved");
         assert_eq!(super::key(&path).unwrap(), k, "and kept");
     }
+    // An older cooee's key, newline and all, keeps the tokens its running agents hold.
+    let older = format!("{}\n", "a".repeat(64));
+    std::fs::write(&path, &older).unwrap();
+    assert_eq!(super::key(&path).unwrap(), older);
+    // Two cooees starting together make one key.
+    std::fs::remove_file(&path).unwrap();
+    let made: Vec<String> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..8)
+            .map(|_| s.spawn(|| super::key(&path).unwrap()))
+            .collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    assert!(made.iter().all(|k| *k == made[0]), "{made:?}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), made[0]);
+    // The lock beside it is owner-only, like the key.
+    assert_eq!(mode(&crate::bytes::lock_of(&path)), 0o600);
+}
+
+fn mode(path: &std::path::Path) -> u32 {
+    let meta = std::fs::metadata(path).unwrap();
+    std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o777
+}
+
+#[test]
+fn an_older_wide_mcp_key_lock_is_made_owner_only_and_a_sibling_has_its_own() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = crate::scratch::owned(
+        std::env::temp_dir().join(format!("cooee-mcp-lock-{}", std::process::id())),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mcp.key");
+    let lock = crate::bytes::lock_of(&path);
+    assert_eq!(lock, dir.join("mcp.key.lock"));
+    assert_ne!(lock, crate::bytes::lock_of(&dir.join("mcp.other")));
+    std::fs::write(&lock, "").unwrap();
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(mode(&lock), 0o644);
+    super::key(&path).unwrap();
+    assert_eq!(mode(&lock), 0o600);
 }

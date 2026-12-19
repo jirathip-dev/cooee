@@ -68,12 +68,22 @@ fn an_unpaired_device_gets_only_the_pairing_calls_its_screens_and_its_open_reque
     };
     assert_eq!(go(&stranger, "/pair"), Pass::Open);
     assert_eq!(go(&stranger, "/mcp/agent/x"), Pass::Open);
+    let token = d.claim(&d.pair(1).unwrap(), "x", 1).unwrap().unwrap();
+    let jar = format!("cooee={token}");
+    let mine = Headers {
+        cookie: Some(&jar),
+        ..stranger
+    };
+    assert!(
+        matches!(go(&mine, "/passkey/challenge"), Pass::Paired(_)),
+        "an open call from a paired device is its"
+    );
     assert_eq!(go(&stranger, "/screens/pair"), Pass::Unpaired);
     assert_eq!(
         go(&stranger, "/stream"),
         Pass::Refused(401, "pair this device first")
     );
-    let (_, claim) = d.ask("x", 1).unwrap();
+    let (_, claim) = d.ask("x", 1).unwrap().unwrap();
     let asks = format!("cooee_claim={claim}");
     let asking = Headers {
         cookie: Some(&asks),

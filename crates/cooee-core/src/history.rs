@@ -89,7 +89,7 @@ pub(crate) fn date(ms: u64) -> String {
 }
 
 /// A message a search found: its thread and item, its time (Unix ms), who said it (`owner`, `reply` or the speaker), a snippet of it and each typed word's place in the snippet (character ranges).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Hit {
     pub thread: String,
     pub item: u64,

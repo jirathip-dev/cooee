@@ -1,0 +1,155 @@
+use std::fs;
+
+use cooee_core::api::StreamEvent;
+use cooee_core::shed_proto::{ApprovalOption, EventKind};
+use serde_json::json;
+
+use super::super::tests::{ask, event, hub, scratch};
+use super::super::*;
+
+#[test]
+fn a_rooms_row_names_its_last_speaker() {
+    let dir = scratch("speaker");
+    let threads = dir.join("data/threads");
+    let room = json!({ "format": 1, "thread": { "id": "room", "title": "Kestrel", "messages": [], "kind": "room",
+        "members": [{ "persona": "ada" }, { "persona": "bo" }] } });
+    fs::write(threads.join("room.json"), room.to_string()).unwrap();
+    let line = |id: u64, speaker: &str, kind: &str| {
+        json!({ "id": id, "at": id, "speaker": speaker, "kind": kind, "text": format!("line {id}"), "random_id": "r", "stop_reason": "end_turn" })
+            .to_string()
+    };
+    fs::write(threads.join("room.jsonl"), line(1, "owner", "you") + "\n").unwrap();
+    let chat = json!({ "format": 1, "thread": { "id": "chat", "title": "chat", "messages": [] } });
+    fs::write(threads.join("chat.json"), chat.to_string()).unwrap();
+    fs::write(threads.join("chat.jsonl"), line(1, "", "you") + "\n").unwrap();
+    let last = |id: &str| {
+        hub(&dir)
+            .list()
+            .into_iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .last
+    };
+    assert_eq!(last("room"), "Owner: line 1");
+    assert_eq!(last("chat"), "line 1");
+    let lines = line(1, "owner", "you") + "\n" + &line(2, "ada", "agent") + "\n";
+    fs::write(threads.join("room.jsonl"), lines).unwrap();
+    assert_eq!(last("room"), "ada: line 2");
+}
+
+#[test]
+fn a_rooms_turns_stop_at_the_deadline() {
+    let dir = scratch("deadline");
+    let t0 = now();
+    let turn = |m: &str| json!({ "member": m, "reason": "round" });
+    let meta = json!({ "format": 1, "thread": { "id": "room", "title": "room", "messages": [], "kind": "room",
+        "members": [{ "persona": "ada" }, { "persona": "bo" }], "round": [turn("ada"), turn("bo")], "asked_at": t0 } });
+    fs::write(dir.join("data/threads/room.json"), meta.to_string()).unwrap();
+    fs::write(dir.join("data/threads/room.jsonl"), "").unwrap();
+    let hub = hub(&dir);
+    let round = |hub: &Hub| hub.thread("room").unwrap().0.round.len();
+    hub.watch(t0 + rooms::DEADLINE - 1);
+    assert_eq!(round(&hub), 2);
+    let (_, mut rx) = hub.subscribe("room", "").unwrap();
+    hub.watch(t0 + rooms::DEADLINE);
+    assert_eq!(round(&hub), 0);
+    let stop = rx.try_recv().unwrap();
+    assert_eq!(
+        (stop.event.name(), stop.event.data().unwrap()),
+        ("room-stop", json!({ "reason": "deadline" }).to_string())
+    );
+    let note = rx.try_recv().unwrap().event.data().unwrap();
+    assert!(note.contains("10 minutes passed"), "{note}");
+    hub.watch(t0 + 2 * rooms::DEADLINE);
+    assert!(rx.try_recv().is_err());
+}
+
+fn approved(option: &str) -> EventKind {
+    EventKind::Approved {
+        option: option.into(),
+        by: None,
+        decision: None,
+        reason: None,
+    }
+}
+
+#[test]
+fn a_members_ask_shows_in_its_room_and_pauses_its_deadline() {
+    let dir = scratch("room-ask");
+    let t0 = now();
+    let turn = |m: &str| json!({ "member": m, "reason": "round" });
+    let threads = dir.join("data/threads");
+    let room = json!({ "format": 1, "thread": { "id": "room", "title": "room", "messages": [], "kind": "room",
+        "members": [{ "persona": "ada", "session": "s1" }], "round": [turn("ada")], "asked_at": t0 - 9 * 60_000 } });
+    fs::write(threads.join("room.json"), room.to_string()).unwrap();
+    fs::write(threads.join("room.jsonl"), "").unwrap();
+    let member = json!({ "format": 1, "thread": { "id": "s1", "title": "s1", "messages": [],
+        "terminal": "cooee-s1", "room": "room", "profile": "ada" } });
+    fs::write(threads.join("s1.json"), member.to_string()).unwrap();
+    fs::write(threads.join("s1.jsonl"), "").unwrap();
+    let hub = hub(&dir);
+    let (_, mut rx) = hub.subscribe("room", "").unwrap();
+    let option = ApprovalOption {
+        id: "once".into(),
+        name: "Allow once".into(),
+        kind: "allow_once".into(),
+    };
+    let (tool, options) = ("fetch sec.gov".to_owned(), vec![option]);
+    hub.apply(event("s1", 1, ask(String::new(), tool, options, None)));
+    let ask = rx.try_recv().unwrap();
+    let StreamEvent::RoomAsk(open) = &ask.event else {
+        panic!("{ask:?}");
+    };
+    assert_eq!((open.member.as_str(), open.session.as_str()), ("ada", "s1"));
+    let data: serde_json::Value = serde_json::from_str(&ask.event.data().unwrap()).unwrap();
+    assert_eq!(data["item"]["tool"], "fetch sec.gov");
+    let asks = |hub: &Hub| hub.slice("room", None, 50, 0).unwrap().asks.len();
+    assert_eq!(asks(&hub), 1);
+    let round = |hub: &Hub| hub.thread("room").unwrap().0.round.len();
+    hub.watch(now() + rooms::DEADLINE);
+    assert_eq!(round(&hub), 1, "the deadline waits while the ask is open");
+    lock(&hub.live("room").unwrap()).asks.paused -= 5 * 60_000;
+    hub.apply(event("s1", 2, approved("once")));
+    let answered = rx.try_recv().unwrap().event.data().unwrap();
+    assert!(answered.contains("✓ once"), "{answered}");
+    assert_eq!(asks(&hub), 0);
+    hub.watch(now() + 3 * 60_000);
+    assert_eq!(round(&hub), 1, "five paused minutes moved the deadline on");
+    hub.watch(now() + 6 * 60_000);
+    assert_eq!(round(&hub), 0);
+}
+
+#[test]
+fn only_a_stop_cancels_a_members_session_as_it_starts() {
+    let dir = scratch("seated");
+    let turn = |m: &str| json!({ "member": m, "reason": "round" });
+    let room = |round: serde_json::Value| {
+        json!({ "format": 1, "thread": { "id": "room", "title": "room", "messages": [],
+        "kind": "room", "members": [{ "persona": "ada" }, { "persona": "bo" }], "round": round } })
+    };
+    let session = json!({ "format": 1, "thread": { "id": "s1", "title": "s1", "messages": [], "terminal": "cooee-s1" } });
+    fs::write(dir.join("data/threads/s1.json"), session.to_string()).unwrap();
+    fs::write(dir.join("data/threads/s1.jsonl"), "").unwrap();
+    fs::write(dir.join("data/threads/room.jsonl"), "").unwrap();
+    let seated = |hub: &Hub| hub.thread("room").unwrap().0.members[0].session.clone();
+
+    fs::write(
+        dir.join("data/threads/room.json"),
+        room(json!([turn("bo")])).to_string(),
+    )
+    .unwrap();
+    let hub = hub(&dir);
+    hub.started("room", "ada", Ok("s1".to_owned())).unwrap();
+    assert_eq!(seated(&hub), "s1");
+
+    fs::write(
+        dir.join("data/threads/room.json"),
+        room(json!([turn("ada"), turn("bo")])).to_string(),
+    )
+    .unwrap();
+    let hub = self::hub(&dir);
+    hub.cancel("room").unwrap();
+    let cancelled = hub.started("room", "ada", Ok("s1".to_owned()));
+    assert!(matches!(cancelled, Err(HubError::Shed(_))), "{cancelled:?}");
+    hub.started("room", "ada", Ok("s1".to_owned())).unwrap();
+}

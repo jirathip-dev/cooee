@@ -1,0 +1,13 @@
+name = "Planner"
+agent = "claude-acp"
+cards = "show"
+
+[purpose]
+role = "Planner"
+use = "your calendar, your Gmail and the routines that keep your days on track"
+
+[[mcp]]
+server = "google-calendar"
+
+[[mcp]]
+server = "gmail"
