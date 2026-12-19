@@ -1,0 +1,58 @@
+[package]
+name = "cooee-ffi"
+description = "cooee's UniFFI bridge to Swift: typed client state, pairing, SSE streams and the wgpu birds on a CAMetalLayer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# `staticlib` for the XCFramework slices, `cdylib` for bindgen's library mode, `lib` for the Rust tests.
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "cooee_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# The Swift generator, only for `uniffi-bindgen` (the build script), never in the app's library.
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+cooee-birds.workspace = true
+cooee-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+uniffi.workspace = true
+wgpu.workspace = true
+
+# HTTPS on Apple, where the bridge runs; elsewhere (Linux CI) the tests speak plain HTTP, so no OpenSSL is needed.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+reqwest = { workspace = true, features = ["native-tls"] }
+
+[dev-dependencies]
+axum.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+toml.workspace = true
+
+# The workspace's lints, but `unsafe_code` is `deny`, not `forbid`: one audited block (`birds::layer_surface`) turns
+# the Swift-owned `CAMetalLayer` pointer into a wgpu surface, and UniFFI's scaffolding is `extern "C"`. Cargo can't
+# inherit `[lints]` and override one, so they're copied; `tests/lints.rs` fails when they drift from the workspace's.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -2 }
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"

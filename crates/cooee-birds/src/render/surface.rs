@@ -13,7 +13,7 @@ pub struct BirdSurface {
 }
 
 impl BirdSurface {
-    /// Configures `surface` at `width`×`height` with a non-sRGB format and premultiplied alpha where available.
+    /// Configures `surface` at `width`×`height` (each fitted to 1 through the GPU's largest texture side) with a non-sRGB format and premultiplied alpha where available.
     #[must_use]
     pub fn new(gpu: &Gpu, surface: wgpu::Surface<'static>, width: u32, height: u32) -> Self {
         let caps = surface.get_capabilities(&gpu.adapter);
@@ -35,8 +35,8 @@ impl BirdSurface {
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
-            width: width.max(1),
-            height: height.max(1),
+            width: gpu.fit(width),
+            height: gpu.fit(height),
             present_mode: wgpu::PresentMode::Fifo,
             desired_maximum_frame_latency: 2,
             alpha_mode,
@@ -53,9 +53,9 @@ impl BirdSurface {
         self.config.format
     }
 
-    /// Reconfigures for a new drawable size.
+    /// Reconfigures for a new drawable size, fitted as in [`BirdSurface::new`].
     pub fn resize(&mut self, gpu: &Gpu, width: u32, height: u32) {
-        (self.config.width, self.config.height) = (width.max(1), height.max(1));
+        (self.config.width, self.config.height) = (gpu.fit(width), gpu.fit(height));
         self.surface.configure(&gpu.device, &self.config);
     }
 

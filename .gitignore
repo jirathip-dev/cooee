@@ -4,3 +4,7 @@ apple/.swiftpm
 .DS_Store
 *.xcodeproj
 *.xcworkspace
+apple/CooeeFFI/CooeeFFIRust.xcframework
+apple/CooeeFFI/Sources/CooeeFFI/cooee_ffi.swift
+apple/**/.build/
+apple/**/.swiftpm/

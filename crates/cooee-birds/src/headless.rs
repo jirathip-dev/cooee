@@ -18,6 +18,12 @@ pub enum BirdsError {
     Readback(String),
     #[error("an image needs a non-zero size")]
     Empty,
+    #[error("{0}×{1} is over the GPU's largest texture ({2} a side)")]
+    TooLarge(u32, u32, u32),
+    /// wgpu 31's Metal backend aborts the process on the iOS Simulator (its render-ICB probe at device open calls
+    /// an API the Simulator asserts on), so the birds refuse there instead of crashing the app.
+    #[error("the birds can't draw in the iOS Simulator yet (wgpu 31's Metal backend aborts there)")]
+    Simulator,
 }
 
 /// One device and queue for drawing birds.
@@ -52,6 +58,9 @@ impl Gpu {
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
     ) -> Result<Self, BirdsError> {
+        if cfg!(all(target_vendor = "apple", target_abi = "sim")) {
+            return Err(BirdsError::Simulator);
+        }
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             force_fallback_adapter: false,
@@ -61,6 +70,7 @@ impl Gpu {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("cooee-birds"),
+                required_limits: required_limits(&adapter.limits()),
                 ..wgpu::DeviceDescriptor::default()
             }))?;
         Ok(Self {
@@ -69,6 +79,19 @@ impl Gpu {
             device,
             queue,
         })
+    }
+
+    /// The largest texture side this device takes: a surface or image past it fails wgpu's validation, which a
+    /// surface's `configure` turns into a panic.
+    #[must_use]
+    pub fn max_side(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
+    }
+
+    /// `side` within what a texture can be: at least 1, at most [`Gpu::max_side`].
+    #[must_use]
+    pub fn fit(&self, side: u32) -> u32 {
+        side.clamp(1, self.max_side())
     }
 
     /// Draws a bird offscreen at `width`×`height` (the reference bakes at `pixels`×`pixels`).
@@ -108,6 +131,10 @@ impl Gpu {
     ) -> Result<Image, BirdsError> {
         if width == 0 || height == 0 {
             return Err(BirdsError::Empty);
+        }
+        let max = self.max_side();
+        if width > max || height > max {
+            return Err(BirdsError::TooLarge(width, height, max));
         }
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -205,4 +232,31 @@ fn to_usize(value: u32) -> usize {
 #[allow(clippy::cast_precision_loss)] // texture sizes are far below 2^24
 fn pixels([width, height]: [u32; 2]) -> [f32; 2] {
     [width as f32, height as f32]
+}
+
+/// WebGPU's default limits, lowered to whatever `adapter` can't reach. The shaders need far less than either (one
+/// inter-stage variable), and some adapters (the iOS Simulator's: 15 inter-stage variables, not 16) fall short of
+/// a default the birds never use, which would otherwise refuse the device.
+fn required_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
+    wgpu::Limits::default().or_worse_values_from(adapter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::required_limits;
+
+    #[test]
+    fn an_adapter_below_a_default_limit_still_gets_a_device() {
+        let simulator = wgpu::Limits {
+            max_inter_stage_shader_variables: 15,
+            ..wgpu::Limits::default()
+        };
+        let asked = required_limits(&simulator);
+        assert_eq!(asked.max_inter_stage_shader_variables, 15);
+        assert!(asked.check_limits(&simulator));
+        assert_eq!(
+            required_limits(&wgpu::Limits::default()),
+            wgpu::Limits::default()
+        );
+    }
 }

@@ -9,7 +9,7 @@ publish.workspace = true
 cooee-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-wgpu = "31"
+wgpu.workspace = true
 pollster = "1"
 
 [dev-dependencies]

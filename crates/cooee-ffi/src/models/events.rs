@@ -1,0 +1,290 @@
+//! A thread's stream events as Swift sees them: [`StreamEvent`], one variant per `cooee-core` event name, each
+//! payload made from the core type.
+
+use cooee_core::api::{self, codec};
+use cooee_core::shed_proto::{Capabilities, Policy};
+use cooee_core::{Body, Item, Queued, RoomTurn, Turn, Via};
+use serde::Deserialize;
+
+use crate::FfiError;
+
+/// One event off a stream (`cooee_core::api::StreamEvent`).
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum StreamEvent {
+    /// An item was added or changed.
+    Item { item: ChatItem },
+    /// Streamed reply text since the last `Text`.
+    Text { text: String },
+    /// The turn in progress changed.
+    State { turn: TurnState },
+    /// Every message queued behind this turn.
+    Queue { queued: Vec<QueuedMessage> },
+    /// A room member's ask opened or was answered.
+    RoomAsk { ask: RoomAskEvent },
+    /// A room member takes its turn.
+    RoomTurn { turn: RoomTurn },
+    /// A room's turns stopped: `done`, `cap`, `stop` or `deadline`.
+    RoomStop { reason: String },
+    /// The cursor was too old: reload the slice. The stream ends after it.
+    Reset,
+    /// The home stream: a thread row may have changed.
+    Changed,
+}
+
+/// The event names a stream may send; any other is skipped, as the legacy client did.
+const NAMES: [&str; 9] = [
+    "item",
+    "text",
+    "state",
+    "queue",
+    "room-ask",
+    "room-turn",
+    "room-stop",
+    "reset",
+    "changed",
+];
+
+impl StreamEvent {
+    /// The event named `name` with data `data`; `None` for a name this client doesn't know.
+    pub fn parse(name: &str, data: &str) -> Result<Option<Self>, FfiError> {
+        if !NAMES.contains(&name) {
+            return Ok(None);
+        }
+        Ok(Some(Self::from_core(api::StreamEvent::parse(name, data)?)?))
+    }
+
+    fn from_core(e: api::StreamEvent) -> Result<Self, FfiError> {
+        Ok(match e {
+            api::StreamEvent::Item(item) => Self::Item {
+                item: ChatItem::new(&item)?,
+            },
+            api::StreamEvent::Text(t) => Self::Text { text: t.text },
+            api::StreamEvent::State(t) => Self::State { turn: t.into() },
+            api::StreamEvent::Queue(q) => Self::Queue {
+                queued: q.into_iter().map(Into::into).collect(),
+            },
+            api::StreamEvent::RoomAsk(a) => Self::RoomAsk {
+                ask: RoomAskEvent {
+                    item: ChatItem::new(&a.item)?,
+                    member: a.member,
+                    session: a.session,
+                },
+            },
+            api::StreamEvent::RoomTurn(turn) => Self::RoomTurn { turn },
+            api::StreamEvent::RoomStop(s) => Self::RoomStop { reason: s.reason },
+            api::StreamEvent::Reset(_) => Self::Reset,
+            api::StreamEvent::Changed(_) => Self::Changed,
+        })
+    }
+}
+
+/// Parses one SSE event: `None` for a name this client skips.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands an exported function owned values"
+)]
+#[uniffi::export]
+pub fn parse_stream_event(name: String, data: String) -> Result<Option<StreamEvent>, FfiError> {
+    StreamEvent::parse(&name, &data)
+}
+
+/// One row of a thread (`cooee_core::Item`): its place, who said it, its `kind` and text, and the whole item
+/// re-encoded through core's codec for the card views the chat UI types next.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatItem {
+    pub id: u64,
+    pub at: u64,
+    pub seq: u64,
+    /// `owner` or a member's persona id in a room; empty elsewhere.
+    pub speaker: String,
+    /// `you`, `agent`, `tool`, `approval`, `plan`, `link`, `ask`, `routine`, `note`, `ended`, `fresh`.
+    pub kind: String,
+    /// The text of a `you` or `agent` item.
+    pub text: Option<String>,
+    pub reactions: Vec<Reaction>,
+    /// The item as core decoded it, encoded again: every field core's `Item` knows, not the server's bytes (a
+    /// field only a newer server sends is dropped).
+    pub encoded: String,
+}
+
+#[derive(Deserialize)]
+struct Kind {
+    kind: String,
+}
+
+impl ChatItem {
+    fn new(item: &Item) -> Result<Self, FfiError> {
+        let encoded = codec::encode_text(item)?;
+        let Kind { kind } = codec::decode(encoded.as_bytes())?;
+        let text = match &item.body {
+            Body::You { text, .. } | Body::Agent { text, .. } => Some(text.clone()),
+            _ => None,
+        };
+        Ok(Self {
+            id: item.id,
+            at: item.at,
+            seq: item.seq,
+            speaker: item.speaker.clone(),
+            kind,
+            text,
+            reactions: item
+                .reactions
+                .iter()
+                .map(|r| Reaction {
+                    by: r.by.clone(),
+                    emoji: r.emoji.clone(),
+                })
+                .collect(),
+            encoded,
+        })
+    }
+}
+
+/// An emoji on an item: `by` is `owner` or a persona id.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Reaction {
+    pub by: String,
+    pub emoji: String,
+}
+
+/// The turn in progress (`cooee_core::Turn`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct TurnState {
+    /// The reply so far.
+    pub text: String,
+    /// `working`, `blocked`, `done`, `error`, `limited` or `ended`.
+    pub state: String,
+    /// The state's note: `limited`'s reset time.
+    pub note: Option<String>,
+    /// The session's context use, as the agent last reported it.
+    pub context: Option<ContextUse>,
+    /// What the session's agent supports, as shed reported it; `None` from an older shed.
+    pub capabilities: Option<Capabilities>,
+    /// The session's effort.
+    pub effort: Option<String>,
+    /// The session's permission policy, as shed last reported or set it.
+    pub policy: Option<Policy>,
+}
+
+/// Tokens in context and the window's size.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ContextUse {
+    pub used: u64,
+    pub size: u64,
+}
+
+impl From<Turn> for TurnState {
+    fn from(t: Turn) -> Self {
+        Self {
+            text: t.text,
+            state: t.state,
+            note: t.note,
+            context: t.context.map(|c| ContextUse {
+                used: c.used,
+                size: c.size,
+            }),
+            capabilities: t.capabilities,
+            effort: t.effort,
+            policy: t.policy,
+        }
+    }
+}
+
+/// A message queued behind the turn (`cooee_core::Queued`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct QueuedMessage {
+    pub text: String,
+    /// The page's id for the send: the item it becomes keeps it.
+    pub random_id: String,
+    pub files: Vec<String>,
+    /// Sent by voice.
+    pub voice: bool,
+    /// The routine that sent it, by name.
+    pub routine: Option<String>,
+    /// The approval it denies.
+    pub denied: Option<u64>,
+    /// The card reply it answers.
+    pub acted: Option<u64>,
+}
+
+impl From<Queued> for QueuedMessage {
+    fn from(q: Queued) -> Self {
+        Self {
+            text: q.text,
+            random_id: q.random_id,
+            files: q.files,
+            voice: q.via == Some(Via::Voice),
+            routine: q.routine.map(|r| r.name),
+            denied: q.denied,
+            acted: q.acted,
+        }
+    }
+}
+
+/// A room member's ask: the member, its session (where the answer goes) and the approval item.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RoomAskEvent {
+    pub member: String,
+    pub session: String,
+    pub item: ChatItem,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_events_decode_typed_and_unknown_ones_are_skipped() {
+        let text = StreamEvent::parse("text", r#"{"text":"hi"}"#).unwrap();
+        assert_eq!(text, Some(StreamEvent::Text { text: "hi".into() }));
+        assert_eq!(StreamEvent::parse("hello", "{}").unwrap(), None);
+        assert!(StreamEvent::parse("text", "[1]").is_err());
+        let turn = r#"{"text":"so far","state":"working","context":{"used":5,"size":10}}"#;
+        let Some(StreamEvent::State { turn }) = StreamEvent::parse("state", turn).unwrap() else {
+            panic!("not a state");
+        };
+        assert_eq!(turn.context, Some(ContextUse { used: 5, size: 10 }));
+        let turn = r#"{"text":"","state":"done","capabilities":{"images":true,"steer":false},"policy":"judge"}"#;
+        let Some(StreamEvent::State { turn }) = StreamEvent::parse("state", turn).unwrap() else {
+            panic!("not a state");
+        };
+        let caps = turn.capabilities.unwrap();
+        assert_eq!(
+            (caps.images, caps.steer, caps.audio),
+            (Some(true), Some(false), None)
+        );
+        assert_eq!(turn.policy, Some(Policy::Judge));
+    }
+
+    #[test]
+    fn an_item_keeps_its_kind_text_and_encoding() {
+        let data = r#"{"id":3,"at":9,"kind":"agent","text":"hello","stop_reason":"end_turn","reactions":[{"by":"owner","emoji":"🐦"}]}"#;
+        let Some(StreamEvent::Item { item }) = StreamEvent::parse("item", data).unwrap() else {
+            panic!("not an item");
+        };
+        assert_eq!((item.id, item.kind.as_str()), (3, "agent"));
+        assert_eq!(item.text.as_deref(), Some("hello"));
+        assert_eq!(item.reactions[0].emoji, "🐦");
+        assert!(item.encoded.contains(r#""stop_reason":"end_turn""#));
+    }
+
+    #[test]
+    fn a_queue_and_a_room_turn_come_across() {
+        let q = r#"[{"text":"next","random_id":"r1","via":"voice","routine":{"id":"a","name":"Daily"}}]"#;
+        let Some(StreamEvent::Queue { queued }) = StreamEvent::parse("queue", q).unwrap() else {
+            panic!("not a queue");
+        };
+        assert!(queued[0].voice);
+        assert_eq!(queued[0].routine.as_deref(), Some("Daily"));
+        let t = StreamEvent::parse("room-turn", r#"{"member":"ada","reason":"mention"}"#).unwrap();
+        let want = RoomTurn {
+            member: "ada".into(),
+            reason: cooee_core::Reason::Mention,
+        };
+        assert_eq!(t, Some(StreamEvent::RoomTurn { turn: want }));
+        assert_eq!(
+            StreamEvent::parse("reset", "{}").unwrap(),
+            Some(StreamEvent::Reset)
+        );
+    }
+}

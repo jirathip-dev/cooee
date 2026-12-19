@@ -3,7 +3,7 @@
 mod support;
 
 use cooee_birds::{
-    BirdFrame, BirdLook, BirdPose, BirdRenderer, BirdStageState, Effect, Gpu, Hatch,
+    BirdFrame, BirdLook, BirdPose, BirdRenderer, BirdStageState, BirdsError, Effect, Gpu, Hatch,
     OFFSCREEN_FORMAT, SHADER_SPECIES,
 };
 use cooee_core::{BirdMood, BirdSpecies};
@@ -147,4 +147,21 @@ fn the_voice_waveform_renders_quiet_and_loud() -> Result<(), String> {
         sheet.row(vec![image]);
     }
     check_golden("waveform", &sheet.image())
+}
+
+#[test]
+fn a_size_past_the_gpu_limit_is_refused_not_a_crash() -> Result<(), String> {
+    let rig = Rig::new()?;
+    let max = rig.gpu.max_side();
+    let species = SHADER_SPECIES[0];
+    let (look, frame) = (
+        BirdLook::new(species, 0),
+        BirdStageState::idle(species).frame(),
+    );
+    let asked = rig
+        .gpu
+        .bird_image(&rig.renderer, look, &frame, false, [u32::MAX, 1]);
+    assert!(matches!(asked, Err(BirdsError::TooLarge(_, _, m)) if m == max));
+    assert_eq!((rig.gpu.fit(0), rig.gpu.fit(u32::MAX)), (1, max));
+    Ok(())
 }

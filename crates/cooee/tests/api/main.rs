@@ -20,6 +20,7 @@ mod persona_rules;
 mod personas;
 mod places;
 mod routines;
+mod send;
 mod settings;
 mod status;
 mod threads;

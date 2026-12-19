@@ -6,6 +6,7 @@ use std::{
 };
 
 use cooee_core::Config;
+use cooee_server::API;
 use serde_json::{Value, json};
 
 use crate::{
@@ -123,7 +124,7 @@ impl Server {
             .map_err(down)?;
         write!(
             s,
-            "{method} {path} HTTP/1.0\r\nHost: {}\r\nCookie: cooee={}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "{method} {API}{path} HTTP/1.0\r\nHost: {}\r\nCookie: cooee={}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
             self.addr,
             self.token,
             body.len()

@@ -4,6 +4,7 @@ members = [
     "crates/cooee-core",
     "crates/cooee-birds",
     "crates/cooee-server",
+    "crates/cooee-ffi",
     "crates/cooee",
 ]
 
@@ -52,6 +53,13 @@ futures-util = { version = "=0.3.34", default-features = false }
 flate2 = "=1.1.11"
 # launchd and systemd jobs: written, loaded and restarted by farrier (#4).
 farrier-service = "=0.1.0"
+# The Swift bridge (#5): UniFFI's scaffolding and bindgen, and the client's HTTP. TLS is added by cooee-ffi on Apple
+# only (native-tls: the system's Security framework, so no C crypto crate cross-compiles for iOS and no OpenSSL is
+# needed elsewhere).
+uniffi = "=0.33.0"
+reqwest = { version = "=0.13.5", default-features = false }
+# The birds' GPU (cooee-birds, and cooee-ffi's CAMetalLayer surface).
+wgpu = "=31.0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
