@@ -17,9 +17,20 @@ publish = false
 cooee-core = { path = "crates/cooee-core" }
 cooee-birds = { path = "crates/cooee-birds" }
 cooee-server = { path = "crates/cooee-server" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-thiserror = "2"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+thiserror = "=2.0.21"
+# Legacy pins (cooee-legacy 0d9aba0a), restored for the Wave 1 core port (#1).
+# The thread items and their search index: SQLite built in, so no system library is needed.
+rusqlite = { version = "=0.41.1", features = ["bundled"] }
+# The archive's month files.
+ruzstd = "=0.9.1"
+sha2 = "=0.11.1"
+# shed's API types (approval options, execute keys, sessions): the same crate shed-client re-exports as `proto`.
+shed-proto = "=0.3.0"
+toml = { version = "=1.2.1", default-features = false, features = ["parse", "serde"] }
+# Surgical config saves: only the touched keys change, comments and layout stay.
+toml_edit = { version = "=0.25.18", default-features = false, features = ["parse", "display"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
