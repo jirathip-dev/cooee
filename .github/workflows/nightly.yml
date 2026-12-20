@@ -1,0 +1,56 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "40 19 * * *" # 02:40 ICT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  nightly:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Rust
+        run: |
+          rustup component add rustfmt clippy
+          rustc --version && cargo --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/gatekeeper
+          key: ${{ runner.os }}-gatekeeper-${{ hashFiles('.gatekeeper/config.toml') }}
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Gatekeeper nightly
+        env:
+          DROVER_PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
+        run: ./.gatekeeper/run check --ci --nightly
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gatekeeper-nightly-${{ matrix.os }}
+          path: target/gatekeeper/
+          if-no-files-found: ignore

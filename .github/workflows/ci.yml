@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Rust
+        run: |
+          rustup component add rustfmt clippy
+          rustc --version && cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+
+  gatekeeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Rust
+        run: |
+          rustup component add rustfmt clippy
+          rustc --version && cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/gatekeeper
+          key: ${{ runner.os }}-gatekeeper-${{ hashFiles('.gatekeeper/config.toml') }}
+      - name: Gatekeeper check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          GATEKEEPER_HEAD: ${{ github.event.pull_request.head.sha }}
+          DROVER_PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
+        run: |
+          set -- check --ci
+          if [ -n "$BASE" ]; then
+            printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+            set -- "$@" --base "$BASE" --pr-body "$RUNNER_TEMP/pr-body.md"
+          fi
+          ./.gatekeeper/run "$@"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gatekeeper-logs
+          path: target/gatekeeper/
+          if-no-files-found: ignore
