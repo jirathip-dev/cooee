@@ -60,6 +60,9 @@ private final class ControlledService: ChatService, @unchecked Sendable {
     func send(thread: String, text: String, randomId: String, files: [CooeeFFI.Attachment]) async throws -> ChatItem {
         Fixtures.item(1, .you(text: text, files: [], voice: false))
     }
+    func say(thread: String, text: String, randomId: String, queue: Bool) async throws {}
+    func file(thread: String, name: String) async throws -> Data { Data() }
+    func speechCatalog() async throws -> SpeechCatalog { try await FixtureService().speechCatalog() }
     func queue(thread: String, text: String, randomId: String, files: [CooeeFFI.Attachment]) async throws -> [QueuedMessage] { [] }
     func unqueue(thread: String, randomId: String) async throws -> [QueuedMessage] { [] }
     func sendNow(thread: String, randomId: String) async throws -> [QueuedMessage] { [] }

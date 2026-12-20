@@ -28,6 +28,11 @@ public struct ChatView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            if chat.call.active && chat.call.minimized {
+                CallBanner(call: chat.call, title: chat.persona?.name ?? chat.title)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
             if look.still {
                 Color.clear
                     .overlay(alignment: .top) { threadContent }
@@ -48,6 +53,7 @@ public struct ChatView: View {
             footer
         }
         .background(Backdrop())
+        .modifier(CallCoverModifier(call: chat.call, persona: chat.persona, title: chat.title))
         .task { await chat.open() }
         .onDisappear { chat.close() }
     }
@@ -70,7 +76,14 @@ public struct ChatView: View {
 
     @ViewBuilder private func rowView(_ row: ChatRow) -> some View {
         switch row {
-        case .you(_, let text, let files): YouBubble(text: text, files: files)
+        case .you(_, let text, let files):
+            YouBubble(
+                text: text,
+                files: files,
+                voiceNote: chat.voiceNote,
+                threadId: chat.id,
+                service: chat.service
+            )
         case .agent(_, let text): MarkdownView(text: text)
         case .streaming(let text): MarkdownView(text: text, streaming: true)
         case .tools(_, let lines): ToolGroupView(lines: lines)
@@ -93,7 +106,7 @@ public struct ChatView: View {
                     edit: { Task { await chat.edit(queued) } },
                     remove: { Task { await chat.remove(queued) } })
             }
-            if let problem = chat.problem {
+            if let problem = chat.activeProblem {
                 Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red).lineLimit(2)
             }
             SessionChips(turn: chat.turn)
@@ -107,7 +120,8 @@ public struct ChatView: View {
     }
 }
 
-/// Back, the 88 pt bird over its name pill (opens the persona panel), trailing panel button, and chat title.
+/// Back, the 88 pt bird (pet/poke interactive) over its name pill (opens the persona panel),
+/// trailing Call and panel buttons, and the chat's title.
 internal struct ChatHeader: View {
     @Environment(\.look) private var look
     @Environment(\.horizontalSizeClass) private var width
@@ -119,21 +133,21 @@ internal struct ChatHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .top) {
-                Button { openPanel?() } label: {
-                    VStack(spacing: -12) {
-                        if let persona = chat.persona {
-                            BirdView(bird: persona.bird, mood: mood, size: 88)
-                        }
+                VStack(spacing: -12) {
+                    if let persona = chat.persona {
+                        BirdView(bird: persona.bird, mood: mood, size: 88, interactive: true)
+                    }
+                    Button { openPanel?() } label: {
                         Text(chat.persona?.name ?? chat.title)
                             .ui(17, .semibold, look).foregroundStyle(look.palette.foreground)
                             .padding(.horizontal, 16).padding(.vertical, 6)
                             .surface(look, radius: 18, interactive: true)
                     }
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.plain)
+                    .disabled(openPanel == nil)
                 }
-                .buttonStyle(.plain)
-                .disabled(openPanel == nil)
-                HStack {
+                .frame(maxWidth: .infinity)
+                HStack(spacing: 8) {
                     if let back {
                         Button(action: back) {
                             Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
@@ -143,6 +157,15 @@ internal struct ChatHeader: View {
                         .accessibilityLabel("Back")
                     }
                     Spacer()
+                    Button { Task { await chat.startCall() } } label: {
+                        Image(systemName: "phone.fill").font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(chat.call.active ? look.palette.green : look.palette.foreground)
+                            .roundGlass(look, size: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!chat.call.active && (chat.call.starting || chat.isComposerCapturing))
+                    .opacity(!chat.call.active && (chat.call.starting || chat.isComposerCapturing) ? 0.45 : 1)
+                    .accessibilityLabel("Start voice call")
                     if let openPanel {
                         Button(action: openPanel) {
                             Image(systemName: width == .compact ? "ellipsis" : "sidebar.right")

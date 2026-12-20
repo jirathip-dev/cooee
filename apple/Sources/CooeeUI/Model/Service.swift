@@ -9,6 +9,9 @@ public protocol ChatService: AnyObject, Sendable {
     func page(thread: String, around: UInt64?, before: UInt32) async throws -> ThreadPage
     func start(persona: String, agent: String, text: String, randomId: String, files: [Attachment]) async throws -> String
     func send(thread: String, text: String, randomId: String, files: [Attachment]) async throws -> ChatItem
+    func say(thread: String, text: String, randomId: String, queue: Bool) async throws
+    func file(thread: String, name: String) async throws -> Data
+    func speechCatalog() async throws -> SpeechCatalog
     func queue(thread: String, text: String, randomId: String, files: [Attachment]) async throws -> [QueuedMessage]
     func unqueue(thread: String, randomId: String) async throws -> [QueuedMessage]
     func sendNow(thread: String, randomId: String) async throws -> [QueuedMessage]

@@ -22,7 +22,9 @@ use cooee_core::{
 use crate::{
     Hub,
     gate::not_modified,
-    http::{Answer, AppState, Json, Result, blocking, if_none_match, image, off, plain, threads},
+    http::{
+        Answer, AppState, Json, Result, blocking, if_none_match, inline_media, off, plain, threads,
+    },
 };
 
 async fn messages(
@@ -99,7 +101,7 @@ async fn file(
     let Ok(path) = found else {
         return plain(404, "No such file.");
     };
-    let kind = image(&path);
+    let kind = inline_media(&path);
     let bytes = tokio::task::spawn_blocking(move || std::fs::read(path)).await??;
     let r = Response::builder()
         .header("Content-Type", kind.unwrap_or("application/octet-stream"))
@@ -127,4 +129,22 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/threads/{id}/alive", get(alive))
         .route("/threads/{id}/files/{name}", get(file));
     threads(mine.merge(turns::routes()).merge(meta::routes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use crate::http::inline_media;
+
+    #[test]
+    fn inline_media_classifies_images_and_audio_but_not_mp4_video() {
+        assert_eq!(inline_media(Path::new("photo.PNG")), Some("image/png"));
+        assert_eq!(inline_media(Path::new("voice-5s.m4a")), Some("audio/mp4"));
+        assert_eq!(inline_media(Path::new("clip.wav")), Some("audio/wav"));
+        assert_eq!(inline_media(Path::new("clip.caf")), Some("audio/x-caf"));
+        assert_eq!(inline_media(Path::new("clip.aac")), Some("audio/aac"));
+        assert_eq!(inline_media(Path::new("movie.mp4")), None);
+        assert_eq!(inline_media(Path::new("report.pdf")), None);
+    }
 }

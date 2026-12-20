@@ -19,6 +19,7 @@ pub mod models;
 pub mod pair_link;
 pub mod sse;
 pub mod stream;
+pub mod voice;
 
 mod runtime;
 

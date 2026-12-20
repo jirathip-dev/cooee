@@ -28,6 +28,13 @@ internal struct ComposerMenu: View {
                     Label("Photos", systemImage: "photo.on.rectangle")
                 }
                 Button { files = true } label: { Label("Files", systemImage: "folder") }
+                Button {
+                    close()
+                    Task { await chat.startDictation() }
+                } label: {
+                    Label("Dictate", systemImage: "waveform.and.mic")
+                }
+                .disabled(chat.call.isCapturing || chat.voiceNote.isCapturing)
             }
             Section("cooee") {
                 ForEach(shown) { command in

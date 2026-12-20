@@ -115,6 +115,55 @@ impl BirdFrame {
     }
 }
 
+/// Live touch animation state (poke jab/perk and petting lean) applied to a single-bird frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BirdTouchState {
+    poked: f32,
+    pet: Option<(f32, Option<f32>)>,
+}
+
+impl Default for BirdTouchState {
+    fn default() -> Self {
+        Self {
+            poked: f32::NEG_INFINITY,
+            pet: None,
+        }
+    }
+}
+
+impl BirdTouchState {
+    /// Records `touch` at stage time `time`.
+    pub fn record(&mut self, touch: crate::scene::BirdTouch, time: f32) {
+        use crate::scene::BirdTouch;
+        match touch {
+            BirdTouch::Poke => self.poked = time,
+            BirdTouch::PetBegan => self.pet = Some((time, None)),
+            BirdTouch::Pet(_) => {
+                if self.pet.is_none() {
+                    self.pet = Some((time, None));
+                }
+            }
+            BirdTouch::PetEnded => {
+                if let Some((_, ended @ None)) = &mut self.pet {
+                    *ended = Some(time);
+                }
+            }
+            BirdTouch::Hatch(_) => {}
+        }
+    }
+
+    /// Writes the active poke/perk/pet curves at `time` into `frame`.
+    pub fn apply(&self, time: f32, frame: &mut BirdFrame) {
+        frame.poke = crate::curve::bird_curve::poke(time - self.poked);
+        crate::curve::notice::perk(time - self.poked, frame);
+        if let Some((began, ended)) = self.pet {
+            let rise = 0.3;
+            let held = crate::curve::bird_curve::hold(time - began, rise, f32::INFINITY);
+            frame.pet = ended.map_or(held, |e| held * (1.0 - ((time - e) / rise).clamp(0.0, 1.0)));
+        }
+    }
+}
+
 /// How much a live bird moves: all of it, at a lower frame rate on Low Power, or only blinks and its mood face.
 #[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

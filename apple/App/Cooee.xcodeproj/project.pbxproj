@@ -165,7 +165,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = cooee;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Approve what your personas ask with Face ID.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Dictate messages, record voice notes and talk on calls with your personas.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Send photos to your personas.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Turn what you say into text on this device, for dictation and calls.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				MARKETING_VERSION = 0.1;
@@ -189,7 +191,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = cooee;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Approve what your personas ask with Face ID.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Dictate messages, record voice notes and talk on calls with your personas.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Send photos to your personas.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Turn what you say into text on this device, for dictation and calls.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				MARKETING_VERSION = 0.1;

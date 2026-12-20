@@ -1,39 +1,156 @@
-// A persona's live 3D bird (rule 4): every pixel from the Rust wgpu renderer (`BirdStage` on a `CAMetalLayer`),
-// never a Swift Metal pipeline. A still render (screenshots) and the Simulator, where wgpu's Metal backend can't
-// run, draw the bird offscreen once instead, or its colour disc when no GPU is there at all.
+// A persona's live 3D bird & voice waveform (rule 4): every pixel from the Rust wgpu renderer
+// (`BirdStage` on a `CAMetalLayer`), never a Swift Metal pipeline. Supports interactive pet/poke
+// gestures with Rust PCM chirps and Core Haptics (`pet.ahap` / `poke.ahap`).
 import CooeeFFI
 import SwiftUI
 
-/// A bird at `size` points in `mood`.
+/// Pure state machine for interactive bird petting gestures; ensures `.petEnded` is always emitted
+/// once when a drag ends normally, is cancelled by the system, or leaves the active view/scene.
+internal struct BirdPetState: Equatable, Sendable {
+    private(set) var active = false
+
+    mutating func dragChanged(speed: Float) -> BirdTouchKind {
+        if !active {
+            active = true
+            return .petBegan
+        }
+        return .pet(speed: max(0.15, min(1, speed)))
+    }
+
+    mutating func end() -> BirdTouchKind? {
+        guard active else { return nil }
+        active = false
+        return .petEnded
+    }
+}
+
+/// A bird at `size` points in `mood`, optionally reactive to audio levels and pet/poke touches.
 public struct BirdView: View {
     @Environment(\.look) private var look
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var touchSignal: BirdTouchSignal?
+    @State private var touchSeq: UInt64 = 0
+    @State private var petState = BirdPetState()
+    @GestureState private var petDragging = false
+
     public let bird: PersonaBird
     public let mood: BirdMood
     public let size: CGFloat
+    public let audioLevel: Float
+    public let interactive: Bool
+    private let feedback: BirdFeedbackService
 
-    public init(bird: PersonaBird, mood: BirdMood = .idle, size: CGFloat) {
+    public init(
+        bird: PersonaBird,
+        mood: BirdMood = .idle,
+        size: CGFloat,
+        audioLevel: Float = 0,
+        interactive: Bool = false,
+        feedback: BirdFeedbackService = LiveBirdFeedback.shared
+    ) {
         self.bird = bird
         self.mood = mood
         self.size = size
+        self.audioLevel = audioLevel
+        self.interactive = interactive
+        self.feedback = feedback
     }
 
     public var body: some View {
-        Group {
+        let base = Group {
             if look.still || BirdHost.simulator {
                 StillBird(bird: bird, mood: mood, size: size, dark: look.palette.dark)
             } else {
-                LiveBird(frame: frame(0), size: size)
+                LiveBird(frame: frame(0), size: size, mode: .bird, touch: touchSignal)
             }
         }
         .frame(width: size, height: size)
         .accessibilityLabel(Text(bird.species.name))
+
+        if interactive && !look.still {
+            base
+                .contentShape(.circle)
+                .onTapGesture { trigger(.poke) }
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .updating($petDragging) { _, state, _ in
+                            state = true
+                        }
+                        .onChanged { value in
+                            let speed = Float(min(1, hypot(value.velocity.width, value.velocity.height) / 600))
+                            trigger(petState.dragChanged(speed: speed))
+                        }
+                        .onEnded { _ in
+                            endPetIfActive()
+                        }
+                )
+                .onChange(of: petDragging) { wasDragging, isDragging in
+                    if wasDragging, !isDragging { endPetIfActive() }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active { endPetIfActive() }
+                }
+                .onDisappear { endPetIfActive() }
+        } else {
+            base
+        }
+    }
+
+    private func endPetIfActive() {
+        if let ended = petState.end() {
+            trigger(ended)
+        }
+    }
+
+    private func trigger(_ kind: BirdTouchKind) {
+        touchSeq &+= 1
+        touchSignal = BirdTouchSignal(id: touchSeq, kind: kind)
+        let species = bird.species
+        let colorway = bird.colorway
+        let svc = feedback
+        Task { await svc.react(species: species, colorway: colorway, touch: kind) }
     }
 
     private func frame(_ t: Float) -> StageFrame {
         StageFrame(
-            species: bird.species, colorway: bird.colorway, mood: mood, elapsedSecs: t, audioLevel: 0,
-            dark: look.palette.dark)
+            species: bird.species, colorway: bird.colorway, mood: mood, elapsedSecs: t,
+            audioLevel: audioLevel, dark: look.palette.dark)
+    }
+}
+
+/// Live voice waveform drawn by the Rust wgpu shader (`BirdStage.drawWaveform`), with a static bar
+/// stand-in when rendering still snapshots or running on the iOS Simulator.
+public struct WaveformView: View {
+    @Environment(\.look) private var look
+    public let bird: PersonaBird
+    public let mood: BirdMood
+    public let audioLevel: Float
+
+    public init(bird: PersonaBird, mood: BirdMood, audioLevel: Float) {
+        self.bird = bird
+        self.mood = mood
+        self.audioLevel = audioLevel
+    }
+
+    public var body: some View {
+        if look.still || BirdHost.simulator {
+            Wave(bars: Self.stillBars(level: audioLevel), progress: 1, tint: bird.species.plumage)
+        } else {
+            LiveBird(
+                frame: StageFrame(
+                    species: bird.species, colorway: bird.colorway, mood: mood, elapsedSecs: 0,
+                    audioLevel: audioLevel, dark: look.palette.dark),
+                size: 54,
+                mode: .waveform
+            )
+        }
+    }
+
+    private static func stillBars(level: Float) -> [Float] {
+        let boost = max(0.25, min(1, level + 0.3))
+        let base: [Float] = [0.22, 0.4, 0.7, 0.95, 0.6, 0.85, 1.0, 0.72, 0.88, 0.55, 0.76, 0.42, 0.25]
+        return base.map { $0 * boost }
     }
 }
 

@@ -66,11 +66,42 @@ final class FakeService: ChatService, @unchecked Sendable {
         started.append(text)
         return "t-new"
     }
+    var spoken: [String] = []
+    var spokenCalls: [(text: String, queue: Bool)] = []
+    var filesByName: [String: Data] = [:]
+    var pauseCatalog: (@Sendable () async throws -> Void)?
+    var pauseSend: (@Sendable () async throws -> Void)?
+
     func send(thread: String, text: String, randomId: String, files: [CooeeFFI.Attachment]) async throws -> ChatItem {
+        if let pauseSend { try await pauseSend() }
         sentRecords.append(SentRecord(text: text, randomId: randomId, files: files))
         if fails { throw Down() }
         sent.append(text)
         return Fixtures.item(50, .you(text: text, files: files.map(\.name), voice: false))
+    }
+    var pauseSay: (@Sendable (String) async throws -> Void)?
+
+    func say(thread: String, text: String, randomId: String, queue: Bool) async throws {
+        if let pauseSay { try await pauseSay(text) }
+        if fails { throw Down() }
+        spoken.append(text)
+        spokenCalls.append((text, queue))
+    }
+    var pauseFile: (@Sendable (String) async throws -> Void)?
+
+    func file(thread: String, name: String) async throws -> Data {
+        if let pauseFile { try await pauseFile(name) }
+        if fails { throw Down() }
+        return filesByName[name] ?? Data()
+    }
+    var customCatalog: SpeechCatalog?
+    var failCatalog = false
+
+    func speechCatalog() async throws -> SpeechCatalog {
+        if let pauseCatalog { try await pauseCatalog() }
+        if failCatalog { throw Down() }
+        if let customCatalog { return customCatalog }
+        return try await FixtureService().speechCatalog()
     }
     func queue(thread: String, text: String, randomId: String, files: [CooeeFFI.Attachment]) async throws -> [QueuedMessage] {
         queued.append(text)

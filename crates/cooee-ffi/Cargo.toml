@@ -31,8 +31,9 @@ cooee-birds.workspace = true
 cooee-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "time"] }
 uniffi.workspace = true
 wgpu.workspace = true
 

@@ -35,6 +35,9 @@ extension ChatModel {
                 apply(.item(item: item))
             }
             problem = nil
+            call.clearError()
+            dictation.error = nil
+            voiceNote.error = nil
         } catch {
             kept = message
             problem = error.localizedDescription
@@ -96,6 +99,71 @@ extension ChatModel {
     public func run(_ command: SlashCommand) async {
         draft = ""
         if command.name == "/stop" { await stop() }
+    }
+
+    /// Contextual STT hints (persona name, thread title, and owner name) to improve recognition accuracy.
+    public var speechHints: [String] {
+        var out: [String] = []
+        if let name = persona?.name, !name.isEmpty { out.append(name) }
+        if !title.isEmpty, !out.contains(title) { out.append(title) }
+        #if os(macOS)
+            let owner = NSFullUserName().trimmingCharacters(in: .whitespacesAndNewlines)
+            if !owner.isEmpty, !out.contains(owner) { out.append(owner) }
+        #endif
+        return out
+    }
+
+    /// Whether composer dictation or voice-note capture currently owns the microphone.
+    public var isComposerCapturing: Bool { dictation.isCapturing || voiceNote.isCapturing }
+
+    /// Starts or reopens the live voice call on this chat with owner/persona STT name hints.
+    public func startCall() async {
+        if call.active {
+            call.reopen()
+            return
+        }
+        guard !call.starting, !isComposerCapturing else { return }
+        dictation.error = nil
+        voiceNote.error = nil
+        await call.start(
+            threadId: id,
+            service: service,
+            hints: speechHints,
+            isWorking: { [weak self] in self?.turn.working ?? false }
+        )
+    }
+
+    /// Starts live composer dictation with owner/persona name hints.
+    public func startDictation() async {
+        guard !call.isCapturing, !voiceNote.isCapturing else { return }
+        call.clearError()
+        voiceNote.error = nil
+        await dictation.start(hints: speechHints)
+    }
+
+    /// Sends dictated text as a message in this chat.
+    public func sendDictation(_ text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let message = KeptMessage(text: trimmed, files: attached, randomId: randomID())
+        attached = []
+        await deliver(message)
+    }
+
+    /// Sends a captured composer voice note (`.m4a` attachment + transcript).
+    public func sendVoiceNote(transcript: String, audio: VoiceNoteAudio) async {
+        let file = Attachment(name: audio.filename, data: audio.data)
+        let message = KeptMessage(text: transcript, files: [file], randomId: randomID())
+        await deliver(message)
+    }
+
+    /// Attaches a stopped voice note to the composer and fills the draft with its transcript.
+    public func attachVoiceNote(transcript: String, audio: VoiceNoteAudio) {
+        let file = Attachment(name: audio.filename, data: audio.data)
+        attached.append(file)
+        if !transcript.isEmpty {
+            draft = draft.isEmpty ? transcript : "\(draft)\n\(transcript)"
+        }
     }
 
     @discardableResult

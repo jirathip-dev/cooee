@@ -21,7 +21,7 @@ pub mod uniforms;
 
 pub use catalog::{BirdColorway, BirdLook, SHADER_SPECIES};
 pub use effect::Effect;
-pub use frame::BirdFrame;
+pub use frame::{BirdFrame, BirdTouchState};
 pub use hatch::{Hatch, HatchBeat};
 pub use headless::{BirdsError, Gpu, Image, OFFSCREEN_FORMAT, Offscreen};
 pub use pose::{BirdPose, LaneState};

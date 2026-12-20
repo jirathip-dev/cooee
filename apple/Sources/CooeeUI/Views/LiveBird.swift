@@ -1,20 +1,35 @@
-// The live bird: a `CAMetalLayer` the Rust `BirdStage` draws on, each frame from the display link, 60 fps while it
-// acts and 20 while it idles (low-power throttling).
+// The live bird & voice waveform: a `CAMetalLayer` the Rust `BirdStage` draws on, each frame from
+// the display link, 60 fps while it acts or reacts to a touch and 20 while it idles.
 import CooeeFFI
 import QuartzCore
 import SwiftUI
 
-/// Drives one stage from the display link.
+internal enum StageMode {
+    case bird
+    case waveform
+}
+
+internal struct BirdTouchSignal: Equatable {
+    let id: UInt64
+    let kind: BirdTouchKind
+}
+
+/// Drives one Rust `BirdStage` (bird or voice waveform) from the display link.
 @MainActor
 internal final class BirdDriver: NSObject {
     let layer = CAMetalLayer()
+    let mode: StageMode
     var frame: StageFrame
     private var stage: BirdStage?
     private var started = CACurrentMediaTime()
     private var link: CADisplayLink?
+    private var scale: Float = 2
+    private var lastTouchId: UInt64 = 0
+    private var touchBoostUntil: CFTimeInterval = 0
 
-    init(frame: StageFrame) {
+    init(frame: StageFrame, mode: StageMode = .bird) {
         self.frame = frame
+        self.mode = mode
         super.init()
         layer.isOpaque = false
         layer.pixelFormat = .bgra8Unorm
@@ -22,6 +37,7 @@ internal final class BirdDriver: NSObject {
 
     func resize(_ size: CGSize, scale: CGFloat) {
         guard size.width > 0, size.height > 0 else { return }
+        self.scale = Float(scale)
         let px = (UInt32(max(1, size.width * scale)), UInt32(max(1, size.height * scale)))
         layer.contentsScale = scale
         layer.drawableSize = CGSize(width: Int(px.0), height: Int(px.1))
@@ -33,16 +49,26 @@ internal final class BirdDriver: NSObject {
         }
     }
 
-    func update(_ next: StageFrame) {
-        let elapsed = frame.elapsedSecs
+    func update(_ next: StageFrame, touch: BirdTouchSignal? = nil) {
+        let elapsed = Float(CACurrentMediaTime() - started)
         frame = next
         frame.elapsedSecs = elapsed
+        if let touch, touch.id != lastTouchId {
+            lastTouchId = touch.id
+            stage?.touch(touch: touch.kind, elapsedSecs: elapsed)
+            touchBoostUntil = CACurrentMediaTime() + 1.2
+        }
         updateRate()
     }
 
     private func updateRate() {
         guard let link else { return }
-        let fast = frame.mood != .idle && frame.mood != .sleeping
+        let now = CACurrentMediaTime()
+        let fast =
+            mode == .waveform
+            || (frame.mood != .idle && frame.mood != .sleeping)
+            || frame.audioLevel > 0.02
+            || now < touchBoostUntil
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: fast ? 60 : 20, preferred: fast ? 60 : 20)
     }
 
@@ -55,7 +81,16 @@ internal final class BirdDriver: NSObject {
 
     @objc func tick(_ link: CADisplayLink) {
         frame.elapsedSecs = Float(CACurrentMediaTime() - started)
-        _ = stage?.draw(frame: frame)
+        switch mode {
+        case .bird:
+            _ = stage?.draw(frame: frame)
+        case .waveform:
+            _ = stage?.drawWaveform(frame: frame, scale: scale)
+        }
+        if touchBoostUntil > 0, CACurrentMediaTime() >= touchBoostUntil {
+            touchBoostUntil = 0
+            updateRate()
+        }
     }
 
     func stop() {
@@ -79,17 +114,19 @@ internal final class BirdDriver: NSObject {
     internal struct LiveBird: UIViewRepresentable {
         let frame: StageFrame
         let size: CGFloat
+        var mode: StageMode = .bird
+        var touch: BirdTouchSignal? = nil
 
         func makeUIView(context: Context) -> BirdLayerView {
             let view = BirdLayerView()
-            let driver = BirdDriver(frame: frame)
+            let driver = BirdDriver(frame: frame, mode: mode)
             view.driver = driver
             view.layer.addSublayer(driver.layer)
             driver.attach(CADisplayLink(target: driver, selector: #selector(BirdDriver.tick)))
             return view
         }
 
-        func updateUIView(_ view: BirdLayerView, context: Context) { view.driver?.update(frame) }
+        func updateUIView(_ view: BirdLayerView, context: Context) { view.driver?.update(frame, touch: touch) }
 
         static func dismantleUIView(_ view: BirdLayerView, coordinator: ()) { view.driver?.stop() }
     }
@@ -118,17 +155,19 @@ internal final class BirdDriver: NSObject {
     internal struct LiveBird: NSViewRepresentable {
         let frame: StageFrame
         let size: CGFloat
+        var mode: StageMode = .bird
+        var touch: BirdTouchSignal? = nil
 
         func makeNSView(context: Context) -> BirdLayerView {
             let view = BirdLayerView()
             view.wantsLayer = true
-            let driver = BirdDriver(frame: frame)
+            let driver = BirdDriver(frame: frame, mode: mode)
             view.driver = driver
             view.layer?.addSublayer(driver.layer)
             return view
         }
 
-        func updateNSView(_ view: BirdLayerView, context: Context) { view.driver?.update(frame) }
+        func updateNSView(_ view: BirdLayerView, context: Context) { view.driver?.update(frame, touch: touch) }
 
         static func dismantleNSView(_ view: BirdLayerView, coordinator: ()) { view.driver?.stop() }
     }

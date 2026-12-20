@@ -309,8 +309,8 @@ pub(crate) fn bearer(headers: &HeaderMap) -> String {
     token.unwrap_or_default().to_owned()
 }
 
-/// The image media type of file `name`, if it is one.
-pub(crate) fn image(name: &std::path::Path) -> Option<&'static str> {
+/// The inline media type (image or voice-note audio) of file `name`, if it is one.
+pub(crate) fn inline_media(name: &std::path::Path) -> Option<&'static str> {
     let ext = name
         .extension()
         .and_then(|e| e.to_str())
@@ -322,6 +322,10 @@ pub(crate) fn image(name: &std::path::Path) -> Option<&'static str> {
         "webp" => Some("image/webp"),
         "heic" => Some("image/heic"),
         "avif" => Some("image/avif"),
+        "m4a" => Some("audio/mp4"),
+        "aac" => Some("audio/aac"),
+        "wav" => Some("audio/wav"),
+        "caf" => Some("audio/x-caf"),
         _ => None,
     }
 }

@@ -77,6 +77,36 @@ public final class FixtureService: ChatService, @unchecked Sendable {
         Fixtures.item(99, .you(text: text, files: files.map(\.name), voice: false))
     }
 
+    public func say(thread: String, text: String, randomId: String, queue: Bool) async throws {}
+
+    public func file(thread: String, name: String) async throws -> Data { Data() }
+
+    public func speechCatalog() async throws -> SpeechCatalog {
+        SpeechCatalog(
+            defaultModel: "openai_whisper-large-v3-v20240930_626MB",
+            pauseMs: 900,
+            models: [
+                SpeechVariant(
+                    name: "openai_whisper-large-v3-v20240930_626MB",
+                    repo: "argmaxinc/whisperkit-coreml",
+                    label: "Whisper large v3 turbo",
+                    megabytes: 626,
+                    note: nil
+                )
+            ],
+            voices: [
+                TtsVoice(
+                    id: "kokoro-af_heart", engine: .kokoro, label: "Kokoro Heart",
+                    language: "en", megabytes: 82, note: nil),
+                TtsVoice(
+                    id: "system", engine: .system, label: "Apple System",
+                    language: "en", megabytes: 0, note: nil),
+            ],
+            defaultVoice: "kokoro-af_heart",
+            broken: nil
+        )
+    }
+
     public func queue(thread: String, text: String, randomId: String, files: [Attachment]) async throws -> [QueuedMessage] {
         Fixtures.queued
     }

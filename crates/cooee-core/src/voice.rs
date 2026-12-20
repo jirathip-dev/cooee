@@ -3,13 +3,32 @@
 
 use crate::{Body, Item};
 
+pub mod audio;
 mod call;
+pub mod note;
 mod plain;
+pub mod speech;
+pub mod spoken;
+pub mod store;
 #[cfg(test)]
 mod tests;
+pub mod turns;
 
+pub use audio::{
+    BirdSound, BirdTouch, HapticCue, HatchBeat, bird_haptic_cue, synthesize_bird_sound,
+};
 pub use call::{Call, Line, Part};
+pub use note::{
+    SlideAction, VoiceNoteMeta, parse_voice_note, voice_mm_ss, voice_note_clock,
+    voice_note_filename, voice_note_slide,
+};
 pub use plain::plain;
+pub use speech::{DEFAULT_SPEECH_REPO, SpeechCatalog, SpeechPick, SpeechVariant, TtsVoice};
+pub use spoken::{SentenceStream, SpokenLine, VoiceEngine, spoken_line};
+pub use store::SpeechStore;
+pub use turns::{
+    TurnCommand, TurnEvent, TurnMachine, TurnSnapshot, Turns, VadEdge, VoiceGate, VoiceMeter,
+};
 
 /// What dictation has heard so far: the settled words and the words still forming.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -120,6 +120,12 @@ impl Conn {
         Reply::read(r.timeout(self.timeout).send().await?, self.max_body).await
     }
 
+    pub(crate) async fn get_bytes(&self, path: &str, max: usize) -> Result<Vec<u8>, FfiError> {
+        let r = self.request(reqwest::Method::GET, path);
+        let reply = Reply::read(r.timeout(self.timeout).send().await?, max).await?;
+        Ok(reply.ok()?.body)
+    }
+
     pub(crate) async fn post<T: Serialize + ?Sized>(
         &self,
         path: &str,

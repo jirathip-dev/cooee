@@ -8,3 +8,5 @@ mod panels;
 mod roundtrip;
 mod streams;
 mod threads;
+mod voice;
+mod voice_download;

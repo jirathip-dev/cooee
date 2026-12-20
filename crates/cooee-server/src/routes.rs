@@ -19,6 +19,7 @@ mod rules;
 mod secrets;
 mod settings_io;
 mod skills;
+mod speech;
 mod status;
 mod storage;
 mod terminals;
@@ -42,6 +43,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(rules::routes())
         .merge(secrets::routes())
         .merge(skills::routes())
+        .merge(speech::routes())
         .merge(panel::routes())
         .merge(personas::routes())
         .merge(routines::routes())

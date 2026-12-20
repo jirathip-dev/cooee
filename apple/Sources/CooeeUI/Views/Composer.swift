@@ -9,6 +9,7 @@ public struct Composer: View {
     @Bindable var chat: ChatModel
     @State private var menu = false
     @State private var shifted = false
+    @GestureState private var micPressed = false
     @FocusState private var focused: Bool
     var newChat: () -> Void = {}
 
@@ -22,14 +23,19 @@ public struct Composer: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !matches.isEmpty {
+            if !matches.isEmpty, chat.voiceNote.phase == .idle, !chat.dictation.active {
                 SlashList(typed: chat.draft, commands: matches) { pick($0) }
             }
             if !chat.attached.isEmpty { AttachedStrip(chat: chat) }
-            HStack(alignment: .bottom, spacing: 10) {
-                menuButton
-                field
-                sendOrMic
+            if chat.dictation.active {
+                DictationBar(
+                    text: chat.dictation.text,
+                    level: chat.dictation.level,
+                    stop: { Task { await chat.dictation.stop() } },
+                    send: { Task { await chat.dictation.send { await chat.sendDictation($0) } } }
+                )
+            } else {
+                composerBar
             }
         }
         .sheet(isPresented: $menu) {
@@ -37,6 +43,52 @@ public struct Composer: View {
                 .environment(\.look, look)
                 .presentationDetents([.medium, .large])
         }
+    }
+
+    @ViewBuilder private var composerBar: some View {
+        switch chat.voiceNote.phase {
+            case .locked:
+                LockedBar(
+                    clock: chat.voiceNote.clockText,
+                    bars: chat.voiceNote.bars,
+                    cancel: { Task { await chat.voiceNote.cancel() } },
+                    stopToDraft: {
+                        Task {
+                            await chat.voiceNote.stopToDraft { transcript, audio in
+                                chat.attachVoiceNote(transcript: transcript, audio: audio)
+                            }
+                        }
+                    },
+                    send: {
+                        Task {
+                            await chat.voiceNote.sendLocked { transcript, audio in
+                                await chat.sendVoiceNote(transcript: transcript, audio: audio)
+                            }
+                        }
+                    }
+                )
+            case .transcribing:
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Transcribing voice note…")
+                        .ui(15, .regular, look)
+                        .foregroundStyle(look.palette.mute)
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 44)
+                .surface(look, radius: 22)
+            case .idle, .holding:
+                HStack(alignment: .bottom, spacing: 10) {
+                    if chat.voiceNote.phase == .holding {
+                        RecordingBar(clock: chat.voiceNote.clockText, dragX: chat.voiceNote.dragOffset.width)
+                    } else {
+                        menuButton
+                        field
+                    }
+                    sendOrMic
+                }
+            }
     }
 
     private var menuButton: some View {
@@ -102,7 +154,7 @@ public struct Composer: View {
     }
 
     @ViewBuilder private var sendOrMic: some View {
-        if typing {
+        if typing && chat.voiceNote.phase == .idle {
             Button(action: send) {
                 if look.mode == .terminal {
                     Text("[send]").ui(17, .semibold, look).foregroundStyle(look.palette.lead).frame(height: 44)
@@ -114,10 +166,42 @@ public struct Composer: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Send")
         } else {
-            Image(systemName: "mic").font(.system(size: 19, weight: .medium))
-                .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
-                .accessibilityLabel("Voice note")
+            ZStack(alignment: .bottom) {
+                if chat.voiceNote.phase == .holding {
+                    HeldMic(level: chat.voiceNote.level, dragY: chat.voiceNote.dragOffset.height)
+                        .allowsHitTesting(false)
+                } else {
+                    Image(systemName: "mic").font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(.circle)
+            .opacity(chat.call.isCapturing || chat.dictation.isCapturing ? 0.45 : 1)
+            .accessibilityLabel("Voice note")
+            .gesture(micGesture)
+            .onChange(of: micPressed) { wasPressed, isPressed in
+                if wasPressed, !isPressed {
+                    chat.voiceNote.handleHoldDragCancelled()
+                }
+            }
         }
+    }
+
+    private var micGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($micPressed) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                guard !chat.call.isCapturing, !chat.dictation.isCapturing else { return }
+                chat.voiceNote.handleHoldDragChanged(value.translation)
+            }
+            .onEnded { _ in
+                chat.voiceNote.handleHoldDragEnded { transcript, audio in
+                    await chat.sendVoiceNote(transcript: transcript, audio: audio)
+                }
+            }
     }
 
     private func send() {

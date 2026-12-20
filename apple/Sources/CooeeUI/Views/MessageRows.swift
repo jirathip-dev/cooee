@@ -8,16 +8,33 @@ internal struct YouBubble: View {
     @Environment(\.look) private var look
     let text: String
     let files: [String]
+    var voiceNote: VoiceNoteModel? = nil
+    var threadId: String = ""
+    var service: ChatService? = nil
 
     var body: some View {
+        let voiceEntry = files.compactMap { name in parseVoiceNote(filename: name).map { (name, $0) } }.first
+        let otherFiles = files.filter { $0 != voiceEntry?.0 }
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .leading, spacing: 10) {
-                if !text.isEmpty {
+                if let (filename, meta) = voiceEntry {
+                    VoiceBubble(
+                        seconds: meta.seconds,
+                        playing: voiceNote?.playingFile == filename,
+                        progress: voiceNote?.progress(for: filename) ?? 0,
+                        transcript: text
+                    ) {
+                        guard let voiceNote else { return }
+                        Task {
+                            await voiceNote.togglePlayback(filename: filename, threadId: threadId, chatService: service)
+                        }
+                    }
+                } else if !text.isEmpty {
                     Text(text).ui(16, .regular, look).foregroundStyle(look.palette.foreground)
                         .textSelection(.enabled)
                 }
-                ForEach(files, id: \.self) { FileChip(name: $0) }
+                ForEach(otherFiles, id: \.self) { FileChip(name: $0) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 11)

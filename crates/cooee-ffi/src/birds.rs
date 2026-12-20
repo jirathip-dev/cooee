@@ -10,10 +10,12 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cooee_birds::{
-    BirdLook, BirdRenderer, BirdStageState, BirdSurface, Effect, Gpu, OFFSCREEN_FORMAT,
+    BirdLook, BirdRenderer, BirdStageState, BirdSurface, BirdTouchState, Effect, Gpu,
+    OFFSCREEN_FORMAT,
 };
 use cooee_core::{BirdMood, BirdSpecies};
 
+use crate::voice::BirdTouchKind;
 use crate::{FfiError, runtime};
 
 /// One frame's bird: which bird (species and colorway), its mood, the time into the mood, the voice level and the
@@ -57,6 +59,7 @@ struct Stage {
     gpu: Gpu,
     surface: BirdSurface,
     renderer: BirdRenderer,
+    touch: BirdTouchState,
 }
 
 /// The birds on a `CAMetalLayer`.
@@ -82,6 +85,7 @@ impl BirdStage {
                 gpu,
                 surface,
                 renderer,
+                touch: BirdTouchState::default(),
             }),
         }))
     }
@@ -98,16 +102,18 @@ impl BirdStage {
         self.lock().surface.size().to_vec()
     }
 
+    /// Records a poke or pet touch at `elapsed_secs` so subsequent frames animate recoil, perk, and purr.
+    pub fn touch(&self, touch: BirdTouchKind, elapsed_secs: f32) {
+        self.lock().touch.record(touch.into(), elapsed_secs);
+    }
+
     /// Draws and presents the bird; `false` when the frame was skipped (occluded, outdated).
     pub fn draw(&self, frame: StageFrame) -> bool {
         let s = self.lock();
-        s.surface.present_bird(
-            &s.gpu,
-            &s.renderer,
-            frame.look(),
-            &frame.frame(),
-            frame.dark,
-        )
+        let mut bird_frame = frame.frame();
+        s.touch.apply(frame.elapsed_secs, &mut bird_frame);
+        s.surface
+            .present_bird(&s.gpu, &s.renderer, frame.look(), &bird_frame, frame.dark)
     }
 
     /// Draws and presents the voice waveform in the bird's colours at the display's `scale`.

@@ -39,6 +39,10 @@ public final class ChatModel: Identifiable {
 
     public typealias KeyProvider = @Sendable (URL) throws -> DeviceKey
 
+    public let call: CallModel
+    public let voiceNote: VoiceNoteModel
+    public let dictation: DictationModel
+
     @ObservationIgnored internal let service: ChatService?
     @ObservationIgnored internal let deviceKey: KeyProvider
     @ObservationIgnored internal var queuedFiles: [String: [Attachment]] = [:]
@@ -53,13 +57,31 @@ public final class ChatModel: Identifiable {
         title: String,
         persona: PersonaCard?,
         service: ChatService?,
-        deviceKey: @escaping KeyProvider = { try DeviceKeychain(server: $0).key() }
+        deviceKey: @escaping KeyProvider = { try DeviceKeychain(server: $0).key() },
+        call: CallModel = CallModel(),
+        voiceNote: VoiceNoteModel = VoiceNoteModel(),
+        dictation: DictationModel = DictationModel()
     ) {
         self.id = id
         self.title = title
         self.persona = persona
         self.service = service
         self.deviceKey = deviceKey
+        self.call = call
+        self.voiceNote = voiceNote
+        self.dictation = dictation
+        self.call.canStartCapture = { [weak self] in
+            guard let self else { return false }
+            return !self.dictation.isCapturing && !self.voiceNote.isCapturing
+        }
+        self.dictation.canStartCapture = { [weak self] in
+            guard let self else { return false }
+            return !self.call.isCapturing && !self.voiceNote.isCapturing
+        }
+        self.voiceNote.canStartCapture = { [weak self] in
+            guard let self else { return false }
+            return !self.call.isCapturing && !self.dictation.isCapturing
+        }
     }
 
     /// The chat's rows, the streaming reply last.
@@ -67,6 +89,11 @@ public final class ChatModel: Identifiable {
 
     /// The composer's commands.
     public var commands: [SlashCommand] { Commands.cooee(model: persona?.model ?? "") }
+
+    /// Highest-priority error visible above the composer, including call startup, dictation, and voice note failures.
+    public var activeProblem: String? {
+        problem ?? call.error ?? dictation.error ?? voiceNote.error
+    }
 
     /// Loads the page, follows the stream, and marks what is shown as read.
     public func open() async {
@@ -92,6 +119,9 @@ public final class ChatModel: Identifiable {
         cancelStream()
         reloading?.cancel()
         reloading = nil
+        call.close()
+        dictation.close()
+        voiceNote.close()
     }
 
     internal func show(_ page: ThreadPage) {
@@ -141,7 +171,9 @@ public final class ChatModel: Identifiable {
     public func apply(_ event: StreamEvent) {
         switch event {
         case .item(let item): upsert(item)
-        case .text(let text): turn.text += text
+        case .text(let text):
+            turn.text += text
+            call.handleDelta(text)
         case .state(let turn): setTurn(turn)
         case .queue(let queued): setQueue(queued)
         case .reset:
@@ -161,7 +193,13 @@ public final class ChatModel: Identifiable {
             items.sort { $0.id < $1.id }
             added = true
         }
-        if added, items.last?.id == item.id, case .agent = item.body { turn.text = "" }
+        if added, items.last?.id == item.id, case .agent(let text) = item.body {
+            turn.text = ""
+            call.handleAgentReply(text)
+        }
+        if case .tool(_, let subject, let status) = item.body {
+            call.handleToolActivity(status == .running ? subject : nil)
+        }
         if added, case .you = item.body { pending = nil }
     }
 
@@ -177,6 +215,7 @@ public final class ChatModel: Identifiable {
         if new.working, !turn.working || workingSince == nil { workingSince = .now }
         if !new.working { workingSince = nil }
         turn = new
+        call.handleTurnState(new)
     }
 }
 

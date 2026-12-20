@@ -1,0 +1,45 @@
+{
+  "default": "openai_whisper-large-v3-v20240930_626MB",
+  "pause": 900,
+  "default_voice": "kokoro-af_heart",
+  "models": [
+    {
+      "name": "openai_whisper-large-v3-v20240930_626MB",
+      "label": "Large v3 turbo",
+      "megabytes": 626,
+      "note": "fast; English, Thai and both"
+    },
+    {
+      "name": "openai_whisper-large-v3_947MB",
+      "label": "Large v3",
+      "megabytes": 947,
+      "note": "slower; best for Thai"
+    }
+  ],
+  "voices": [
+    {
+      "id": "kokoro-af_heart",
+      "engine": "kokoro",
+      "label": "Kokoro · Heart",
+      "language": "en",
+      "megabytes": 82,
+      "note": "natural on-device neural voice"
+    },
+    {
+      "id": "kokoro-af_bella",
+      "engine": "kokoro",
+      "label": "Kokoro · Bella",
+      "language": "en",
+      "megabytes": 82,
+      "note": "warm on-device neural voice"
+    },
+    {
+      "id": "system",
+      "engine": "system",
+      "label": "Apple System Voice",
+      "language": "auto",
+      "megabytes": 0,
+      "note": "built-in; supports English and Thai"
+    }
+  ]
+}
