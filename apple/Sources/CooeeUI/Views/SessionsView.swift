@@ -63,16 +63,24 @@ public struct SessionsView: View {
     private var unpairedState: some View {
         VStack(spacing: 14) {
             BirdView(bird: PersonaBird(species: .galah, colorway: 0), mood: .idle, size: 88)
-            Text(app.problem == nil ? "Not paired yet" : "Connection error")
+            Text(app.problem == nil ? "Not paired yet" : "Server setup error")
                 .ui(20, .semibold, look).foregroundStyle(look.palette.foreground)
-            Text(app.problem ?? "Run `cooee pair` on your Mac or set COOEE_SERVER to connect.")
+            Text(app.problem ?? "Pair with your Mac by scanning a QR code, finding it nearby, or entering its address.")
                 .ui(15, .regular, look)
                 .foregroundStyle(app.problem == nil ? look.palette.mute : look.palette.red)
                 .multilineTextAlignment(.center)
+            ActionPill(title: "Pair with your Mac", symbol: "qrcode", prominent: true) {
+                app.showPairing = true
+            }
+            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 28)
         .padding(.top, 72)
+    }
+
+    private var hasSettingsBadge: Bool {
+        app.settingsModel.needsSignInCount > 0 || app.settingsModel.pendingApprovalsCount > 0
     }
 
     private var bar: some View {
@@ -80,13 +88,15 @@ public struct SessionsView: View {
             if look.still {
                 glyph("gearshape", terminal: "[g]")
             } else {
-                Menu {
-                    Picker("Look", selection: $app.mode) {
-                        ForEach(LookMode.allCases) { Text($0.name).tag($0) }
-                    }
-                } label: {
+                Button { app.openSettings() } label: {
                     glyph("gearshape", terminal: "[g]")
+                        .overlay(alignment: .topTrailing) {
+                            if hasSettingsBadge {
+                                Circle().fill(look.palette.amber).frame(width: 9, height: 9).offset(x: -2, y: 2)
+                            }
+                        }
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Settings")
             }
             Spacer()

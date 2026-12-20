@@ -37,6 +37,7 @@ async fn device_remove(
 ) -> Result<Json<Said>> {
     let id = d.id.clone();
     if on_devices(&app, move |all| all.remove(&id)).await? {
+        app.pairing.lock_terminal(&d.id);
         Ok(Json(Said::new(format!("removed {}", d.id))))
     } else {
         let why = format!("No device {}.", d.id);

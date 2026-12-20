@@ -1,0 +1,119 @@
+//! Connectors calls on [`CooeeClient`]: catalogue, add/remove, OAuth/token/owner-client sign-in, flow status and sign-out.
+
+use cooee_core::api::{
+    AccountRef, ConnectorAdd, ConnectorSignIn, ConnectorsSheet, FlowState, OwnerClient,
+    SignInStart, TokenPaste,
+};
+
+use super::{CooeeClient, safe_path};
+use crate::models::{ConnectorFlowInfo, ConnectorSignInInfo, ConnectorsData};
+use crate::{FfiError, runtime};
+
+#[uniffi::export]
+impl CooeeClient {
+    /// `GET /connectors`: connected servers and reviewed catalogue entries.
+    pub async fn connectors(&self) -> Result<ConnectorsData, FfiError> {
+        let conn = self.conn.clone();
+        runtime::run(async move {
+            let sheet: ConnectorsSheet = conn.get("/connectors").await?.ok()?.decode()?;
+            Ok(sheet.into())
+        })
+        .await
+    }
+
+    /// `POST /connectors`: adds a reviewed catalogue connector to the registry.
+    pub async fn add_connector(&self, catalogue: String) -> Result<(), FfiError> {
+        let conn = self.conn.clone();
+        runtime::run(async move {
+            conn.post("/connectors", &ConnectorAdd { catalogue })
+                .await?
+                .ok()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `DELETE /connectors/{name}`: removes a connector and signs out its accounts.
+    pub async fn remove_connector(&self, name: String) -> Result<(), FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/connectors", &name, "")?;
+        runtime::run(async move {
+            conn.delete(&path).await?.ok()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `POST /connectors/{name}/signin`: starts an OAuth or token sign-in flow.
+    pub async fn connector_signin(
+        &self,
+        name: String,
+        account: String,
+        origin: String,
+    ) -> Result<ConnectorSignInInfo, FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/connectors", &name, "/signin")?;
+        let body = ConnectorSignIn { account, origin };
+        runtime::run(async move {
+            let start: SignInStart = conn.post(&path, &body).await?.ok()?.decode()?;
+            Ok(start.into())
+        })
+        .await
+    }
+
+    /// `POST /connectors/{name}/token`: submits a pasted token into a token flow.
+    pub async fn connector_token(
+        &self,
+        name: String,
+        flow: String,
+        value: String,
+    ) -> Result<(), FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/connectors", &name, "/token")?;
+        let body = TokenPaste { flow, value };
+        runtime::run(async move {
+            conn.post(&path, &body).await?.ok()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `POST /connectors/{name}/client`: saves the owner's own OAuth client credentials.
+    pub async fn connector_client(
+        &self,
+        name: String,
+        id: String,
+        secret: Option<String>,
+    ) -> Result<(), FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/connectors", &name, "/client")?;
+        let body = OwnerClient { id, secret };
+        runtime::run(async move {
+            conn.post(&path, &body).await?.ok()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `GET /connectors/flows/{flow}`: checks an in-flight connector sign-in flow.
+    pub async fn connector_flow(&self, flow: String) -> Result<ConnectorFlowInfo, FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/connectors/flows", &flow, "")?;
+        runtime::run(async move {
+            let state: FlowState = conn.get(&path).await?.ok()?.decode()?;
+            Ok(state.into())
+        })
+        .await
+    }
+
+    /// `POST /connectors/{name}/signout`: signs out one account of a connector.
+    pub async fn connector_signout(&self, name: String, account: String) -> Result<(), FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/connectors", &name, "/signout")?;
+        runtime::run(async move {
+            conn.post(&path, &AccountRef { account }).await?.ok()?;
+            Ok(())
+        })
+        .await
+    }
+}

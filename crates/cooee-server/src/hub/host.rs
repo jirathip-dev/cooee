@@ -57,6 +57,12 @@ impl Hub {
         self.areas.host.logins.get()
     }
 
+    /// The shed server the hub runs terminals on.
+    #[must_use]
+    pub(crate) fn shed(&self) -> &cooee_core::Shed {
+        &self.shed
+    }
+
     /// How a routine's `new_thread` run starts as `who`: its agent, the agent's name, its folder and its recipe.
     pub fn starts(&self, who: &Who) -> Result<(String, String, PathBuf, Recipe), HubError> {
         let logins = self.logins().ok_or_else(|| refused("no sign-ins yet"))?;

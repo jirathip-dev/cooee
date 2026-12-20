@@ -52,8 +52,9 @@ extension Fixtures {
     }
 }
 
-/// Answers from the fixtures: Sessions and the two chats; moves change nothing.
+/// Answers from the fixtures: Sessions and the two chats are fixed; Wave 7 panel and settings changes are kept in memory.
 public final class FixtureService: ChatService, @unchecked Sendable {
+    internal let store = FixtureStore()
     public init() {}
 
     struct Unavailable: Error {}

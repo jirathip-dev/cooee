@@ -4,6 +4,7 @@
 mod common;
 mod lints;
 mod pairing;
+mod panels;
 mod roundtrip;
 mod streams;
 mod threads;

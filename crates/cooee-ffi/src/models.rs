@@ -7,6 +7,9 @@ mod card;
 mod events;
 mod home;
 mod page;
+mod panel;
+mod rules;
+mod settings;
 
 pub use body::{ItemBody, ToolStatus};
 pub use card::{AskCard, AskKind, AskOption, CardOption, CardView, ChartSeries, FormField};
@@ -15,6 +18,19 @@ pub use events::{
 };
 pub use home::{PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
 pub use page::ThreadPage;
+pub use panel::{
+    AgentGap, AgentOption, ConnectorPick, MemoryNote, ModelEntry, ModelOffer, PersonaDetail,
+    PersonaPanelData, RoutineItem, SkillItem, TeachAction,
+};
+pub use rules::{
+    AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem, TerminalLineInfo, TerminalScreenInfo,
+    TerminalShellInfo, TerminalUpdateInfo,
+};
+pub use settings::{
+    AccountState, ConnectorAccountInfo, ConnectorFlowInfo, ConnectorInfo, ConnectorSignInInfo,
+    ConnectorToolsInfo, ConnectorsData, DeviceInfo, LoginScreen, PairAskInfo, PairCodeInfo,
+    PasskeyInfo, SignInRow, UsageWindow,
+};
 
 use cooee_core::action::Kind;
 use cooee_core::api::{self, Challenge, Health, PairAsked, Status};

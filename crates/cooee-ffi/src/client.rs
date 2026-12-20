@@ -3,8 +3,14 @@
 //! words only when the server marked them (`cooee-error: 1`).
 
 mod conn;
+mod connectors;
+mod personas;
+mod rules;
+mod settings;
+mod terminals;
 mod threads;
 
+pub use terminals::{TerminalListener, TerminalSubscription};
 pub use threads::Attachment;
 
 pub(crate) use conn::{Conn, Reply, success};
@@ -15,6 +21,17 @@ use cooee_core::api::{self, ClaimRef, Health, PairAsked, PairCode, Said, Status}
 
 use crate::models::{ClaimResult, PairResult, Server};
 use crate::{FfiError, runtime};
+
+/// Validates a single URL path segment (ASCII letters, digits, `-`, `_`, `.`; never empty or leading `.`).
+pub(crate) fn safe_path(prefix: &str, segment: &str, suffix: &str) -> Result<String, FfiError> {
+    let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    if segment.is_empty() || segment.starts_with('.') || !segment.chars().all(fits) {
+        return Err(FfiError::BadUrl {
+            url: format!("{prefix}/{segment}{suffix}"),
+        });
+    }
+    Ok(format!("{prefix}/{segment}{suffix}"))
+}
 
 /// A client of one cooee server.
 #[derive(uniffi::Object)]

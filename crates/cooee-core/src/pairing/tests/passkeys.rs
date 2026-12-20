@@ -174,3 +174,67 @@ fn a_flood_of_open_challenges_keeps_a_paired_devices_challenge() {
     );
     assert!(pairing.take(&owner, 1), "but not the owner's");
 }
+
+#[test]
+fn terminal_unlock_needs_a_passkey_is_per_device_and_expires_after_ten_idle_minutes() {
+    use super::TERMINAL_IDLE;
+
+    let (d, p) = (devices("terminal-unlock"), Pairing::default());
+    let tok_a = d.claim(&d.pair(0).unwrap(), "Mac", 0).unwrap().unwrap();
+    let dev_a = d.find(&tok_a, 0).unwrap().unwrap();
+    let tok_b = d.claim(&d.pair(1).unwrap(), "iPhone", 1).unwrap().unwrap();
+    let dev_b = d.find(&tok_b, 1).unwrap().unwrap();
+    let h = from("local");
+    let key = Authenticator::new(11);
+    assert_eq!(
+        p.register(
+            &d,
+            (&h, &dev_a),
+            key.create(&p.owned_challenge(2).unwrap()),
+            2
+        )
+        .unwrap(),
+        Ok(())
+    );
+
+    assert!(!p.terminal_open(&dev_a.id, 3));
+    assert!(!p.touch_terminal(&dev_a.id, 3));
+
+    // Unknown passkey fails and keeps the device locked.
+    let bad = Authenticator::new(12).get(&p.owned_challenge(3).unwrap());
+    assert!(
+        p.unlock_terminal(&d, &h, &dev_a.id, &bad, 3)
+            .unwrap()
+            .is_err()
+    );
+    assert!(!p.terminal_open(&dev_a.id, 3));
+
+    // Valid passkey unlocks device A only, not device B.
+    let good = key.get(&p.owned_challenge(10).unwrap());
+    assert_eq!(
+        p.unlock_terminal(&d, &h, &dev_a.id, &good, 10).unwrap(),
+        Ok(())
+    );
+    assert!(p.terminal_open(&dev_a.id, 10));
+    assert!(!p.terminal_open(&dev_b.id, 10));
+
+    // Activity refreshes the 10-minute idle deadline.
+    let mid = 10 + TERMINAL_IDLE / 2;
+    assert!(p.touch_terminal(&dev_a.id, mid));
+    assert!(p.terminal_open(&dev_a.id, mid + TERMINAL_IDLE - 1));
+
+    // Ten idle minutes lock the terminal until a fresh passkey unlocks it again.
+    let expired = mid + TERMINAL_IDLE;
+    assert!(!p.terminal_open(&dev_a.id, expired));
+    assert!(!p.touch_terminal(&dev_a.id, expired));
+
+    let again = key.get(&p.owned_challenge(expired).unwrap());
+    assert_eq!(
+        p.unlock_terminal(&d, &h, &dev_a.id, &again, expired)
+            .unwrap(),
+        Ok(())
+    );
+    assert!(p.terminal_open(&dev_a.id, expired));
+    p.lock_terminal(&dev_a.id);
+    assert!(!p.terminal_open(&dev_a.id, expired));
+}

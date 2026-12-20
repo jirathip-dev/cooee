@@ -9,11 +9,21 @@ public struct ChatView: View {
     @Bindable var chat: ChatModel
     var back: (() -> Void)?
     var newChat: () -> Void = {}
+    var openPanel: (() -> Void)?
+    var panelOpen = false
 
-    public init(chat: ChatModel, back: (() -> Void)? = nil, newChat: @escaping () -> Void = {}) {
+    public init(
+        chat: ChatModel,
+        back: (() -> Void)? = nil,
+        newChat: @escaping () -> Void = {},
+        openPanel: (() -> Void)? = nil,
+        panelOpen: Bool = false
+    ) {
         self.chat = chat
         self.back = back
         self.newChat = newChat
+        self.openPanel = openPanel
+        self.panelOpen = panelOpen
     }
 
     public var body: some View {
@@ -44,7 +54,7 @@ public struct ChatView: View {
 
     private var threadContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ChatHeader(chat: chat, back: back)
+            ChatHeader(chat: chat, back: back, openPanel: openPanel, panelOpen: panelOpen)
             ForEach(chat.rows) { row in rowView(row).id(row.id) }
             if let pending = chat.pending { YouBubble(text: pending, files: []).opacity(0.6) }
             if let kept = chat.kept {
@@ -97,34 +107,54 @@ public struct ChatView: View {
     }
 }
 
-/// Back, the 88 pt bird over its name pill (it opens the persona panel), and the chat's title.
+/// Back, the 88 pt bird over its name pill (opens the persona panel), trailing panel button, and chat title.
 internal struct ChatHeader: View {
     @Environment(\.look) private var look
+    @Environment(\.horizontalSizeClass) private var width
     let chat: ChatModel
     let back: (() -> Void)?
+    let openPanel: (() -> Void)?
+    let panelOpen: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: -12) {
-                    if let persona = chat.persona {
-                        BirdView(bird: persona.bird, mood: mood, size: 88)
+            ZStack(alignment: .top) {
+                Button { openPanel?() } label: {
+                    VStack(spacing: -12) {
+                        if let persona = chat.persona {
+                            BirdView(bird: persona.bird, mood: mood, size: 88)
+                        }
+                        Text(chat.persona?.name ?? chat.title)
+                            .ui(17, .semibold, look).foregroundStyle(look.palette.foreground)
+                            .padding(.horizontal, 16).padding(.vertical, 6)
+                            .surface(look, radius: 18, interactive: true)
                     }
-                    Text(chat.persona?.name ?? chat.title)
-                        .ui(17, .semibold, look).foregroundStyle(look.palette.foreground)
-                        .padding(.horizontal, 16).padding(.vertical, 6)
-                        .surface(look, radius: 18, interactive: true)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
-                if let back {
-                    Button(action: back) {
-                        Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
+                .buttonStyle(.plain)
+                .disabled(openPanel == nil)
+                HStack {
+                    if let back {
+                        Button(action: back) {
+                            Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back")
-                    .padding(.top, 20)
+                    Spacer()
+                    if let openPanel {
+                        Button(action: openPanel) {
+                            Image(systemName: width == .compact ? "ellipsis" : "sidebar.right")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(panelOpen ? look.palette.lead : look.palette.foreground)
+                                .roundGlass(look, size: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Persona panel")
+                    }
                 }
+                .padding(.top, 20)
             }
             if chat.persona != nil, chat.title != chat.persona?.name {
                 Text(chat.title).ui(34, .bold, look).foregroundStyle(look.palette.foreground)
