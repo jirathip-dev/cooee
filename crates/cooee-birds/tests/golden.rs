@@ -7,7 +7,10 @@ use cooee_birds::{
     OFFSCREEN_FORMAT, Offscreen, SHADER_SPECIES,
 };
 use cooee_core::{BirdMood, BirdSpecies};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use support::{Sheet, check_golden, covered};
+
+static GPU_LOCK: Mutex<()> = Mutex::new(());
 
 const CELL: u32 = 192;
 const MOODS: [BirdMood; 6] = [
@@ -30,15 +33,24 @@ const ALL_SPECIES: [BirdSpecies; 8] = [
 ];
 
 struct Rig {
-    gpu: Gpu,
     renderer: BirdRenderer,
+    gpu: Gpu,
+    // Declared last so `renderer` and `gpu` finish dropping before another test opens a Vulkan
+    // instance: Vulkan Loader < 1.4.344 (Ubuntu 26.04 ships 1.4.341) segfaults when parallel
+    // threads enumerate/unload ICDs or name objects across concurrent `wgpu::Instance`s.
+    _guard: MutexGuard<'static, ()>,
 }
 
 impl Rig {
     fn new() -> Result<Self, String> {
+        let guard = GPU_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         let gpu = Gpu::new().map_err(|e| e.to_string())?;
         let renderer = BirdRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
-        Ok(Self { gpu, renderer })
+        Ok(Self {
+            renderer,
+            gpu,
+            _guard: guard,
+        })
     }
 
     fn bird(
