@@ -5,6 +5,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
+
+[[test]]
+name = "cooee"
+path = "tests/main.rs"
 
 [dependencies]
 base64.workspace = true
@@ -18,8 +23,8 @@ serde_json.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-shed-client = { workspace = true, features = ["fake"] }
 sha2.workspace = true
+shed-client = { workspace = true, features = ["fake"] }
 
 [lints]
 workspace = true

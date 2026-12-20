@@ -17,8 +17,7 @@ A scratch package that depends on `apple/` by path and draws with CooeeUI's own 
 `SettingRow`, `ActionPill`, `StateWord`, `RoundButton`, `FigureView`, `PhoneChrome` and `MacChrome`. Only the new pieces
 are here, under `Sources/Connectors/`, fed by fixtures (`Model.swift`). There is no API client and no app logic, and
 no app target links it. `swift test` in this folder rewrites every PNG: iPhone 17 at 402 × 874 pt and the Mac window
-at 1440 × 860 pt, both at 2×. The names are `<frame>-<style>-<mode>.png`, with style `modern`, `terminal` or `scene` and mode `dark` or `light`. Every name, host and tool list is an example
-([callers](../../../docs/architecture/connectors/callers.md)).
+at 1440 × 860 pt, both at 2×. The names are `<frame>-<style>-<mode>.png`, with style `modern`, `terminal` or `scene` and mode `dark` or `light`. Every name, host and tool list is an example (see legacy connectors callers spec).
 
 ## Revision 2
 

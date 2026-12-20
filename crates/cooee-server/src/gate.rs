@@ -113,9 +113,10 @@ pub(crate) const HELD: usize = 16 << 20;
 
 /// Whether `body` is known to fit in [`HELD`].
 pub(crate) fn held(body: &Body) -> bool {
-    HttpBody::size_hint(body)
-        .upper()
-        .is_some_and(|n| n <= HELD as u64)
+    let Ok(max) = u64::try_from(HELD) else {
+        return false;
+    };
+    HttpBody::size_hint(body).upper().is_some_and(|n| n <= max)
 }
 
 pub(crate) async fn validators(req: Request, next: Next) -> Response {

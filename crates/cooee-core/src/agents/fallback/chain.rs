@@ -146,7 +146,8 @@ pub fn cap(capped: &mut Vec<Capped>, agent: &str, account: &str, resets: &str) {
 }
 
 /// Forgets `agent` on `account` among a thread's `capped` seats (it replied): whether it was there.
-pub fn uncap(capped: &mut Vec<Capped>, agent: &str, account: &str) -> bool {
+#[cfg(test)]
+pub(crate) fn uncap(capped: &mut Vec<Capped>, agent: &str, account: &str) -> bool {
     let before = capped.len();
     capped.retain(|c| (c.agent.as_str(), c.account.as_str()) != (agent, account));
     capped.len() != before

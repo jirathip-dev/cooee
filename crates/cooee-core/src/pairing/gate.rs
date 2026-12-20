@@ -7,7 +7,7 @@ use super::{COOKIE, Headers};
 use crate::{Device, Devices, Peek};
 
 /// The pair screens, which an unpaired device may draw.
-pub const PAIR: [&str; 2] = ["/screens/pair", "/screens/pair/action"];
+pub(crate) const PAIR: [&str; 2] = ["/screens/pair", "/screens/pair/action"];
 
 /// The calls that need no paired device.
 pub const OPEN: [&str; 7] = [

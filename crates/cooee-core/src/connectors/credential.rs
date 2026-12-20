@@ -10,7 +10,7 @@ use crate::mcp::Server;
 impl Connectors {
     /// The header account `account` of `s` calls with now: its token, or its OAuth access refreshed a minute
     /// before it expires (one refresh at a time).
-    pub fn credential(
+    pub(crate) fn credential(
         &self,
         s: &Server,
         account: &str,

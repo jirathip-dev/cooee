@@ -113,7 +113,7 @@ impl Push {
     }
 
     /// Drops `device`'s token `endpoint`: whether it had it.
-    pub fn unsubscribe(&self, device: &str, endpoint: &str) -> io::Result<bool> {
+    pub(crate) fn unsubscribe(&self, device: &str, endpoint: &str) -> io::Result<bool> {
         let _g = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         let mut all = self.load();
         let n = all.len();

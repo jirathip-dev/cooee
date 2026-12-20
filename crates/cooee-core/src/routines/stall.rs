@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 /// Failed runs in a row that pause a routine (#897).
-pub const FAILS: u8 = 3;
+pub(crate) const FAILS: u8 = 3;
 
 /// Runs in a row whose results went unread that pause a routine (#897).
-pub const UNREAD: u8 = 5;
+pub(crate) const UNREAD: u8 = 5;
 
 /// Why a routine paused itself (#897).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

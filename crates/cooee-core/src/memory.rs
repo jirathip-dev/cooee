@@ -13,7 +13,7 @@ use crate::agents::Home;
 mod escape;
 mod guard;
 
-pub use guard::{By, REFUSED, Rule, refusal, shown};
+pub use guard::{By, Rule, refusal, shown};
 
 /// The most characters an agent's notes hold in all (#216).
 pub const CAP: usize = 2000;

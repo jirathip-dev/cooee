@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lib]
 # `staticlib` for the XCFramework slices, `cdylib` for bindgen's library mode, `lib` for the Rust tests.
@@ -16,11 +17,16 @@ name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
+[[test]]
+name = "ffi"
+path = "tests/main.rs"
+
 [features]
 # The Swift generator, only for `uniffi-bindgen` (the build script), never in the app's library.
 bindgen = ["uniffi/cli"]
 
 [dependencies]
+base64.workspace = true
 cooee-birds.workspace = true
 cooee-core.workspace = true
 reqwest.workspace = true
@@ -56,3 +62,10 @@ panic = "deny"
 todo = "deny"
 unimplemented = "deny"
 dbg_macro = "deny"
+indexing_slicing = "deny"
+as_conversions = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+allow_attributes_without_reason = "deny"
+let_underscore_must_use = "deny"
+undocumented_unsafe_blocks = "deny"

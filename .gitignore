@@ -8,3 +8,5 @@ apple/CooeeFFI/CooeeFFIRust.xcframework
 apple/CooeeFFI/Sources/CooeeFFI/cooee_ffi.swift
 apple/**/.build/
 apple/**/.swiftpm/
+
+!apple/App/Cooee.xcodeproj

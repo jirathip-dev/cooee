@@ -458,6 +458,7 @@ name = "cooee-ffi"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "cooee-birds",
  "cooee-core",
  "futures-util",
@@ -480,11 +481,8 @@ dependencies = [
  "flate2",
  "futures-util",
  "p256",
- "qrcode",
  "serde",
  "serde_json",
- "serde_urlencoded",
- "sha2",
  "shed-client",
  "thiserror",
  "tokio",

@@ -5,13 +5,19 @@ use super::BirdColorway;
 pub(super) const SIDES: [f32; 4] = [-0.48, -0.26, 0.26, 0.48];
 
 const fn row(index: usize, name: &'static str, paints: [[f32; 3]; 4]) -> BirdColorway {
+    let yaw = match index {
+        0 => SIDES[0],
+        1 => SIDES[1],
+        2 => SIDES[2],
+        _ => SIDES[3],
+    };
     BirdColorway {
         name,
         body: paints[0],
         crest: paints[1],
         beak: paints[2],
         wing: paints[3],
-        yaw: SIDES[index],
+        yaw,
     }
 }
 

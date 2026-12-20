@@ -127,20 +127,24 @@ impl BirdStage {
 
 /// The surface on the `CAMetalLayer` at `layer`.
 #[cfg(target_vendor = "apple")]
-#[allow(unsafe_code)]
+#[allow(
+    unsafe_code,
+    reason = "wgpu's CoreAnimationLayer surface creation requires an unsafe call on Swift's CAMetalLayer pointer"
+)]
 fn layer_surface(
     instance: &wgpu::Instance,
     layer: u64,
 ) -> Result<wgpu::Surface<'static>, FfiError> {
-    let ptr = usize::try_from(layer).unwrap_or(0) as *mut std::ffi::c_void;
+    let ptr: *mut std::ffi::c_void =
+        std::ptr::with_exposed_provenance_mut(usize::try_from(layer).unwrap_or(0));
     if ptr.is_null() {
         return Err(FfiError::Birds {
             why: "no CAMetalLayer".into(),
         });
     }
+    let target = wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(ptr);
     // SAFETY: Swift passes the address of a live `CAMetalLayer` (the constructor's contract); wgpu retains the
     // layer for the surface's lifetime, so it outlives this call's borrow.
-    let target = wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(ptr);
     unsafe { instance.create_surface_unsafe(target) }
         .map_err(|e| FfiError::Birds { why: e.to_string() })
 }
@@ -201,9 +205,15 @@ impl BirdOffscreen {
                 return Err(cooee_birds::BirdsError::TooLarge(width, height, max).into());
             }
             let look = (frame.look(), frame.frame());
-            let image =
-                o.gpu
-                    .bird_image(&o.renderer, look.0, &look.1, frame.dark, [width, height])?;
+            let image = o.gpu.image(
+                &o.renderer,
+                cooee_birds::Offscreen::Bird {
+                    bird: look.0,
+                    frame: &look.1,
+                    dark: frame.dark,
+                },
+                [width, height],
+            )?;
             Ok(BirdImage {
                 width: image.width,
                 height: image.height,

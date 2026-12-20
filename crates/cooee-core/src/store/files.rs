@@ -19,7 +19,7 @@ use super::{
 };
 
 /// The on-disk format version this build writes. A file with a newer one is refused, not guessed at.
-pub const FORMAT: u32 = 2;
+pub(crate) const FORMAT: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

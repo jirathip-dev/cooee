@@ -59,12 +59,21 @@ impl Ambient {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // floor of a non-negative time
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::as_conversions,
+    reason = "floor of non-negative animation time fits in u64"
+)]
 fn window_index(time: f32) -> u64 {
     (time / WINDOW).floor().max(0.0) as u64
 }
 
-#[allow(clippy::cast_precision_loss)] // window counts stay far below 2^24
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::as_conversions,
+    reason = "window counts stay far below 2^24"
+)]
 fn window_start(index: u64) -> f32 {
     index as f32 * WINDOW
 }

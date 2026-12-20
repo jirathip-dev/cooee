@@ -7,7 +7,7 @@ use p256::{
 };
 use sha2::{Digest as _, Sha256};
 
-use super::*;
+use super::{passkey::spki_point, *};
 use crate::Devices;
 
 mod gate;
@@ -238,7 +238,7 @@ fn cancelling_a_request_frees_its_place_but_not_the_callers_count_so_it_cant_not
     );
     std::fs::remove_dir_all(&dir).ok();
     let (d, p) = (Devices::new(&dir), Pairing::default());
-    for at in 1..=ASKS_EACH as u64 {
+    for at in 1..=u64::try_from(ASKS_EACH).unwrap() {
         assert_eq!(p.may_ask("1.2.3.4", at), Ok(()));
         let (_, claim) = d.ask("Mozilla (iPad)", at).unwrap().unwrap();
         d.cancel(&claim).unwrap();

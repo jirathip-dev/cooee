@@ -107,7 +107,7 @@ impl Hub {
     }
 
     /// Adds folder `path` (inside the home folder) to the roots, or removes it (as listed), and saves them in the config file.
-    pub fn set_root(&self, path: &Path, add: bool) -> Result<Vec<PathBuf>, HubError> {
+    pub(crate) fn set_root(&self, path: &Path, add: bool) -> Result<Vec<PathBuf>, HubError> {
         let mut roots = lock(&self.areas.folders.roots);
         let mut new = roots.clone();
         if add {
@@ -129,7 +129,7 @@ impl Hub {
     }
 
     /// Makes folder `name` inside `parent` (a root or inside one); returns its path.
-    pub fn new_folder(&self, parent: &Path, name: &str) -> Result<PathBuf, HubError> {
+    pub(crate) fn new_folder(&self, parent: &Path, name: &str) -> Result<PathBuf, HubError> {
         let mut parts = Path::new(name).components();
         let plain = matches!(parts.next(), Some(std::path::Component::Normal(_)))
             && parts.next().is_none()

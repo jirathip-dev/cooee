@@ -13,7 +13,7 @@ impl Devices {
     }
 
     /// Keeps `key` (replacing one with its id).
-    pub fn add_passkey(&self, key: Credential) -> io::Result<()> {
+    pub(crate) fn add_passkey(&self, key: Credential) -> io::Result<()> {
         self.change(|f| {
             f.passkeys.retain(|k| k.id != key.id);
             f.passkeys.push(key);
@@ -22,7 +22,7 @@ impl Devices {
     }
 
     /// Marks passkey `id` used now.
-    pub fn used_passkey(&self, id: &str, now: u64) -> io::Result<()> {
+    pub(crate) fn used_passkey(&self, id: &str, now: u64) -> io::Result<()> {
         self.change(|f| {
             for k in f.passkeys.iter_mut().filter(|k| k.id == id) {
                 k.used = now;

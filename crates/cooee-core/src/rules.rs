@@ -24,7 +24,7 @@ mod rule;
 #[cfg(test)]
 mod tests;
 
-pub use approve::{Request, approval, harness_option};
+pub use approve::{Request, approval};
 pub use asks::Asks;
 use rule::{commands, hidden, reached, spaced};
 

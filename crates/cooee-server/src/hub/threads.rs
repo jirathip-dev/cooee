@@ -15,7 +15,7 @@ use super::{
 
 impl Hub {
     /// Renames the thread.
-    pub fn retitle(&self, id: &str, title: &str) -> Result<(), HubError> {
+    pub(crate) fn retitle(&self, id: &str, title: &str) -> Result<(), HubError> {
         let title: String = title.trim().chars().take(80).collect();
         if title.is_empty() {
             return Err(HubError::Refused("a title can't be empty".to_owned()));
@@ -181,7 +181,7 @@ impl Hub {
     }
 
     /// Subscribes to thread `id`'s page events after `cursor` (`<boot>.<rev>`), in one step under the thread's lock, so nothing is missed or doubled.
-    pub fn subscribe(
+    pub(crate) fn subscribe(
         &self,
         id: &str,
         cursor: &str,
@@ -194,7 +194,7 @@ impl Hub {
     }
 
     #[must_use]
-    pub fn unchanged_since(&self, id: &str, cursor: &str) -> bool {
+    pub(crate) fn unchanged_since(&self, id: &str, cursor: &str) -> bool {
         self.entry(id).is_ok_and(|live| {
             matches!(self.since(&lock(&live), cursor), Resume::Replay(outs) if outs.is_empty())
         })
@@ -221,7 +221,7 @@ impl Hub {
 
     /// The SSE id of a page event.
     #[must_use]
-    pub fn event_id(&self, out: &Out) -> String {
+    pub(crate) fn event_id(&self, out: &Out) -> String {
         format!("{}.{}", self.boot, out.rev)
     }
 }

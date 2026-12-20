@@ -11,7 +11,7 @@ pub use watermark::{Beat, Watermark, watermark};
 /// At most this many hits a search.
 pub const HITS: usize = 5;
 /// A hit's snippet is at most this many characters.
-pub const SNIPPET: usize = 200;
+pub(crate) const SNIPPET: usize = 200;
 /// A read is at most this many characters.
 pub const PAGE: usize = 4000;
 /// A consolidation or heartbeat run reads at most this many characters of new history (#219, #498); a [`Watermark`]

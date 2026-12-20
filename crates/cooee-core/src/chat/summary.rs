@@ -65,18 +65,6 @@ impl Turn {
         changed
     }
 
-    /// The chat picker label for effort.
-    pub const EFFORT_CHIP: &str = "How hard it thinks";
-
-    /// The chat picker label for permission mode.
-    pub const MODE_CHIP: &str = "Mode";
-
-    /// The plain-word effort choices shown in chat.
-    pub const EFFORT_WORDS: [&str; 3] = ["Quick", "Normal", "Think harder"];
-
-    /// The plain-word mode choices shown in chat.
-    pub const MODE_WORDS: [&str; 2] = ["Ask me first", "Go ahead"];
-
     /// Plain-word display label for a wire effort string.
     #[must_use]
     pub fn effort_word(raw: &str) -> &'static str {

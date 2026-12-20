@@ -32,6 +32,12 @@ fn acct(name: &str, state: &str, checked: bool) -> Value {
 #[test]
 fn an_older_cooees_account_folders_and_token_files_are_handed_to_shed_in_place() {
     let server = Server::start().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    server.handle(Method::AccountAdd, move |_, p| {
+        tx.lock().unwrap().send(p).ok();
+        Ok(json!({}))
+    });
     let data = scratch("adopt");
     let claude = data.join("accounts/claude");
     fs::create_dir_all(claude.join("work")).unwrap();
@@ -39,30 +45,18 @@ fn an_older_cooees_account_folders_and_token_files_are_handed_to_shed_in_place()
     fs::write(claude.join("side.token"), "t").unwrap();
     fs::write(claude.join("stray.txt"), "x").unwrap();
     let _logins = logins(&server, &data);
-    let mut added = Vec::new();
-    for _ in 0..200 {
-        added = server
-            .seen()
-            .into_iter()
-            .filter(|(m, _)| *m == Method::AccountAdd)
-            .collect();
-        if added.len() == 2 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let names: Vec<&str> = added
-        .iter()
-        .filter_map(|(_, p)| p["name"].as_str())
+    let added: Vec<Value> = (0..2)
+        .map(|_| rx.recv_timeout(Duration::from_secs(10)).unwrap())
         .collect();
+    let names: Vec<&str> = added.iter().filter_map(|p| p["name"].as_str()).collect();
     assert_eq!(names, ["side", "work"]);
-    let side = &added.first().unwrap().1;
+    let side = added.first().unwrap();
     assert_eq!(side["provider"], "claude");
     assert!(
         side["token_file"].as_str().unwrap().ends_with("side.token"),
         "{side}"
     );
-    let work = &added.get(1).unwrap().1;
+    let work = added.get(1).unwrap();
     assert!(work["folder"].as_str().unwrap().ends_with("work"), "{work}");
 }
 

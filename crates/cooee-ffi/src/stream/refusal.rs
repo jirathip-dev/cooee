@@ -20,7 +20,7 @@ pub(super) async fn body(mut response: reqwest::Response, budget: Duration) -> V
             }
         }
     };
-    let _ = tokio::time::timeout(budget, read).await;
+    drop(tokio::time::timeout(budget, read).await);
     body.truncate(MAX_REFUSAL);
     body
 }
@@ -34,7 +34,6 @@ mod tests {
     use axum::routing::get;
     use futures_util::stream::{self, StreamExt};
     use std::convert::Infallible;
-    use std::time::Instant;
 
     /// `/huge` answers 1 MiB, `/stalled` a few bytes then nothing.
     async fn server() -> String {
@@ -60,11 +59,12 @@ mod tests {
         let huge = reqwest::get(format!("{url}/huge")).await.unwrap();
         assert_eq!(body(huge, BUDGET).await.len(), MAX_REFUSAL);
         let stalled = reqwest::get(format!("{url}/stalled")).await.unwrap();
-        let started = Instant::now();
-        assert_eq!(
-            body(stalled, Duration::from_millis(200)).await,
-            b"Pair first."
-        );
-        assert!(started.elapsed() < Duration::from_secs(5));
+        let got = tokio::time::timeout(
+            Duration::from_secs(5),
+            body(stalled, Duration::from_millis(200)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(got, b"Pair first.");
     }
 }

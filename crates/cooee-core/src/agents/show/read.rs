@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::Kit;
-use crate::{CardKind, ChatCard, Choice, Form, Input};
+#[cfg(test)]
+use crate::CardKind;
+use crate::{ChatCard, Choice, Form, Input};
 
 const TEXT: usize = 2_000;
 const MAX: usize = 32_000;
@@ -172,8 +174,9 @@ pub(super) fn fits(text: &str) -> bool {
 }
 
 /// Whether `kind` is one a persona may send in some kit: none of the owner's approvals.
+#[cfg(test)]
 #[must_use]
-pub fn persona_kind(kind: CardKind) -> bool {
+fn persona_kind(kind: CardKind) -> bool {
     matches!(
         kind,
         CardKind::Prose | CardKind::Choice | CardKind::Table | CardKind::Chart | CardKind::Form

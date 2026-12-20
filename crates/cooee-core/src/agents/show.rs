@@ -12,7 +12,7 @@ use crate::CardKind;
 pub const NAMES: &[&str] = &["show", "ask"];
 
 /// What a persona whose `cards` is unset uses (#854).
-pub const DEFAULT: &str = "show";
+pub(crate) const DEFAULT: &str = "show";
 
 pub(crate) const NONE: &str = "none";
 
@@ -76,7 +76,7 @@ const SHAPES: [(CardKind, &str); 5] = [
 impl Kit {
     /// Whether it sends cards of `kind`.
     #[must_use]
-    pub fn sends(self, kind: CardKind) -> bool {
+    pub(crate) fn sends(self, kind: CardKind) -> bool {
         self.kinds.contains(&kind)
     }
 }

@@ -12,7 +12,7 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 | `crates/cooee-ffi` | Thin UniFFI bindings bridging `cooee-core` + `cooee-birds` to Swift (iOS, iPadOS, macOS). |
 | `crates/cooee` | Server/CLI binary (`cooee setup`, `cooee serve`, `cooee pair`, `cooee perf`, `cooee doctor`) with `farrier-service` launchd/systemd integration. |
 | `apple/` | Thin SwiftUI app (`@Observable`) for iPhone, iPad, and Mac + Menu Bar, Widgets, Live Activities, Share Extension, App Intents, and on-device Voice (`WhisperKit` + `Kokoro` / Apple Speech). |
-| `crates/cooee-desktop` | *(Phase 2)* GPUI desktop client reusing `cooee-core` and `cooee-birds` directly in Rust. |
+| `cooee-desktop` | *(Phase 2)* GPUI desktop client reusing `cooee-core` and `cooee-birds` directly in Rust. |
 
 ## Hard Bans
 

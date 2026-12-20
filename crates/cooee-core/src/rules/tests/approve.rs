@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::{Body, shed_proto::ApprovalOption};
+use crate::{Body, rules::approve::harness_option, shed_proto::ApprovalOption};
 
 fn option(id: &str, kind: &str) -> ApprovalOption {
     ApprovalOption {

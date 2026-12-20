@@ -73,7 +73,7 @@ impl BirdFrame {
 
     /// Packs the frame for the bird shader at `pixels` resolution.
     #[must_use]
-    pub fn uniforms(&self, bird: BirdLook, dark: bool, pixels: [f32; 2]) -> BirdUniforms {
+    pub(crate) fn uniforms(&self, bird: BirdLook, dark: bool, pixels: [f32; 2]) -> BirdUniforms {
         let c = bird.colors();
         let data = BirdData {
             body_and_seed: [c.body[0], c.body[1], c.body[2], 0.0],
@@ -116,17 +116,19 @@ impl BirdFrame {
 }
 
 /// How much a live bird moves: all of it, at a lower frame rate on Low Power, or only blinks and its mood face.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Calm {
+enum Calm {
     Full,
     LowPower,
     ReduceMotion,
 }
 
+#[cfg(test)]
 impl Calm {
     /// Frames per second to draw at; nothing off screen.
     #[must_use]
-    pub fn fps(self, visible: bool) -> u32 {
+    fn fps(self, visible: bool) -> u32 {
         match (visible, self) {
             (false, _) => 0,
             (true, Self::LowPower) => 15,
@@ -136,7 +138,7 @@ impl Calm {
 
     /// Strips motion from a frame under Reduce Motion.
     #[must_use]
-    pub fn keep(self, frame: BirdFrame) -> BirdFrame {
+    fn keep(self, frame: BirdFrame) -> BirdFrame {
         if self != Self::ReduceMotion {
             return frame;
         }

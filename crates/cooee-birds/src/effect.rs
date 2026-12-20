@@ -12,7 +12,6 @@ pub struct Effect {
 }
 
 impl Effect {
-    pub const FPS: u32 = 30;
     pub const STILL_TIME: f32 = 1.6;
 
     /// A waveform tinted by the bird's crest and body, driven by an audio `level` from 0 to 1.
@@ -33,7 +32,7 @@ impl Effect {
 
     /// Packs the effect for a `pixels`-sized target.
     #[must_use]
-    pub fn uniforms(&self, pixels: [f32; 2], time: f32, scale: f32) -> EffectUniforms {
+    pub(crate) fn uniforms(&self, pixels: [f32; 2], time: f32, scale: f32) -> EffectUniforms {
         EffectUniforms {
             resolution: pixels,
             time,

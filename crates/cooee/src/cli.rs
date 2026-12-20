@@ -134,7 +134,7 @@ impl Invocation {
     }
 
     /// Whether `--config` named the file.
-    pub fn explicit(&self) -> bool {
+    pub(crate) fn explicit(&self) -> bool {
         self.explicit
     }
 

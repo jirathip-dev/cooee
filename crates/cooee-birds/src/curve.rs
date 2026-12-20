@@ -9,7 +9,7 @@ pub mod bird_curve {
 
     /// A half-sine bump from `start` lasting `length`.
     #[must_use]
-    pub fn bump(time: f32, start: f32, length: f32) -> f32 {
+    pub(crate) fn bump(time: f32, start: f32, length: f32) -> f32 {
         let phase = (time - start) / length;
         if phase <= 0.0 || phase >= 1.0 {
             0.0
@@ -28,7 +28,7 @@ pub mod bird_curve {
 
     /// A poke's jab and damped wobble, `time` seconds after it.
     #[must_use]
-    pub fn poke(time: f32) -> f32 {
+    pub(crate) fn poke(time: f32) -> f32 {
         if !time.is_finite() || time < 0.0 {
             return 0.0;
         }
@@ -51,7 +51,7 @@ pub struct PoseBlend {
 
 impl PoseBlend {
     /// Cross-fade length.
-    pub const SECONDS: f32 = 0.25;
+    pub(crate) const SECONDS: f32 = 0.25;
 
     /// A blend resting in `pose`.
     #[must_use]
@@ -72,7 +72,7 @@ impl PoseBlend {
 
     /// The weight still on the `from` pose at `time`.
     #[must_use]
-    pub fn weight(&self, time: f32) -> f32 {
+    pub(crate) fn weight(&self, time: f32) -> f32 {
         (self.start_weight - (time - self.start) / Self::SECONDS).max(0.0)
     }
 
@@ -102,7 +102,7 @@ impl PoseBlend {
 
 /// Smoothstep easing of a 0–1 share.
 #[must_use]
-pub fn eased(weight: f32) -> f32 {
+pub(crate) fn eased(weight: f32) -> f32 {
     weight * weight * (3.0 - 2.0 * weight)
 }
 
@@ -115,7 +115,7 @@ pub mod drift {
     use crate::pose::BirdPose;
 
     /// How long a finished bird stays perky.
-    pub const PERK_SECONDS: f32 = 600.0;
+    pub(crate) const PERK_SECONDS: f32 = 600.0;
 
     /// Local wall-clock hour as a float.
     #[must_use]
@@ -142,7 +142,7 @@ pub mod drift {
 
     /// A bird that needs you or failed never looks sleepy or perky.
     #[must_use]
-    pub fn gated(drift: f32, pose: BirdPose) -> f32 {
+    pub(crate) fn gated(drift: f32, pose: BirdPose) -> f32 {
         if matches!(pose, BirdPose::Needs | BirdPose::Fail) {
             0.0
         } else {
@@ -162,12 +162,12 @@ pub mod notice {
     use crate::frame::BirdFrame;
 
     pub const LIMIT: [f32; 2] = [1.0, 0.7];
-    pub const NEAR: f32 = 1.2;
-    pub const PERK_SECONDS: f32 = 1.6;
+    pub(crate) const NEAR: f32 = 1.2;
+    pub(crate) const PERK_SECONDS: f32 = 1.6;
 
     /// Gaze toward a stage point (unit half-size coordinates), fading out beyond reach.
     #[must_use]
-    pub fn gaze(toward: Option<[f32; 2]>) -> [f32; 2] {
+    pub(crate) fn gaze(toward: Option<[f32; 2]>) -> [f32; 2] {
         let Some([x, y]) = toward else {
             return [0.0; 2];
         };
@@ -179,7 +179,7 @@ pub mod notice {
     }
 
     /// The perk after a poke, `time` seconds after it.
-    pub fn perk(time: f32, frame: &mut BirdFrame) {
+    pub(crate) fn perk(time: f32, frame: &mut BirdFrame) {
         if !(0.0..PERK_SECONDS).contains(&time) {
             return;
         }
@@ -189,7 +189,7 @@ pub mod notice {
     }
 
     /// A flutter when a pointer first hovers.
-    pub fn hover(time: f32, active: bool, frame: &mut BirdFrame) {
+    pub(crate) fn hover(time: f32, active: bool, frame: &mut BirdFrame) {
         if active {
             frame.flutter = frame.flutter.max(bird_curve::bump(time, 0.0, 0.5));
         }

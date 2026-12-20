@@ -54,11 +54,11 @@ pub struct BirdUniforms {
 
 impl BirdUniforms {
     /// Byte size of the WGSL `BirdUniforms` struct.
-    pub const SIZE: usize = 240;
+    pub(crate) const SIZE: usize = 240;
     /// Default film grain.
-    pub const GRAIN: f32 = 0.45;
+    pub(crate) const GRAIN: f32 = 0.45;
     /// Default camera: eye position and focal length.
-    pub const CAMERA: Vec4 = [0.0, 0.70, 2.85, 4.05];
+    pub(crate) const CAMERA: Vec4 = [0.0, 0.70, 2.85, 4.05];
 
     /// Packs the block in WGSL uniform layout (native endianness, as the GPU reads it).
     #[must_use]
@@ -104,7 +104,7 @@ pub struct EffectUniforms {
 
 impl EffectUniforms {
     /// Byte size of the WGSL `EffectUniforms` struct.
-    pub const SIZE: usize = 64;
+    pub(crate) const SIZE: usize = 64;
 
     /// Packs the block in WGSL uniform layout.
     #[must_use]

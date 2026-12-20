@@ -190,12 +190,12 @@ impl Hub {
     }
 
     /// Sets how a member's session starts (once).
-    pub fn set_starter(&self, starter: Starter) {
+    pub(crate) fn set_starter(&self, starter: Starter) {
         self.areas.rooms.starter.set(starter).ok();
     }
 
     /// A new room of `members` (persona ids, in room order), titled `title` (empty: their ids); once per `random_id`.
-    pub fn create_room(
+    pub(crate) fn create_room(
         &self,
         title: &str,
         members: &[String],

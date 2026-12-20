@@ -15,7 +15,7 @@ pub mod spring {
 
     /// Velocity `time` after release.
     #[must_use]
-    pub fn speed(time: f32, start: f32, speed: f32, stiffness: f32) -> f32 {
+    pub(crate) fn speed(time: f32, start: f32, speed: f32, stiffness: f32) -> f32 {
         (-stiffness * time).exp() * (speed - stiffness * time * (speed + stiffness * start))
     }
 }
@@ -28,8 +28,8 @@ pub struct Opening {
 }
 
 impl Opening {
-    pub const STIFFNESS: f32 = 11.0;
-    pub const KICK: f32 = 7.0;
+    pub(crate) const STIFFNESS: f32 = 11.0;
+    pub(crate) const KICK: f32 = 7.0;
 
     /// The spring-driven opening `time` after it starts.
     #[must_use]
@@ -72,11 +72,11 @@ struct Plan {
 
 impl BallMove {
     pub const TURNS: f32 = 1.5 * TAU;
-    pub const LOOP_SPEED: f32 = TAU / (2.0 / 3.0);
-    pub const SHUTTER: f32 = 1.0 / 120.0;
-    pub const LEAVE_SECONDS: f32 = 0.5;
-    pub const OPEN_GAP: f32 = 2.6;
-    pub const HOP_AIR: f32 = 5.0 / 12.0;
+    pub(crate) const LOOP_SPEED: f32 = TAU / (2.0 / 3.0);
+    pub(crate) const SHUTTER: f32 = 1.0 / 120.0;
+    pub(crate) const LEAVE_SECONDS: f32 = 0.5;
+    pub(crate) const OPEN_GAP: f32 = 2.6;
+    pub(crate) const HOP_AIR: f32 = 5.0 / 12.0;
 
     /// Whether the move is over at `time`.
     #[must_use]

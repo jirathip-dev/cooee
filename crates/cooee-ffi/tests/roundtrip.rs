@@ -2,13 +2,11 @@
 //! a thread stream that types its events and ends on `reset`, a refused stream, and an offscreen bird.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
-mod common;
-
+use crate::common::{Ear, Heard, client, refused, serve, until_end};
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use common::{Ear, Heard, client, refused, serve, until_end};
 use cooee_core::api::{Health, PairCode, PairOutcome, codec};
 use cooee_core::{BirdMood, BirdSpecies};
 use cooee_ffi::birds::{BirdOffscreen, StageFrame};

@@ -158,7 +158,10 @@ fn start(
 pub type Post = (String, Vec<String>, Vec<u8>);
 
 /// Sends `posts` in parallel (at most 300 at once), each within `max_time` seconds: each one's answer, in order.
-pub fn post_all(posts: &[Post], max_time: u64) -> Result<Vec<Result<Reply, String>>, String> {
+pub(crate) fn post_all(
+    posts: &[Post],
+    max_time: u64,
+) -> Result<Vec<Result<Reply, String>>, String> {
     let mut got: Vec<Result<Reply, String>> = posts
         .iter()
         .map(|(url, ..)| Err(format!("{url}: no answer")))

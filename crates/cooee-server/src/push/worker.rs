@@ -18,7 +18,7 @@ pub(super) struct Queue {
 
 impl Push {
     /// Queues `note` for every paired device's subscriptions and APNs tokens (only `to`'s, if set): one worker sends them in turn, and a newer note for the same thread replaces one still waiting.
-    pub fn send_to(&self, to: Option<&str>, note: &Note) {
+    pub(crate) fn send_to(&self, to: Option<&str>, note: &Note) {
         let mut q = self
             .queue
             .notes

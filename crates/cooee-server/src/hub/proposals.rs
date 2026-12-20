@@ -111,7 +111,7 @@ impl Hub {
         )
     }
 
-    pub fn ask_card(
+    pub(crate) fn ask_card(
         &self,
         id: &str,
         (what, detail): (String, String),

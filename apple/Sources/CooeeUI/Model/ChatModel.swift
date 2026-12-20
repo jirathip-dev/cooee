@@ -1,0 +1,186 @@
+// One open chat (`@Observable`): its page, its stream folded in as it arrives, the turn and its queue, the
+// composer's draft, and the owner's moves (send or queue, stop, send now / edit / remove, answer a card). A send
+// that fails keeps its text as the unsent bubble.
+import CooeeFFI
+import Foundation
+import Observation
+
+/// A message that didn't go, kept with its files and idempotency key to send again.
+public struct KeptMessage: Equatable, Sendable {
+    public let text: String
+    public let files: [Attachment]
+    public let randomId: String
+
+    public init(text: String, files: [Attachment] = [], randomId: String) {
+        self.text = text
+        self.files = files
+        self.randomId = randomId
+    }
+}
+
+@MainActor @Observable
+public final class ChatModel: Identifiable {
+    public let id: String
+    public var title: String
+    public var persona: PersonaCard?
+    public internal(set) var items: [ChatItem] = []
+    public internal(set) var turn = TurnState.idle
+    public internal(set) var queue: [QueuedMessage] = []
+    public internal(set) var pending: String?
+    /// The message that didn't go, kept with its files and key to send again.
+    public var kept: KeptMessage?
+    public var draft = ""
+    /// Files picked to go with the next message.
+    public var attached: [Attachment] = []
+    public internal(set) var workingSince: Date?
+    public internal(set) var connection = ConnectionState.live
+    public var problem: String?
+    internal var cursor = ""
+
+    public typealias KeyProvider = @Sendable (URL) throws -> DeviceKey
+
+    @ObservationIgnored internal let service: ChatService?
+    @ObservationIgnored internal let deviceKey: KeyProvider
+    @ObservationIgnored internal var queuedFiles: [String: [Attachment]] = [:]
+    @ObservationIgnored private var epoch: UInt64 = 0
+    @ObservationIgnored private var markedRead: UInt64 = 0
+    @ObservationIgnored private var subscription: Subscription?
+    @ObservationIgnored private var listening: Task<Void, Never>?
+    @ObservationIgnored private var reloading: Task<Void, Never>?
+
+    public init(
+        id: String,
+        title: String,
+        persona: PersonaCard?,
+        service: ChatService?,
+        deviceKey: @escaping KeyProvider = { try DeviceKeychain(server: $0).key() }
+    ) {
+        self.id = id
+        self.title = title
+        self.persona = persona
+        self.service = service
+        self.deviceKey = deviceKey
+    }
+
+    /// The chat's rows, the streaming reply last.
+    public var rows: [ChatRow] { Timeline.rows(items, streaming: turn.working ? turn.text : nil) }
+
+    /// The composer's commands.
+    public var commands: [SlashCommand] { Commands.cooee(model: persona?.model ?? "") }
+
+    /// Loads the page, follows the stream, and marks what is shown as read.
+    public func open() async {
+        guard let service else { return }
+        epoch &+= 1
+        let current = epoch
+        cancelStream()
+        do {
+            let page = try await service.page(thread: id, around: nil, before: 50)
+            guard epoch == current, !Task.isCancelled else { return }
+            show(page)
+            problem = nil
+            follow(service)
+            await markReadIfNeeded(service)
+        } catch {
+            guard epoch == current, !Task.isCancelled else { return }
+            problem = error.localizedDescription
+        }
+    }
+
+    public func close() {
+        epoch &+= 1
+        cancelStream()
+        reloading?.cancel()
+        reloading = nil
+    }
+
+    internal func show(_ page: ThreadPage) {
+        items = page.items
+        setTurn(page.turn)
+        setQueue(page.queue)
+        pending = page.pending
+        cursor = page.cursor
+    }
+
+    internal func setQueue(_ updated: [QueuedMessage]) {
+        queue = updated
+        let active = Set(updated.map(\.randomId))
+        queuedFiles = queuedFiles.filter { active.contains($0.key) }
+    }
+
+    private func cancelStream() {
+        subscription?.cancel()
+        subscription = nil
+        listening?.cancel()
+        listening = nil
+    }
+
+    private func follow(_ service: ChatService) {
+        cancelStream()
+        let ear = Ear()
+        subscription = try? service.events(threadId: id, since: cursor, listener: ear)
+        listening = Task { [weak self] in
+            for await heard in ear.stream {
+                guard !Task.isCancelled else { break }
+                await self?.hear(heard)
+            }
+        }
+    }
+
+    internal func hear(_ heard: Heard) async {
+        switch heard {
+        case .event(let event):
+            apply(event)
+            if case .item = event, let service { await markReadIfNeeded(service) }
+        case .connection(let state): connection = state
+        case .end: break
+        }
+    }
+
+    /// Folds one stream event in.
+    public func apply(_ event: StreamEvent) {
+        switch event {
+        case .item(let item): upsert(item)
+        case .text(let text): turn.text += text
+        case .state(let turn): setTurn(turn)
+        case .queue(let queued): setQueue(queued)
+        case .reset:
+            reloading?.cancel()
+            reloading = Task { [weak self] in await self?.open() }
+        case .roomAsk, .roomTurn, .roomStop, .changed: break
+        }
+    }
+
+    private func upsert(_ item: ChatItem) {
+        let added: Bool
+        if let at = items.firstIndex(where: { $0.id == item.id }) {
+            items[at] = item
+            added = false
+        } else {
+            items.append(item)
+            items.sort { $0.id < $1.id }
+            added = true
+        }
+        if added, items.last?.id == item.id, case .agent = item.body { turn.text = "" }
+        if added, case .you = item.body { pending = nil }
+    }
+
+    private func markReadIfNeeded(_ service: ChatService) async {
+        guard let last = items.last?.id, last > markedRead else { return }
+        do {
+            try await service.markRead(thread: id, item: last)
+            markedRead = max(markedRead, last)
+        } catch {}
+    }
+
+    private func setTurn(_ new: TurnState) {
+        if new.working, !turn.working || workingSince == nil { workingSince = .now }
+        if !new.working { workingSince = nil }
+        turn = new
+    }
+}
+
+extension ChatModel: Hashable {
+    public nonisolated static func == (a: ChatModel, b: ChatModel) -> Bool { a === b }
+    public nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}

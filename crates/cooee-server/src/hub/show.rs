@@ -35,7 +35,7 @@ impl Hub {
         kit.ok_or_else(|| no(&"NO_CATALOG: this persona answers in text only"))
     }
 
-    pub fn show_tools(&self, (id, token): (&str, &str)) -> Vec<Value> {
+    pub(crate) fn show_tools(&self, (id, token): (&str, &str)) -> Vec<Value> {
         let meta = self.token_of(id, token).ok();
         let listed = meta.is_some_and(|m| self.kit_of(&m).is_ok());
         listed.then(tool).into_iter().collect()

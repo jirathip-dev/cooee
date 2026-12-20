@@ -11,6 +11,6 @@ mod subs;
 mod worker;
 
 pub use activity::*;
-pub use crypto::*;
+pub(crate) use crypto::*;
 pub use note::*;
 pub use subs::*;

@@ -158,10 +158,9 @@ impl StageScene {
     /// Takes the app's latest view of each bird at `time`.
     pub fn update(&mut self, birds: &[StagedBird], time: f32) {
         for bird in birds {
-            let Some(index) = self.index(&bird.id) else {
+            let Some(live) = self.index(&bird.id).and_then(|i| self.live.get_mut(i)) else {
                 continue;
             };
-            let live = &mut self.live[index];
             let old = &live.staged;
             if BirdPose::from(bird.state) == BirdPose::Done
                 && BirdPose::from(old.state) != BirdPose::Done
@@ -191,9 +190,11 @@ impl StageScene {
     }
 
     /// A pointer near the bird (stage half-size units), or `None` when it leaves.
-    pub fn notice(&mut self, point: Option<[f32; 2]>, id: &str, time: f32) {
-        let Some(index) = self.index(id) else { return };
-        let live = &mut self.live[index];
+    #[cfg(test)]
+    pub(crate) fn notice(&mut self, point: Option<[f32; 2]>, id: &str, time: f32) {
+        let Some(live) = self.index(id).and_then(|i| self.live.get_mut(i)) else {
+            return;
+        };
         if point.is_some() && live.noticed.is_none() {
             live.noticed_at = time;
         }
@@ -202,8 +203,9 @@ impl StageScene {
 
     /// A poke or pet.
     pub fn touch(&mut self, touch: BirdTouch, id: &str, time: f32) {
-        let Some(index) = self.index(id) else { return };
-        let live = &mut self.live[index];
+        let Some(live) = self.index(id).and_then(|i| self.live.get_mut(i)) else {
+            return;
+        };
         match touch {
             BirdTouch::Poke => live.poked = time,
             BirdTouch::PetBegan => live.pet = Some((time, None)),
@@ -224,7 +226,7 @@ impl StageScene {
     /// The bird's frame at `time`, `hour` being the local wall-clock hour for its mood.
     #[must_use]
     pub fn frame(&self, id: &str, time: f32, hour: f32) -> Option<BirdFrame> {
-        let bird = &self.live[self.index(id)?];
+        let bird = self.live.get(self.index(id)?)?;
         let mut frame = BirdFrame::new(bird.blend.pose()).at(time);
         bird.blend.apply(time, &mut frame);
         frame.gaze = notice::gaze(bird.noticed);

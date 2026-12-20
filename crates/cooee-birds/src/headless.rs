@@ -42,6 +42,20 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// What [`Gpu::image`] draws into an offscreen RGBA image.
+#[derive(Debug, Clone, Copy)]
+pub enum Offscreen<'a> {
+    Bird {
+        bird: BirdLook,
+        frame: &'a BirdFrame,
+        dark: bool,
+    },
+    Waveform {
+        effect: &'a Effect,
+        time: f32,
+    },
+}
+
 /// The offscreen format; channel values match the reference's `bgra8Unorm`.
 pub const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -94,33 +108,27 @@ impl Gpu {
         side.clamp(1, self.max_side())
     }
 
-    /// Draws a bird offscreen at `width`×`height` (the reference bakes at `pixels`×`pixels`).
-    pub fn bird_image(
+    /// Draws a bird or voice waveform offscreen at `width`×`height`.
+    pub fn image(
         &self,
         renderer: &BirdRenderer,
-        bird: BirdLook,
-        frame: &BirdFrame,
-        dark: bool,
+        what: Offscreen<'_>,
         size: [u32; 2],
     ) -> Result<Image, BirdsError> {
-        let uniforms = frame.uniforms(bird, dark, pixels(size));
-        self.offscreen(renderer, size, |view| {
-            renderer.draw_bird(&self.device, &self.queue, view, &uniforms);
-        })
-    }
-
-    /// Draws the voice waveform offscreen.
-    pub fn waveform_image(
-        &self,
-        renderer: &BirdRenderer,
-        effect: &Effect,
-        time: f32,
-        size: [u32; 2],
-    ) -> Result<Image, BirdsError> {
-        let uniforms = effect.uniforms(pixels(size), time, 2.0);
-        self.offscreen(renderer, size, |view| {
-            renderer.draw_waveform(&self.device, &self.queue, view, &uniforms);
-        })
+        match what {
+            Offscreen::Bird { bird, frame, dark } => {
+                let uniforms = frame.uniforms(bird, dark, pixels(size));
+                self.offscreen(renderer, size, |view| {
+                    renderer.draw_bird(&self.device, &self.queue, view, &uniforms);
+                })
+            }
+            Offscreen::Waveform { effect, time } => {
+                let uniforms = effect.uniforms(pixels(size), time, 2.0);
+                self.offscreen(renderer, size, |view| {
+                    renderer.draw_waveform(&self.device, &self.queue, view, &uniforms);
+                })
+            }
+        }
     }
 
     fn offscreen(
@@ -216,7 +224,7 @@ impl Gpu {
         let (row, padded) = (to_usize(row), to_usize(padded));
         let rgba = mapped
             .chunks(padded)
-            .flat_map(|r| &r[..row])
+            .flat_map(|r| r.get(..row).unwrap_or(r))
             .copied()
             .collect();
         drop(mapped);
@@ -229,9 +237,11 @@ fn to_usize(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-#[allow(clippy::cast_precision_loss)] // texture sizes are far below 2^24
 fn pixels([width, height]: [u32; 2]) -> [f32; 2] {
-    [width as f32, height as f32]
+    [
+        f32::from(u16::try_from(width).unwrap_or(u16::MAX)),
+        f32::from(u16::try_from(height).unwrap_or(u16::MAX)),
+    ]
 }
 
 /// WebGPU's default limits, lowered to whatever `adapter` can't reach. The shaders need far less than either (one

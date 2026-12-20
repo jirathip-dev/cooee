@@ -77,20 +77,36 @@ fn tick(hub: &Weak<Hub>) {
 #[cfg(test)]
 mod tests {
     use std::{
-        sync::Arc,
-        time::{Duration, Instant},
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        },
+        time::Duration,
     };
 
     use super::super::tests::{hub, hub_on, scratch};
 
+    fn wait_for(mut cond: impl FnMut() -> bool + Send) -> bool {
+        let (tx, rx) = mpsc::channel();
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !stop.load(Ordering::Relaxed) && !cond() {
+                    std::thread::yield_now();
+                }
+                tx.send(()).ok();
+            });
+            let ok = rx.recv_timeout(Duration::from_secs(10)).is_ok();
+            stop.store(true, Ordering::Relaxed);
+            ok
+        })
+    }
+
     fn freed(hub: Arc<super::Hub>) -> bool {
         let weak = Arc::downgrade(&hub);
         drop(hub);
-        let end = Instant::now() + Duration::from_secs(10);
-        while weak.upgrade().is_some() && Instant::now() < end {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        weak.upgrade().is_none()
+        wait_for(|| weak.upgrade().is_none()) && weak.upgrade().is_none()
     }
 
     #[test]
@@ -99,17 +115,13 @@ mod tests {
         assert!(freed(hub(&dir)));
         let server = shed_client::fake::Server::start().unwrap();
         let followed = hub_on(&dir, server.socket().parent().unwrap());
-        let end = Instant::now() + Duration::from_secs(10);
         let subscribed = || {
             server
                 .seen()
                 .iter()
                 .any(|(m, _)| format!("{m:?}") == "Events")
         };
-        while !subscribed() && Instant::now() < end {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(subscribed(), "{:?}", server.seen());
+        assert!(wait_for(subscribed), "{:?}", server.seen());
         assert!(
             freed(followed),
             "freed while shed still runs and its events stream is open"

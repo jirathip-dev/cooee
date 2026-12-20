@@ -89,8 +89,8 @@ pub fn parse_stream_event(name: String, data: String) -> Result<Option<StreamEve
 }
 
 /// One row of a thread (`cooee_core::Item`): its place, who said it, its `kind` and text, and the whole item
-/// re-encoded through core's codec for the card views the chat UI types next.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+/// re-encoded through core's codec.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ChatItem {
     pub id: u64,
     pub at: u64,
@@ -102,6 +102,8 @@ pub struct ChatItem {
     /// The text of a `you` or `agent` item.
     pub text: Option<String>,
     pub reactions: Vec<Reaction>,
+    /// What it holds, typed for its view.
+    pub body: super::ItemBody,
     /// The item as core decoded it, encoded again: every field core's `Item` knows, not the server's bytes (a
     /// field only a newer server sends is dropped).
     pub encoded: String,
@@ -113,7 +115,7 @@ struct Kind {
 }
 
 impl ChatItem {
-    fn new(item: &Item) -> Result<Self, FfiError> {
+    pub(crate) fn new(item: &Item) -> Result<Self, FfiError> {
         let encoded = codec::encode_text(item)?;
         let Kind { kind } = codec::decode(encoded.as_bytes())?;
         let text = match &item.body {
@@ -135,6 +137,7 @@ impl ChatItem {
                     emoji: r.emoji.clone(),
                 })
                 .collect(),
+            body: super::ItemBody::new(item),
             encoded,
         })
     }
@@ -222,7 +225,7 @@ impl From<Queued> for QueuedMessage {
 }
 
 /// A room member's ask: the member, its session (where the answer goes) and the approval item.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RoomAskEvent {
     pub member: String,
     pub session: String,

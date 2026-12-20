@@ -117,7 +117,7 @@ pub const PERSONA_KEYS: &str =
     "name character instructions avatar agent model effort who_can_message purpose mode";
 
 /// The only config keys Chief may propose: none starts a program, names a secret, a path or what cooee trusts, opens the server to other hosts, or changes how long an approval waits.
-pub const CHIEF_KEYS: &str = "port auto_update update_channel perf logs history fresh";
+pub(crate) const CHIEF_KEYS: &str = "port auto_update update_channel perf logs history fresh";
 
 /// A change that waits on the owner's card.
 #[derive(Debug, Clone, PartialEq, Eq)]

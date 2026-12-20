@@ -31,6 +31,7 @@ pub fn client(url: &str, token: Option<&str>) -> Arc<CooeeClient> {
 
 /// What a stream told its listener, in order, and how it ended.
 #[derive(Debug, PartialEq)]
+#[allow(clippy::large_enum_variant, reason = "a test's log of what it heard")]
 pub enum Heard {
     Event(StreamEvent),
     Connection(ConnectionState),
@@ -46,7 +47,7 @@ impl Ear {
     }
 
     fn send(&self, heard: Heard) {
-        let _ = self.0.lock().unwrap().send(heard);
+        self.0.lock().unwrap().send(heard).ok();
     }
 }
 

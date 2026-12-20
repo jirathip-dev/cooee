@@ -11,7 +11,7 @@ pub struct Cap(pub(crate) u32);
 
 impl Cap {
     /// The cap until the owner sets a default.
-    pub const DEFAULT: Self = Self(24);
+    pub(crate) const DEFAULT: Self = Self(24);
 
     /// `BAD_CAP: a cap is 1 to 144 runs a day` for anything else.
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -115,7 +115,7 @@ impl Watermark {
 
     /// `Fresh` or `NewDay` when so; else none, and the caller asks whether something was said after `line`.
     #[must_use]
-    pub fn fresh_or_new_day(&self, day: u64) -> Option<Change> {
+    pub(crate) fn fresh_or_new_day(&self, day: u64) -> Option<Change> {
         if self.line == 0 {
             Some(Change::Fresh)
         } else if self.today(day).ran == 0 {

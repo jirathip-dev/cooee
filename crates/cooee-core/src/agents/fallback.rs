@@ -6,7 +6,7 @@ pub mod chain;
 pub const AUTO: &str = "auto";
 
 /// The account that is the provider's own login.
-pub const DEFAULT: &str = "default";
+pub(crate) const DEFAULT: &str = "default";
 
 /// One agent and account of a fallback chain (#76).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

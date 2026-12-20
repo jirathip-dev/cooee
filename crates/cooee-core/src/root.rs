@@ -1,4 +1,4 @@
-pub use crate::birds::{BirdMood, BirdSpecies};
+pub use crate::birds::{BirdMood, BirdSpecies, PersonaBird};
 pub use crate::bytes::{random, sha256, write_private};
 pub use crate::chat::{
     Answer, Asked, Body, Card, CardKind, Change, Chart, ChartKind, Chat, ChatCard, Choice,
@@ -11,7 +11,7 @@ pub use crate::profiles::Profile;
 pub use crate::provider::{Entry, Plain, Provider, Providers, agents_fix};
 pub use crate::shed::{Agent, Launch, SHED_MIN_PROTOCOL, Shed, ShedError, Streamed, shed_fix};
 pub use crate::store::{
-    FORMAT, Kind, Member, Message, Queued, Reason, Role, RoomTurn, Store, StoreError, Thread,
+    Kind, Member, Message, Queued, Reason, Role, RoomTurn, Store, StoreError, Thread,
 };
 pub use shed_client::Calls;
 pub use shed_proto;

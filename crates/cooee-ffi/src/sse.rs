@@ -85,16 +85,22 @@ impl Parser {
         let mut scanned = self.buffer.len();
         self.buffer.extend_from_slice(chunk);
         let mut frames = Vec::new();
-        let mut start = usize::from(std::mem::take(&mut self.after_cr) && self.buffer[0] == b'\n');
-        while let Some(at) = self.buffer[start.max(scanned)..]
-            .iter()
-            .position(|&b| b == b'\n' || b == b'\r')
+        let mut start = usize::from(
+            std::mem::take(&mut self.after_cr) && self.buffer.first().copied() == Some(b'\n'),
+        );
+        while let Some(at) = self
+            .buffer
+            .get(start.max(scanned)..)
+            .and_then(|tail| tail.iter().position(|&b| b == b'\n' || b == b'\r'))
         {
             let end = start.max(scanned) + at;
             scanned = 0;
-            let line = String::from_utf8_lossy(&self.buffer[start..end]).into_owned();
+            let line = self
+                .buffer
+                .get(start..end)
+                .map_or_default(|b| String::from_utf8_lossy(b).into_owned());
             start = end + 1;
-            if self.buffer[end] == b'\r' {
+            if self.buffer.get(end).copied() == Some(b'\r') {
                 match self.buffer.get(start) {
                     Some(b'\n') => start += 1,
                     Some(_) => {}

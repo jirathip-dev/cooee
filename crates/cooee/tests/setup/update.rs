@@ -136,7 +136,11 @@ fn refused(case: &str, new: &str, tamper: fn(&mut Value), why: &str) -> Mac {
     let mac = updating(case, true, new);
     let name = asset();
     let mut rel = release(NEW, "stable", &mac.forge().join(format!("{name}-{NEW}")));
-    tamper(&mut rel["assets"][&name]);
+    tamper(
+        rel.get_mut("assets")
+            .and_then(|a| a.get_mut(&name))
+            .unwrap(),
+    );
     mac.feed(&[rel]);
     if case == "up-nokey" {
         fs::write(

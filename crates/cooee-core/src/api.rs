@@ -50,8 +50,7 @@ pub use personas::{
 };
 pub use rooms::{NewRoom, RoomAsk, RoomStop, Seat};
 pub use routines::{
-    DAYS, GuardRow, HOURS, PausedBeat, PerDay, REPEATS, RoutineDraft, RoutineForm, RoutineGuards,
-    paused_text,
+    GuardRow, PausedBeat, PerDay, RoutineDraft, RoutineForm, RoutineGuards, paused_text,
 };
 pub use secrets::{SecretCall, SecretList, SecretValue};
 pub use signins::{AccountRef, LoginCode, LoginStart, SignIn, WARN_PCT};

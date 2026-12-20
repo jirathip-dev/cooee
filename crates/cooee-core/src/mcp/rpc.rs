@@ -18,7 +18,7 @@ pub fn error(id: &Value, code: i64, message: &str) -> Value {
 /// The answer refusing `msg` when it isn't one JSON-RPC object: a batch (an array) could carry a `tools/call` past
 /// every gate that looks at a message's `method`, and MCP (2025-06-18) has no batches, so none is forwarded.
 #[must_use]
-pub fn unbatched(msg: &Value) -> Option<Value> {
+pub(crate) fn unbatched(msg: &Value) -> Option<Value> {
     (!msg.is_object()).then(|| {
         error(
             &Value::Null,

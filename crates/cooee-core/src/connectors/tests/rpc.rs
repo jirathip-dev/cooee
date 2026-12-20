@@ -14,7 +14,9 @@ fn connectors(name: &str, net: &Arc<Web>) -> Connectors {
         std::env::temp_dir().join(format!("cooee-rpc-{name}-{}", std::process::id())),
     );
     std::fs::create_dir_all(&dir).unwrap();
-    Connectors::new(&dir, FILES, Arc::clone(net) as Arc<dyn Net>)
+    let cloned: Arc<Web> = Arc::clone(net);
+    let net: Arc<dyn Net> = cloned;
+    Connectors::new(&dir, FILES, net)
 }
 
 fn server() -> Server {

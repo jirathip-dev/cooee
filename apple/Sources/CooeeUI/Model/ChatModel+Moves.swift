@@ -1,0 +1,113 @@
+// The owner's moves in a chat.
+import CooeeFFI
+import Foundation
+
+extension ChatModel {
+    /// Sends the draft, or queues it behind the turn while the agent works; a failure keeps it as the unsent
+    /// bubble.
+    public func submit() async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !attached.isEmpty else { return }
+        let message = KeptMessage(text: text, files: attached, randomId: randomID())
+        draft = ""
+        attached = []
+        await deliver(message)
+    }
+
+    /// Sends the kept message again with its original attachments and key.
+    public func resend() async {
+        guard let message = kept else { return }
+        kept = nil
+        await deliver(message)
+    }
+
+    private func deliver(_ message: KeptMessage) async {
+        guard let service else { return }
+        do {
+            if turn.working {
+                let updated = try await service.queue(
+                    thread: id, text: message.text, randomId: message.randomId, files: message.files)
+                if !message.files.isEmpty { queuedFiles[message.randomId] = message.files }
+                setQueue(updated)
+            } else {
+                let item = try await service.send(
+                    thread: id, text: message.text, randomId: message.randomId, files: message.files)
+                apply(.item(item: item))
+            }
+            problem = nil
+        } catch {
+            kept = message
+            problem = error.localizedDescription
+        }
+    }
+
+    public func stop() async {
+        await attempt { try await $0.stop(thread: self.id) }
+    }
+
+    public func sendNow(_ queued: QueuedMessage) async {
+        await attempt { self.setQueue(try await $0.sendNow(thread: self.id, randomId: queued.randomId)) }
+    }
+
+    public func remove(_ queued: QueuedMessage) async {
+        await attempt { self.setQueue(try await $0.unqueue(thread: self.id, randomId: queued.randomId)) }
+    }
+
+    /// Whether `queued` can be taken back into the composer without dropping files whose bytes are only on the server.
+    public func canEdit(_ queued: QueuedMessage) -> Bool {
+        queued.files.isEmpty || queuedFiles[queued.randomId] != nil
+    }
+
+    /// Takes a queued message back into the composer without clobbering the current draft or its attachments.
+    public func edit(_ queued: QueuedMessage) async {
+        guard canEdit(queued) else {
+            problem = "Queued attachments can't be edited after reload."
+            return
+        }
+        let savedFiles = queuedFiles[queued.randomId] ?? []
+        if await attempt({ self.setQueue(try await $0.unqueue(thread: self.id, randomId: queued.randomId)) }) {
+            if !savedFiles.isEmpty { attached = savedFiles + attached }
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                draft = queued.text
+            } else if !queued.text.isEmpty {
+                draft = "\(queued.text)\n\(draft)"
+            }
+        }
+    }
+
+    /// Answers card `ask` with `option` (and a secret's value), proving with the device's Face ID passkey when
+    /// the option needs proof.
+    public func answer(_ ask: AskCard, _ option: AskOption, value: String? = nil) async {
+        await attempt { service in
+            var passkey: Assertion?
+            if option.faceId {
+                if service.serverURL != nil {
+                    passkey = try await Passkey.prove(using: self.deviceKey, on: service)
+                } else if await !Owner.confirm("Answer \(ask.title)") {
+                    throw PasskeyError.notConfirmed
+                }
+            }
+            try await service.answer(
+                thread: self.id, item: ask.item, option: option.id, value: value, passkey: passkey)
+        }
+    }
+
+    /// Runs a picked command: `/stop` stops the turn; `/new` and `/model` are the app's.
+    public func run(_ command: SlashCommand) async {
+        draft = ""
+        if command.name == "/stop" { await stop() }
+    }
+
+    @discardableResult
+    private func attempt(_ move: (ChatService) async throws -> Void) async -> Bool {
+        guard let service else { return false }
+        do {
+            try await move(service)
+            problem = nil
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
+    }
+}

@@ -12,8 +12,7 @@ use super::{Hub, HubError};
 
 impl Hub {
     /// An agent's `skill` proposal in thread `id` (#218): a card with the skill's file, or an edit's diff; nothing is saved until the owner approves it.
-    #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
-    pub fn propose_skill(
+    pub(crate) fn propose_skill(
         &self,
         (id, token): (&str, &str),
         p: &SkillProposal,
@@ -51,8 +50,7 @@ impl Hub {
     }
 
     /// Brings thread `id`'s persona's library skills up to `library` (#496), fetching in `work`: an unedited one is replaced, an edited one kept and its update raised as a `skill` diff card in the thread. Says what it did.
-    #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
-    pub fn update_skills(
+    pub(crate) fn update_skills(
         &self,
         id: &str,
         library: &Library,
@@ -94,8 +92,11 @@ impl Hub {
     }
 
     /// An agent's `skill` read in thread `id` (#218): its persona's skill `name`'s body, at most 8,000 characters.
-    #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
-    pub fn read_skill(&self, (id, token): (&str, &str), name: &str) -> Result<String, HubError> {
+    pub(crate) fn read_skill(
+        &self,
+        (id, token): (&str, &str),
+        name: &str,
+    ) -> Result<String, HubError> {
         let home = self.home_of(id, token)?;
         let name: Name = name
             .parse()

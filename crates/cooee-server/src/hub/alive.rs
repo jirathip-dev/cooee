@@ -1,9 +1,11 @@
 //! A chat's live extras (legacy `screens/chat/alive.rs` and `pill.rs`, typed): the working row, the toast the
 //! newest item plays, the state row, reactions' tallies and the persona's skills.
 
+#[cfg(test)]
+use cooee_core::api::Tally;
 use cooee_core::{
     Body, Chat, Item, Thread, agents,
-    api::{Activity, Alive, Feel, Haptic, Slice, StateRow, Tally},
+    api::{Activity, Alive, Feel, Haptic, Slice, StateRow},
     skills,
 };
 
@@ -27,7 +29,8 @@ pub fn status(slice: &Slice, since: Option<u64>) -> Option<Activity> {
 }
 
 /// The reactions on `items`, one tally per emoji in the order first seen.
-pub fn tally<'a>(items: impl Iterator<Item = &'a Item>) -> Vec<Tally> {
+#[cfg(test)]
+pub(crate) fn tally<'a>(items: impl Iterator<Item = &'a Item>) -> Vec<Tally> {
     let mut out: Vec<Tally> = vec![];
     for r in items.flat_map(|i| &i.reactions) {
         let mine = r.by == Item::OWNER;
@@ -115,7 +118,7 @@ pub fn state(slice: &Slice) -> Option<StateRow> {
 impl Hub {
     /// The skills of thread `meta`'s persona, by name: the composer's + menu.
     #[must_use]
-    pub fn skills_of(&self, meta: &Thread) -> Vec<String> {
+    pub(crate) fn skills_of(&self, meta: &Thread) -> Vec<String> {
         let home = self
             .config_dir()
             .and_then(|c| agents::home(c, &meta.profile).ok());

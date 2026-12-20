@@ -10,7 +10,7 @@ use crate::{
 #[derive(Debug)]
 pub struct Fake(Spec);
 
-pub const ENTRY: Entry = Entry {
+pub(crate) const ENTRY: Entry = Entry {
     name: "fake",
     defaults,
     build: |s| Arc::new(Fake(s)),

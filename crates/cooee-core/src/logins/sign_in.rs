@@ -12,7 +12,7 @@ use serde::Serialize;
 use super::{Login, LoginError, Logins, lock};
 
 /// How long a login terminal may run, in seconds (shed ends it then).
-pub const LOGIN_TIMEOUT: f64 = 600.0;
+pub(crate) const LOGIN_TIMEOUT: f64 = 600.0;
 
 const DEFAULT: &str = "default";
 

@@ -18,14 +18,16 @@ mod webhook;
 
 use serde::{Deserialize, Serialize};
 
-pub use cron::{Schedule, local, parse_local};
+pub(crate) use cron::parse_local;
+pub use cron::{Schedule, local};
 pub use end::{End, Ended};
 pub use file::{Routines, files};
 pub use github::{Delivery, Fields, Github, Hooks, Rejected, Skip};
 pub use guard::{Cap, Change, Held, Tally, Turns, day};
 pub use routine::{Ask, Edit, Outcome, Paused, Place, Routine, Run, Trigger, Who};
 pub use script::{Mode, Script};
-pub use stall::{FAILS, Stall, Streak, UNREAD};
+pub(crate) use stall::{FAILS, UNREAD};
+pub use stall::{Stall, Streak};
 pub use webhook::{Inbound, Webhook};
 
 /// How many routines there may be.

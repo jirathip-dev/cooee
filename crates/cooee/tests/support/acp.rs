@@ -23,13 +23,19 @@ impl FakeShed {
             Ok(json!(info))
         });
         self.handle(Method::Wait, |w, p| {
-            let name = p["name"].as_str().unwrap_or_default();
+            let name = p.get("name").and_then(Value::as_str).unwrap_or_default();
             let mut t = json!(w.terminal(name)?.clone());
-            t["session"] = json!({ "id": "" });
+            if let Some(map) = t.as_object_mut() {
+                map.insert("session".to_owned(), json!({ "id": "" }));
+            }
             Ok(json!({ "outcome": "matched", "terminal": t }))
         });
         self.handle(Method::State, |w, p| {
-            let name = p["name"].as_str().unwrap_or_default().to_owned();
+            let name = p
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
             let report: Reported = serde_json::from_value(p).unwrap();
             Ok(json!(w.report(&name, report)?))
         });
@@ -47,8 +53,19 @@ impl FakeShed {
             .seen()
             .into_iter()
             .rev()
-            .find(|(m, p)| *m == Method::Run && p["labels"]["cooee.thread"] == thread)
-            .map(|(_, p)| p["name"].as_str().unwrap_or_default().to_owned());
+            .find(|(m, p)| {
+                *m == Method::Run
+                    && p.get("labels")
+                        .and_then(|l| l.get("cooee.thread"))
+                        .and_then(Value::as_str)
+                        == Some(thread)
+            })
+            .map(|(_, p)| {
+                p.get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            });
         last.unwrap_or_else(|| terminal(thread))
     }
 

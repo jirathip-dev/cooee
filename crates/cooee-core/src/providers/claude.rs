@@ -14,7 +14,7 @@ use crate::{
 #[derive(Debug)]
 pub struct Claude(Spec);
 
-pub const ENTRY: Entry = Entry {
+pub(crate) const ENTRY: Entry = Entry {
     name: "claude",
     defaults,
     build: |s| Arc::new(Claude(s)),

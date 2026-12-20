@@ -40,7 +40,7 @@ impl Hub {
         ))
     }
 
-    pub fn work_log(
+    pub(crate) fn work_log(
         &self,
         id: &str,
         token: &str,
@@ -62,7 +62,7 @@ impl Hub {
         Ok("Logged.".into())
     }
 
-    pub fn propose_owner(
+    pub(crate) fn propose_owner(
         &self,
         id: &str,
         token: &str,
@@ -94,7 +94,7 @@ impl Hub {
         Ok("Proposed. Waiting for owner approval.".to_owned())
     }
 
-    pub fn scan<'a>(
+    pub(crate) fn scan<'a>(
         &self,
         id: &str,
         what: &str,

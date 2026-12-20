@@ -1,6 +1,6 @@
 //! The threads: start, list, Home, a thread's page (and its `ETag`), its live extras, files and search.
 
-use std::{thread, time::Duration};
+use std::{sync::mpsc, time::Duration};
 
 use cooee_core::{
     Body, Item, Summary,
@@ -32,11 +32,12 @@ pub fn create(cooee: &Cooee, text: &str) -> String {
 
 /// Waits until `f` holds (10 s at most).
 pub fn eventually(mut f: impl FnMut() -> bool) {
+    let (_tx, rx) = mpsc::channel::<()>();
     for _ in 0..200 {
         if f() {
             return;
         }
-        thread::sleep(Duration::from_millis(50));
+        rx.recv_timeout(Duration::from_millis(50)).ok();
     }
     panic!("never happened");
 }

@@ -53,7 +53,7 @@ pub fn b64(s: &str) -> Vec<u8> {
 
 /// The 65-byte uncompressed P-256 point of a P-256 SPKI, else `None`.
 #[must_use]
-pub fn spki_point(spki: &[u8]) -> Option<&[u8]> {
+pub(crate) fn spki_point(spki: &[u8]) -> Option<&[u8]> {
     const P256: [u8; 26] = [
         0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08,
         0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
@@ -114,7 +114,7 @@ impl Pairing {
 
     /// Checks a ceremony of `kind` from request `h`: its challenge (used up), its origin, its relying party and that
     /// the user was present and verified; the owner's reason when not.
-    pub fn ceremony(
+    pub(crate) fn ceremony(
         &self,
         h: &Headers<'_>,
         kind: &str,

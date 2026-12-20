@@ -105,7 +105,7 @@ impl Note {
 
     /// This member session's note as room `room` says it (#158): titled `Room · name`, opening the room at `item`.
     #[must_use]
-    pub fn in_room(self, room: &Thread, name: &str, item: u64) -> Self {
+    pub(crate) fn in_room(self, room: &Thread, name: &str, item: u64) -> Self {
         Self {
             title: format!("{} · {name}", room.title),
             tag: room.id.clone(),

@@ -21,7 +21,7 @@ pub(super) fn own_chat(t: &Thread) -> bool {
 }
 
 impl Hub {
-    pub fn chief_of(&self, id: &str, token: &str) -> Result<Me, HubError> {
+    pub(crate) fn chief_of(&self, id: &str, token: &str) -> Result<Me, HubError> {
         let t = self.token_of(id, token)?;
         let no = |why: &str| Err(HubError::Refused(why.to_owned()));
         if !self.is_chief(&t) {
@@ -37,7 +37,11 @@ impl Hub {
         t.profile == chief::ID && self.persona(&t.profile).role == Role::Chief
     }
 
-    pub fn propose_change(&self, me: &Me, c: Result<Carded, String>) -> Result<String, HubError> {
+    pub(crate) fn propose_change(
+        &self,
+        me: &Me,
+        c: Result<Carded, String>,
+    ) -> Result<String, HubError> {
         let c = c.map_err(HubError::Refused)?;
         let secret = matches!(&c.change, Change::SecretSet(_));
         let form = if secret { "secret" } else { "change" };

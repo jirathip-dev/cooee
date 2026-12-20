@@ -172,7 +172,7 @@ impl BirdRenderer {
     }
 
     /// Clears `target` and draws a bird into it, submitting the work.
-    pub fn draw_bird(
+    pub(crate) fn draw_bird(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,

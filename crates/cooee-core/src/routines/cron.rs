@@ -185,7 +185,7 @@ pub fn local(at: u64, offset_min: i32) -> String {
 
 /// Local `YYYY-MM-DD HH:MM` in UTC offset `offset_min` as Unix ms, the inverse of [`local`]; none when it isn't one.
 #[must_use]
-pub fn parse_local(text: &str, offset_min: i32) -> Option<u64> {
+pub(crate) fn parse_local(text: &str, offset_min: i32) -> Option<u64> {
     let (date, time) = text.split_once(' ')?;
     let mut d = date.splitn(3, '-').map(str::parse::<i64>);
     let (y, mo, d) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);

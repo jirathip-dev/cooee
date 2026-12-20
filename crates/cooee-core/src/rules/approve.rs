@@ -61,15 +61,16 @@ impl Request {
     }
 
     /// Whether ACP calls it a delete, which the risky mode always asks about.
+    #[cfg(test)]
     #[must_use]
-    pub fn deletes(&self) -> bool {
+    pub(crate) fn deletes(&self) -> bool {
         self.kind.as_deref() == Some("delete")
     }
 }
 
 /// The harness's one-time option of `kind`, else the first whose kind or id starts with `prefix`; empty: none.
 #[must_use]
-pub fn harness_option(options: &[ApprovalOption], kind: &str, prefix: &str) -> String {
+pub(crate) fn harness_option(options: &[ApprovalOption], kind: &str, prefix: &str) -> String {
     let o = options.iter().find(|o| o.kind == kind);
     let o = o.or_else(|| options.iter().find(|o| o.kind.starts_with(prefix)));
     let o = o.or_else(|| options.iter().find(|o| o.id.starts_with(prefix)));

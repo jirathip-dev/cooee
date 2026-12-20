@@ -21,12 +21,13 @@ impl Push {
 
     /// Every device's Live Activity tokens.
     #[must_use]
-    pub fn activity_tokens(&self) -> Vec<ActivityToken> {
+    #[cfg(test)]
+    pub(crate) fn activity_tokens(&self) -> Vec<ActivityToken> {
         self.tokens().all()
     }
 
     /// Keeps `device`'s push-to-start `token` (no `activity`) or its activity's update token, replacing the one before.
-    pub fn register_activity(
+    pub(crate) fn register_activity(
         &self,
         device: &str,
         token: &str,
@@ -39,7 +40,7 @@ impl Push {
     }
 
     /// Sends `event` with `shown` to each paired device's Live Activity (a start to its push-to-start token); an end or a gone token drops the update tokens.
-    pub fn send_activity(&self, event: Event, shown: &Shown) -> io::Result<Vec<String>> {
+    pub(crate) fn send_activity(&self, event: Event, shown: &Shown) -> io::Result<Vec<String>> {
         let paired: Vec<String> = Devices::new(&self.data)
             .list()?
             .into_iter()

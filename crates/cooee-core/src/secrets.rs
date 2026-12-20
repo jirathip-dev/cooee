@@ -12,7 +12,7 @@ pub use shed_secrets::WAIT;
 use shed_secrets::{Error, Place, Secret, Store};
 
 /// The code-signing identity every install signs cooee with (q1261): an Apple-issued one, whose team the keychain keeps the item for (a self-signed one ties it to one build).
-pub const IDENTITY: &str = "Apple Development";
+pub(crate) const IDENTITY: &str = "Apple Development";
 
 fn store(data: &Path) -> Store {
     let hash = crate::sha256(data.as_os_str().as_encoded_bytes());
@@ -60,7 +60,7 @@ pub fn persona(persona: &str, name: &str) -> String {
 }
 
 /// Persona `persona`'s saved secrets, each as its variable and value (#163).
-pub fn of_persona(data: &Path, persona: &str) -> io::Result<Vec<(String, String)>> {
+pub(crate) fn of_persona(data: &Path, persona: &str) -> io::Result<Vec<(String, String)>> {
     let mine = format!("{persona}.");
     let mut vars = Vec::new();
     for name in saved(data)? {

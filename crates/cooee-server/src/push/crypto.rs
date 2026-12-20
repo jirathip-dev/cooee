@@ -9,7 +9,7 @@ use p256::{
 
 /// The APNs provider JWT: key `key_id` of team `team_id`, issued at `now`.
 #[must_use]
-pub fn apns_jwt(k: &SecretKey, key_id: &str, team_id: &str, now: u64) -> String {
+pub(crate) fn apns_jwt(k: &SecretKey, key_id: &str, team_id: &str, now: u64) -> String {
     let header = serde_json::json!({"alg": "ES256", "kid": key_id});
     let claims = serde_json::json!({"iss": team_id, "iat": now});
     let msg = format!(

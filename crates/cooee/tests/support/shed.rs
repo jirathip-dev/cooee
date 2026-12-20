@@ -13,8 +13,6 @@ use cooee_core::shed_proto::{ErrorCode, Hello, Method, RpcError};
 use serde_json::{Value, json};
 use shed_client::fake::Server;
 
-use super::owned;
-
 /// The methods this fake answers; `gate("hangup")` hangs each up.
 const ANSWERED: [Method; 7] = [
     Method::Hello,
@@ -48,7 +46,6 @@ impl FakeShed {
     pub fn start(dir: &Path, hello: Hello) -> Self {
         fs::create_dir_all(dir).unwrap();
         let server = Server::start().unwrap();
-        drop(owned(server.socket().parent().unwrap().to_owned()));
         let link = |at: &str, to: &Path| {
             fs::remove_file(dir.join(at)).ok();
             symlink(to, dir.join(at)).unwrap();
@@ -137,7 +134,7 @@ impl FakeShed {
 
     /// Puts `account` (shed's JSON) in this shed's list, as `account.ls` gives it.
     pub fn put_account(&self, account: Value) {
-        let key = |k: &str| account[k].as_str().unwrap().to_owned();
+        let key = |k: &str| account.get(k).and_then(Value::as_str).unwrap().to_owned();
         let key = (key("provider"), key("name"));
         self.script.accounts.lock().unwrap().insert(key, account);
     }

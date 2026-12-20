@@ -62,7 +62,12 @@ impl Push {
     }
 
     /// Adds (or replaces) `device`'s APNs `token` (hex), on `env`'s server (default the config's).
-    pub fn register_apns(&self, device: &str, token: &str, env: Option<ApnsEnv>) -> io::Result<()> {
+    pub(crate) fn register_apns(
+        &self,
+        device: &str,
+        token: &str,
+        env: Option<ApnsEnv>,
+    ) -> io::Result<()> {
         let env = env.or(self.apns.as_ref().map(|a| a.env));
         self.subscribe(Sub {
             device: device.to_owned(),

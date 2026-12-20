@@ -35,7 +35,11 @@ impl Sheet {
                     let from = to_usize(y * cell.width * 4);
                     let to = to_usize(((r * self.cell + y) * width + c * self.cell) * 4);
                     let len = to_usize(cell.width.min(self.cell) * 4);
-                    rgba[to..to + len].copy_from_slice(&cell.rgba[from..from + len]);
+                    if let (Some(dst), Some(src)) =
+                        (rgba.get_mut(to..to + len), cell.rgba.get(from..from + len))
+                    {
+                        dst.copy_from_slice(src);
+                    }
                 }
             }
         }
@@ -58,15 +62,25 @@ pub fn covered(image: &Image) -> f32 {
     for y in h / 4..h * 3 / 4 {
         for x in w / 4..w * 3 / 4 {
             all += 1;
-            hit += u32::from(image.rgba[to_usize((y * w + x) * 4 + 3)] > 200);
+            let alpha = image
+                .rgba
+                .get(to_usize((y * w + x) * 4 + 3))
+                .copied()
+                .unwrap_or(0);
+            hit += u32::from(alpha > 200);
         }
     }
     ratio(hit, all)
 }
 
-#[allow(clippy::cast_precision_loss)] // pixel counts are far below 2^24
+fn u32_to_f32(n: u32) -> f32 {
+    let hi = u16::try_from(n >> 16).unwrap_or(u16::MAX);
+    let lo = u16::try_from(n & 0xFFFF).unwrap_or(u16::MAX);
+    f32::from(hi).mul_add(65536.0, f32::from(lo))
+}
+
 fn ratio(part: u32, all: u32) -> f32 {
-    part as f32 / all.max(1) as f32
+    u32_to_f32(part) / u32_to_f32(all.max(1))
 }
 
 fn golden_dir() -> PathBuf {

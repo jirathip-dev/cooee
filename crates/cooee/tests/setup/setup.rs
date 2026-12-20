@@ -319,7 +319,7 @@ pub fn updating(name: &str, released: bool, new: &str) -> Mac {
         for mut conn in server.incoming().flatten() {
             let mut buf = [0; 4096];
             let n = std::io::Read::read(&mut conn, &mut buf).unwrap();
-            let status = match &buf[..n] {
+            let status = match buf.get(..n).unwrap() {
                 r if r.starts_with(b"GET /api/v1/health ") && sick.exists() => "500 Server Error",
                 r if r.starts_with(b"GET /api/v1/health ") => "200 OK",
                 r if r.starts_with(b"GET /pair ") => "405 Method Not Allowed",

@@ -14,6 +14,12 @@ ignore = ["docs/**", "assets/**", "**/*.md"]
 "core/actionlint" = "no .github/workflows in local Anvil repo yet"
 "rust/doctest" = "no doctest code blocks in workspace"
 
+[rust]
+unsafe_crates = ["cooee-ffi"]
+
+[rust.exported]
+"crates/cooee-ffi/src/**" = "UniFFI exports consumed from Swift in apple/"
+
 [pin]
 version = "1.15.0"
 aarch64-apple-darwin = "206186c44e8645f6d61eb081f19c65ea4027fd099aed282ac05e5b2075ce2c44"

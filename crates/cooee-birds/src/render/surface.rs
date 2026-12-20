@@ -95,9 +95,11 @@ impl BirdSurface {
         })
     }
 
-    #[allow(clippy::cast_precision_loss)] // drawable sizes are far below 2^24
     fn pixels(&self) -> [f32; 2] {
-        [self.config.width as f32, self.config.height as f32]
+        [
+            f32::from(u16::try_from(self.config.width).unwrap_or(u16::MAX)),
+            f32::from(u16::try_from(self.config.height).unwrap_or(u16::MAX)),
+        ]
     }
 
     fn present(&self, gpu: &Gpu, draw: impl FnOnce(&wgpu::TextureView)) -> bool {

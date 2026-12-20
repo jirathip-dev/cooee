@@ -42,7 +42,7 @@ impl Webhook {
 
 impl Routine {
     /// Its silence alert at `now`, once per silence: the minutes since its last signed POST (else its making), when that is past its webhook's `silence` and it isn't paused.
-    pub fn silence(&mut self, now: u64) -> Option<u64> {
+    pub(crate) fn silence(&mut self, now: u64) -> Option<u64> {
         let Trigger::Webhook(Webhook {
             silence: Some(min), ..
         }) = &self.trigger
@@ -58,7 +58,7 @@ impl Routine {
     }
 
     /// A signed POST at `now`: the minutes it was silent, when its silence alert went out.
-    pub fn hear(&mut self, now: u64) -> Option<u64> {
+    pub(crate) fn hear(&mut self, now: u64) -> Option<u64> {
         let quiet = now.saturating_sub(self.heard.unwrap_or(0).max(self.made_at));
         self.heard = Some(now);
         std::mem::take(&mut self.silent).then_some(quiet / MINUTE)
@@ -149,7 +149,7 @@ impl Inbound {
     /// The key of its run at `now`: its own key, or with no `Idempotency-Key` also the time, as the same body sent
     /// again later is a run of its own, not one adopting the first.
     #[must_use]
-    pub fn run_key(&self, now: u64) -> String {
+    pub(crate) fn run_key(&self, now: u64) -> String {
         if self.keyed {
             self.key.clone()
         } else {

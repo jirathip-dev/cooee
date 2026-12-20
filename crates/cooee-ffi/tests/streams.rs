@@ -6,19 +6,17 @@
 //! falls silent; and a panicking listener ends it.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
-mod common;
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::{Ear, Heard, client, refused, serve, until_end};
 use axum::Router;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use common::{Ear, Heard, client, refused, serve, until_end};
 use cooee_ffi::models::ConnectionState;
 use cooee_ffi::stream::EventListener;
 use cooee_ffi::{FfiError, StreamEvent};
@@ -203,7 +201,13 @@ async fn the_home_stream_ends_once_the_device_is_unpaired_or_no_cooee_is_there()
         .home_changes(ear)
         .unwrap();
     assert_eq!(until_end(&rx), [Heard::End(Some(refused(404, "")))]);
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !sub.is_finished() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
     assert!(sub.is_finished());
 }
 
@@ -247,11 +251,16 @@ async fn nothing_new_is_heard_once_cancel_returns() {
     rx.recv_timeout(Duration::from_secs(10)).unwrap();
     sub.cancel();
     // Cancel doesn't wait: a call already past the gate may still land, but none starts after.
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !sub.is_finished() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
     while rx.try_recv().is_ok() {}
-    tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(
-        rx.try_recv().is_err(),
+        rx.recv_timeout(Duration::from_millis(150)).is_err(),
         "a listener call started after cancel"
     );
     assert!(sub.is_finished());

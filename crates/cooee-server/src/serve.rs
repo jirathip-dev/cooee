@@ -4,7 +4,7 @@
 use std::{
     io,
     net::{IpAddr, SocketAddr},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -28,30 +28,13 @@ use crate::{
     http::{ApiError, AppState},
     hub::{self, Seed},
     net::Curl,
-    recipe::{Data, profiles, recipe},
+    recipe::Data,
     routes,
 };
 
 const BODY: usize = 2 << 20;
 
 const DRAIN: Duration = Duration::from_secs(30);
-
-fn starter(logins: Arc<Logins>, data: Arc<Data>) -> hub::Starter {
-    Box::new(move |hub, persona| {
-        let (data, config) = (&data.0, data.1.as_deref());
-        let list = profiles((data, config));
-        let empty = (String::new(), String::new());
-        let registry = hub.mcp()?;
-        let ask = ("", None, persona);
-        recipe(
-            &logins,
-            (data, config, &list, &registry),
-            ask,
-            PathBuf::default(),
-            (empty, false),
-        )
-    })
-}
 
 /// What [`router`] serves: the hub and its routines, the sign-ins, the config and the data and config folders.
 pub struct Served {
@@ -67,7 +50,7 @@ pub struct Served {
 
 /// The typed API over `served`, nested under [`API`], behind the gate: requests must name `bind`, localhost or
 /// one of the config's `allowed_hosts`; devices are paired in the data folder.
-pub fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
+pub(crate) fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
     let Served {
         hub,
         runner,
@@ -75,7 +58,7 @@ pub fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
         config,
     } = served;
     let data = Arc::new(Data(data.to_owned(), config.dir.clone()));
-    hub.set_starter(starter(Arc::clone(&logins), Arc::clone(&data)));
+    hub.launch_with(Arc::clone(&logins));
     let gate = Arc::new(Gate {
         names: names(bind, &config.allowed_hosts),
         devices: Devices::new(&data.0),

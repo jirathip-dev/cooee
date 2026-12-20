@@ -4,7 +4,7 @@ mod support;
 
 use cooee_birds::{
     BirdFrame, BirdLook, BirdPose, BirdRenderer, BirdStageState, BirdsError, Effect, Gpu, Hatch,
-    OFFSCREEN_FORMAT, SHADER_SPECIES,
+    OFFSCREEN_FORMAT, Offscreen, SHADER_SPECIES,
 };
 use cooee_core::{BirdMood, BirdSpecies};
 use support::{Sheet, check_golden, covered};
@@ -48,7 +48,15 @@ impl Rig {
         dark: bool,
     ) -> Result<cooee_birds::Image, String> {
         self.gpu
-            .bird_image(&self.renderer, look, frame, dark, [CELL, CELL])
+            .image(
+                &self.renderer,
+                Offscreen::Bird {
+                    bird: look,
+                    frame,
+                    dark,
+                },
+                [CELL, CELL],
+            )
             .map_err(|e| e.to_string())
     }
 }
@@ -139,7 +147,14 @@ fn the_voice_waveform_renders_quiet_and_loud() -> Result<(), String> {
         let effect = Effect::waveform(look, level, dark);
         let image = rig
             .gpu
-            .waveform_image(&rig.renderer, &effect, Effect::STILL_TIME, [256, 64])
+            .image(
+                &rig.renderer,
+                Offscreen::Waveform {
+                    effect: &effect,
+                    time: Effect::STILL_TIME,
+                },
+                [256, 64],
+            )
             .map_err(|e| e.to_string())?;
         if !image.rgba.chunks(4).any(|p| p[3] > 200) {
             return Err(format!("waveform at {level} drew nothing"));
@@ -158,9 +173,15 @@ fn a_size_past_the_gpu_limit_is_refused_not_a_crash() -> Result<(), String> {
         BirdLook::new(species, 0),
         BirdStageState::idle(species).frame(),
     );
-    let asked = rig
-        .gpu
-        .bird_image(&rig.renderer, look, &frame, false, [u32::MAX, 1]);
+    let asked = rig.gpu.image(
+        &rig.renderer,
+        Offscreen::Bird {
+            bird: look,
+            frame: &frame,
+            dark: false,
+        },
+        [u32::MAX, 1],
+    );
     assert!(matches!(asked, Err(BirdsError::TooLarge(_, _, m)) if m == max));
     assert_eq!((rig.gpu.fit(0), rig.gpu.fit(u32::MAX)), (1, max));
     Ok(())

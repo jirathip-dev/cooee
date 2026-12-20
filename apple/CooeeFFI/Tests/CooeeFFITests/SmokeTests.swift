@@ -47,21 +47,39 @@ import Testing
 final class Ear: EventListener, @unchecked Sendable {
     private let lock = NSLock()
     private var states: [ConnectionState] = []
+    private var waiter: CheckedContinuation<ConnectionState, Never>?
 
     func onEvent(event: StreamEvent) {}
-    func onConnection(state: ConnectionState) { lock.withLock { states.append(state) } }
+    func onConnection(state: ConnectionState) {
+        let next: CheckedContinuation<ConnectionState, Never>? = lock.withLock {
+            states.append(state)
+            let w = waiter
+            waiter = nil
+            return w
+        }
+        next?.resume(returning: state)
+    }
     func onEnd(error: FfiError?) {}
 
-    var heard: [ConnectionState] { lock.withLock { states } }
+    func firstConnection() async -> ConnectionState {
+        await withCheckedContinuation { continuation in
+            let existing: ConnectionState? = lock.withLock {
+                if let first = states.first { return first }
+                waiter = continuation
+                return nil
+            }
+            if let existing { continuation.resume(returning: existing) }
+        }
+    }
 }
 
 @Test func aStreamCallsTheSwiftListenerBack() async throws {
     let client = try CooeeClient(server: Server(url: "http://127.0.0.1:1", token: nil), device: "Mac", retryMs: 10)
     let ear = Ear()
     let subscription = try client.events(threadId: "t1", since: "", listener: ear)
-    for _ in 0..<200 where ear.heard.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    let first = await ear.firstConnection()
     subscription.cancel()
-    #expect(ear.heard.first == .reconnecting)
+    #expect(first == .reconnecting)
 }
 
 let galah = StageFrame(species: .galah, colorway: 0, mood: .idle, elapsedSecs: 0.5, audioLevel: 0, dark: false)

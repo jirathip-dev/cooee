@@ -143,7 +143,7 @@ impl Hub {
     }
 
     /// [`Hub::create`] that answers at once (#48): the thread is listed `connecting`, its first message (with its `files`) pending, and the agent starts behind it.
-    pub fn create_later(
+    pub(crate) fn create_later(
         self: &Arc<Self>,
         (agent, name): (&str, &str),
         folder: &Path,

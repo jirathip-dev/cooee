@@ -2,15 +2,25 @@
 //! declarations of the core type itself, the rest small records made from it (`UniFFI` has no `usize`, and the card
 //! tree's shed types stay in Rust until the chat UI types them).
 
+mod body;
+mod card;
 mod events;
+mod home;
+mod page;
 
+pub use body::{ItemBody, ToolStatus};
+pub use card::{AskCard, AskKind, AskOption, CardOption, CardView, ChartSeries, FormField};
 pub use events::{
     ChatItem, ContextUse, QueuedMessage, Reaction, RoomAskEvent, StreamEvent, TurnState,
 };
+pub use home::{PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
+pub use page::ThreadPage;
 
-use cooee_core::api::{self, Health, PairAsked, Status};
+use cooee_core::action::Kind;
+use cooee_core::api::{self, Challenge, Health, PairAsked, Status};
+use cooee_core::pairing::{Assertion, NewPasskey};
 use cooee_core::shed_proto::{Capabilities, Policy};
-use cooee_core::{BirdMood, BirdSpecies, Reason, RoomTurn};
+use cooee_core::{BirdMood, BirdSpecies, ChartKind, PersonaBird, Reason, RoomTurn};
 
 /// A paired server: where it is and the token its cookie carries (the legacy `Server`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -115,6 +125,28 @@ pub struct PairAsked {
     pub claim: String,
 }
 
+#[uniffi::remote(Record)]
+pub struct Challenge {
+    pub challenge: String,
+    pub ids: Vec<String>,
+}
+
+#[uniffi::remote(Record)]
+pub struct NewPasskey {
+    pub id: String,
+    pub key: String,
+    pub client: String,
+    pub auth: String,
+}
+
+#[uniffi::remote(Record)]
+pub struct Assertion {
+    pub id: String,
+    pub client: String,
+    pub auth: String,
+    pub sig: String,
+}
+
 #[uniffi::remote(Enum)]
 pub enum BirdSpecies {
     Galah,
@@ -135,6 +167,33 @@ pub enum BirdMood {
     Speaking,
     NeedsYou,
     Sleeping,
+}
+
+/// A persona's bird (`cooee_core::PersonaBird`).
+#[uniffi::remote(Record)]
+pub struct PersonaBird {
+    pub species: BirdSpecies,
+    pub colorway: u8,
+}
+
+/// The kind of action a tool row draws.
+#[uniffi::remote(Enum)]
+pub enum Kind {
+    Read,
+    Edit,
+    Run,
+    Search,
+    Fetch,
+    Tool,
+    Other,
+}
+
+/// How a chart card draws.
+#[uniffi::remote(Enum)]
+pub enum ChartKind {
+    Bar,
+    Line,
+    Pie,
 }
 
 #[uniffi::remote(Enum)]

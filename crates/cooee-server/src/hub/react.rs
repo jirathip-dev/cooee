@@ -52,7 +52,7 @@ impl Hub {
         now.ok_or_else(|| no(format!("no message {message} to react to")))
     }
 
-    pub fn bot_react(
+    pub(crate) fn bot_react(
         &self,
         (id, token): (&str, &str),
         message: Option<u64>,

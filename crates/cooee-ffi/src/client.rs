@@ -3,6 +3,9 @@
 //! words only when the server marked them (`cooee-error: 1`).
 
 mod conn;
+mod threads;
+
+pub use threads::Attachment;
 
 pub(crate) use conn::{Conn, Reply, success};
 

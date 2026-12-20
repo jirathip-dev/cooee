@@ -14,7 +14,7 @@ use crate::{
 #[derive(Debug)]
 pub struct Antigravity(Spec);
 
-pub const ENTRY: Entry = Entry {
+pub(crate) const ENTRY: Entry = Entry {
     name: "antigravity",
     defaults,
     build: |s| Arc::new(Antigravity(s)),

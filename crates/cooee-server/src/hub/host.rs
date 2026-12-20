@@ -35,7 +35,7 @@ fn text(e: HubError) -> String {
 impl Hub {
     /// Launches background runs, routines' new threads and room members' seats through `logins` (once): until
     /// then, those starts are refused and a run's cheapest model is its agent's default.
-    pub fn launch_with(&self, logins: Arc<Logins>) {
+    pub(crate) fn launch_with(&self, logins: Arc<Logins>) {
         let seats = Arc::clone(&logins);
         self.set_starter(Box::new(move |hub, persona| {
             let empty = (String::new(), String::new());

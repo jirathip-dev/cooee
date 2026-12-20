@@ -15,10 +15,14 @@ use crate::{
 
 const BASE: &str = "http://127.0.0.1:9";
 
-/// Now, in Unix ms: an Allow is kept for ten minutes from the moment the owner taps it.
-fn now() -> u64 {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    u64::try_from(d.unwrap().as_millis()).unwrap()
+/// Fixed Unix ms for deterministic tests (Allow grants live for ten minutes).
+const fn now() -> u64 {
+    1_700_000_000_000
+}
+
+fn dyn_net<T: Net + 'static>(net: &Arc<T>) -> Arc<dyn Net> {
+    let cloned: Arc<T> = Arc::clone(net);
+    cloned
 }
 
 fn data(name: &str) -> PathBuf {
@@ -101,7 +105,7 @@ fn text(got: &[Value]) -> String {
 #[test]
 fn a_streamable_http_server_keeps_its_session_and_offers_only_the_picks_tools() {
     let net = Arc::new(Web::new(web));
-    let c = Connectors::new(&data("http"), FILES, Arc::clone(&net) as Arc<dyn Net>);
+    let c = Connectors::new(&data("http"), FILES, dyn_net(&net));
     let (s, all) = (
         server(),
         Pick {
@@ -151,7 +155,7 @@ fn a_streamable_http_server_keeps_its_session_and_offers_only_the_picks_tools() 
 #[test]
 fn a_write_tool_runs_only_once_its_card_is_allowed() {
     let net = Arc::new(Web::new(web));
-    let c = Connectors::new(&data("gate"), FILES, Arc::clone(&net) as Arc<dyn Net>);
+    let c = Connectors::new(&data("gate"), FILES, dyn_net(&net));
     let (s, pick) = (
         server(),
         Pick {
@@ -293,8 +297,7 @@ fn an_sse_call_ends_when_its_answer_never_comes_or_the_stream_closed() {
         .unwrap_err();
     assert_eq!(e, "the sse server sent no answer in 0s");
     let net = sse("/messages?s=1");
-    let c = Connectors::new(&data("sse-closed"), FILES, Arc::clone(&net) as Arc<dyn Net>)
-        .with_answer_wait(wait * 100);
+    let c = Connectors::new(&data("sse-closed"), FILES, dyn_net(&net)).with_answer_wait(wait * 100);
     let ok = c.rpc(&call, &msg(2, "ping", &json!({})), now()).unwrap();
     assert_eq!(ok[0]["result"]["said"], "ping");
     net.tx.lock().unwrap().take();

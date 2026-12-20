@@ -1,4 +1,7 @@
-#![allow(clippy::float_cmp)] // the reference hatch test checks these values exactly
+#![allow(
+    clippy::float_cmp,
+    reason = "the reference hatch test checks these values exactly"
+)]
 
 use super::*;
 use cooee_core::BirdSpecies;

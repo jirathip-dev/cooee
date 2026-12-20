@@ -13,7 +13,7 @@
 - **Thin Native Apple UI (`apple/`)**:
   - SwiftUI (`@Observable`, Liquid Glass `.glassEffect(.regular.interactive())`) implementing the exact Grokbot UI design documented in `docs/design/`.
   - **Zero `blocks` / `BlocksUI` / `BlocksSnapshot`**, **zero TCA (`ComposableArchitecture`)**, **zero Swift `plush-kit`**.
-- **Desktop GPUI (`crates/cooee-desktop`, Phase 2)**:
+- **Desktop GPUI (Phase 2, planned `cooee-desktop` crate)**:
   - Reuses `cooee-core` and `cooee-birds` directly in Rust.
 
 ## Reference Archive

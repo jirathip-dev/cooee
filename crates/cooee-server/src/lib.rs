@@ -26,11 +26,11 @@ pub use gate::API;
 pub use hub::*;
 pub use net::Curl;
 pub use push::{
-    ActivityToken, Category, Event, Glanced, Level, Note, Overview, Pending, Push, Shown, Sub,
-    apns_jwt, due, kind, note, overview, rank,
+    ActivityToken, Category, Event, Glanced, Level, Note, Overview, Pending, Push, Shown, Sub, due,
+    kind, note, overview, rank,
 };
 pub use recipe::{Data, profiles, recipe, refused, seated};
-pub use serve::{Served, router, serve};
+pub use serve::{Served, serve};
 
 /// The server's health: what `/api/v1/health` answers.
 #[must_use]

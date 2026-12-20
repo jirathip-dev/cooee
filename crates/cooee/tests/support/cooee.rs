@@ -172,7 +172,7 @@ impl Cooee {
         let mut response = Vec::new();
         stream.read_to_end(&mut response).unwrap();
         let at = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-        let head = String::from_utf8_lossy(&response[..at])
+        let head = String::from_utf8_lossy(response.get(..at).unwrap())
             .lines()
             .map(|l| match l.split_once(": ") {
                 Some((k, v)) => format!("{}: {v}", k.to_ascii_lowercase()),
@@ -180,11 +180,11 @@ impl Cooee {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let status = head[9..12].parse().unwrap();
+        let status = head.get(9..12).unwrap().parse().unwrap();
         Reply {
             status,
             head,
-            body: response[at + 4..].to_vec(),
+            body: response.get(at + 4..).unwrap().to_vec(),
         }
     }
 
@@ -252,7 +252,7 @@ impl Cooee {
 
 impl Drop for Cooee {
     fn drop(&mut self) {
-        let Some(child) = self.child.as_mut() else {
+        let Some(mut child) = self.child.take() else {
             return;
         };
         let group = format!("-{}", child.id());
@@ -264,14 +264,18 @@ impl Drop for Cooee {
                 .is_ok_and(|s| s.success())
         };
         signal("-TERM");
-        for i in 0..200 {
-            if i == 100 {
-                signal("-KILL");
-            }
-            if !matches!(child.try_wait(), Ok(None)) && !signal("-0") {
-                return;
-            }
-            thread::sleep(Duration::from_millis(50));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiter = thread::spawn(move || {
+            child.wait().ok();
+            tx.send(()).ok();
+        });
+        if rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            signal("-KILL");
+            rx.recv_timeout(Duration::from_secs(5)).ok();
         }
+        if signal("-0") {
+            signal("-KILL");
+        }
+        waiter.join().ok();
     }
 }

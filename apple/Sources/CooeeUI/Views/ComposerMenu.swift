@@ -1,0 +1,74 @@
+// The ≡ menu (#254 q1333, q1429): search, then Attach as the top row (Photos, Files; Camera on iPhone), then
+// cooee's commands.
+import CooeeFFI
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+internal struct ComposerMenu: View {
+    @Environment(\.look) private var look
+    @Bindable var chat: ChatModel
+    let pick: (SlashCommand) -> Void
+    let close: () -> Void
+    @State private var search = ""
+    @State private var files = false
+    @State private var photos: [PhotosPickerItem] = []
+
+    private var shown: [SlashCommand] {
+        search.isEmpty ? chat.commands : chat.commands.filter { $0.name.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                TextField("Search", text: $search)
+            }
+            Section("Attach") {
+                PhotosPicker(selection: $photos, maxSelectionCount: 10, matching: .images) {
+                    Label("Photos", systemImage: "photo.on.rectangle")
+                }
+                Button { files = true } label: { Label("Files", systemImage: "folder") }
+            }
+            Section("cooee") {
+                ForEach(shown) { command in
+                    Button { pick(command) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(command.name + (command.argument.map { " " + $0 } ?? ""))
+                                .font(.system(size: 16, design: .monospaced))
+                            Text(command.detail).ui(14, .regular, look).foregroundStyle(look.palette.mute)
+                        }
+                    }
+                }
+            }
+        }
+        .foregroundStyle(look.palette.foreground)
+        .scrollContentBackground(.hidden)
+        .background(look.palette.background)
+        .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { attach(urls) }
+        }
+        .onChange(of: photos) { _, picked in
+            Task { await attach(picked) }
+        }
+    }
+
+    private func attach(_ urls: [URL]) {
+        for url in urls {
+            let open = url.startAccessingSecurityScopedResource()
+            defer { if open { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url) {
+                chat.attached.append(Attachment(name: url.lastPathComponent, data: data))
+            }
+        }
+        close()
+    }
+
+    private func attach(_ picked: [PhotosPickerItem]) async {
+        for (index, item) in picked.enumerated() {
+            if let data = try? await item.loadTransferable(type: Data.self) {
+                chat.attached.append(Attachment(name: "photo-\(index + 1).jpg", data: data))
+            }
+        }
+        close()
+    }
+}

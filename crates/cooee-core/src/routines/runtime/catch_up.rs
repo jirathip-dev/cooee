@@ -12,7 +12,7 @@ use crate::{
 
 impl<H: Host> Runner<H> {
     /// The deliveries GitHub logged in the last 24 hours (and since a routine named the repo) for `[hooks] url`, on each repo a routine names, read with `secret:GITHUB_TOKEN`: each guid not seen goes through [`Runner::deliver`].
-    pub fn catch_up(self: &Arc<Self>, now: u64) {
+    pub(crate) fn catch_up(self: &Arc<Self>, now: u64) {
         let Some(hooks) = &self.hooks else { return };
         let mut repos: Vec<(String, u64)> = Vec::new();
         for r in self.list().unwrap_or_default() {

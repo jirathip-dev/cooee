@@ -85,7 +85,8 @@ pub fn depth(asked_by: &str, up: impl Fn(&str) -> String) -> usize {
 }
 
 /// Refuses an ask from a thread `depth` deep.
-pub fn deep(depth: usize) -> Result<(), Refused> {
+#[cfg(test)]
+fn deep(depth: usize) -> Result<(), Refused> {
     if depth >= DEPTH {
         return Err(no(
             "DEPTH",

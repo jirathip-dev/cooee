@@ -30,8 +30,7 @@ impl Hub {
     }
 
     /// Changes the registry with `f` (its sentence on success), checks and saves it.
-    #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
-    pub fn edit_mcp(
+    pub(crate) fn edit_mcp(
         &self,
         f: impl FnOnce(&mut Vec<Server>) -> Result<String, String>,
     ) -> Result<String, HubError> {
@@ -48,7 +47,7 @@ impl Hub {
         Ok(said)
     }
 
-    pub fn config_dir(&self) -> Option<&Path> {
+    pub(crate) fn config_dir(&self) -> Option<&Path> {
         self.config.as_deref().and_then(Path::parent)
     }
 
@@ -105,8 +104,7 @@ impl Hub {
     }
 
     /// Adds `s` to the registry, off (an agent's proposal, or the phone's `+ server`, both after Face ID).
-    #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
-    pub fn add_mcp(&self, s: Server) -> Result<String, HubError> {
+    pub(crate) fn add_mcp(&self, s: Server) -> Result<String, HubError> {
         self.edit_mcp(|list| {
             if list.iter().any(|o| o.name == s.name) {
                 return Err(format!(

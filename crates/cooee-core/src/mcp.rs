@@ -22,7 +22,8 @@ pub use grant::{Child, Grant, VAR, allowed, grant_of, granted, key, token};
 pub use own::serve;
 pub use propose::{KEEP, Proposal, STOP, card, entries, unconnected};
 pub use proxy::proxy;
-pub use rpc::{error, only, unbatched};
+pub(crate) use rpc::unbatched;
+pub use rpc::{error, only};
 pub use save::{add, edit, load, resolve, save, set_secret};
 
 use crate::connectors::{Auth, Entry, HttpsUrl, Transport};

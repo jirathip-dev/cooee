@@ -110,12 +110,14 @@ fn hidden_each(text: &str) -> Vec<bool> {
             }
         }
         let selected = |p: &char| pictograph(*p) || p.is_ascii_digit() || matches!(p, '#' | '*');
-        out[i] = hidden(c)
-            && !(c == '\r' && next == Some(&'\n'))
-            && !(matches!(c, '\u{fe0e}' | '\u{fe0f}') && prev.is_some_and(selected))
-            && !(c == '\u{200d}'
-                && prev.is_some_and(|p| pictograph(*p) || *p == '\u{fe0f}')
-                && next.is_some_and(|n| pictograph(*n)));
+        if let Some(slot) = out.get_mut(i) {
+            *slot = hidden(c)
+                && !(c == '\r' && next == Some(&'\n'))
+                && !(matches!(c, '\u{fe0e}' | '\u{fe0f}') && prev.is_some_and(selected))
+                && !(c == '\u{200d}'
+                    && prev.is_some_and(|p| pictograph(*p) || *p == '\u{fe0f}')
+                    && next.is_some_and(|n| pictograph(*n)));
+        }
         i += 1;
     }
     out
@@ -125,7 +127,7 @@ fn hidden_each(text: &str) -> Vec<bool> {
 pub type Rule = (&'static str, fn(&str) -> bool);
 
 /// What an agent may not write into its persona's notes or text (#350), each with why it is refused.
-pub const REFUSED: [Rule; 4] = [
+pub(crate) const REFUSED: [Rule; 4] = [
     (
         "tells the agent to ignore or override its rules or the owner",
         overrides,

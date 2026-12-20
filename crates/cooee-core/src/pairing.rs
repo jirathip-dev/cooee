@@ -16,8 +16,8 @@ mod passkey;
 #[cfg(test)]
 mod tests;
 
-pub use gate::{OPEN, PAIR, Pass, names, ours, pass};
-pub use passkey::{Assertion, NewPasskey, b64, signed, spki_point};
+pub use gate::{OPEN, Pass, names, ours, pass};
+pub use passkey::{Assertion, NewPasskey, b64, signed};
 
 /// How long a passkey challenge holds, in milliseconds.
 pub const CHALLENGE_TTL: u64 = 5 * 60 * 1000;

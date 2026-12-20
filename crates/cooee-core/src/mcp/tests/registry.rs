@@ -51,6 +51,17 @@ fn a_literal_token_in_the_registry_is_refused_at_load_naming_the_key_only() {
     );
 }
 
+fn sample_proposal(name: &str) -> Proposal {
+    Proposal {
+        name: name.to_owned(),
+        kind: "stdio".to_owned(),
+        command: "/bin/fake-mcp".to_owned(),
+        args: vec!["--port".to_owned(), "9 9".to_owned()],
+        url: String::new(),
+        why: format!("  browse the docs{}", "!".repeat(400)),
+    }
+}
+
 #[test]
 fn a_proposal_is_checked_carded_and_added_off_once_approved() {
     let config = dir("propose").join("config.toml");
@@ -60,17 +71,13 @@ fn a_proposal_is_checked_carded_and_added_off_once_approved() {
     )
     .unwrap();
     let registry = load(Some(&config)).unwrap();
-    let p = |name: &str| Proposal {
-        name: name.to_owned(),
-        kind: "stdio".to_owned(),
-        command: "/bin/fake-mcp".to_owned(),
-        args: vec!["--port".to_owned(), "9 9".to_owned()],
-        url: String::new(),
-        why: format!("  browse the docs{}", "!".repeat(400)),
-    };
-    let e = p("fs").checked(&registry).unwrap_err();
-    assert!(e.contains("already"), "{e}");
-    let (tool, shown, s) = p("web").checked(&registry).unwrap();
+    assert!(
+        sample_proposal("fs")
+            .checked(&registry)
+            .unwrap_err()
+            .contains("already")
+    );
+    let (tool, shown, s) = sample_proposal("web").checked(&registry).unwrap();
     assert!(
         tool.starts_with("add MCP server web (stdio): browse the docs!"),
         "{tool}"

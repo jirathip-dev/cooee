@@ -63,11 +63,26 @@ fn agent_toml(mac: &Mac, id: &str) -> toml::Table {
 
 fn assert_starter_pack(mac: &Mac) {
     let chief = agent_toml(mac, "chief");
-    assert_eq!(chief["heartbeat"]["on"].as_bool(), Some(true), "{chief:?}");
+    assert_eq!(
+        chief
+            .get("heartbeat")
+            .and_then(|h| h.get("on"))
+            .and_then(toml::Value::as_bool),
+        Some(true),
+        "{chief:?}"
+    );
     for id in ["chief", "researcher", "planner", "writer"] {
         let a = agent_toml(mac, id);
-        assert_eq!(a["agent"].as_str(), Some("claude-acp"), "{id}: {a:?}");
-        assert_eq!(a["cards"].as_str(), Some("show"), "{id}: {a:?}");
+        assert_eq!(
+            a.get("agent").and_then(toml::Value::as_str),
+            Some("claude-acp"),
+            "{id}: {a:?}"
+        );
+        assert_eq!(
+            a.get("cards").and_then(toml::Value::as_str),
+            Some("show"),
+            "{id}: {a:?}"
+        );
         let text = fs::read_to_string(persona(mac, id)).unwrap();
         let parsed: cooee_core::agents::Agent = toml::from_str(&text).unwrap();
         assert!(parsed.consolidate.unwrap_or_default().on, "{id}: {a:?}");
@@ -76,11 +91,12 @@ fn assert_starter_pack(mac: &Mac) {
         assert!(!instructions.trim().is_empty(), "{id}: no role prompt");
     }
     let researcher = agent_toml(mac, "researcher");
-    let servers: Vec<&str> = researcher["mcp"]
-        .as_array()
+    let servers: Vec<&str> = researcher
+        .get("mcp")
+        .and_then(toml::Value::as_array)
         .unwrap()
         .iter()
-        .map(|p| p["server"].as_str().unwrap())
+        .map(|p| p.get("server").and_then(toml::Value::as_str).unwrap())
         .collect();
     assert_eq!(servers, ["search", "fetch"]);
     assert!(!persona(mac, "coder").exists());

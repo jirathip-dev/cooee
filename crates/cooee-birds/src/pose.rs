@@ -33,7 +33,16 @@ impl BirdPose {
     /// The shader's float code for this pose.
     #[must_use]
     pub fn raw(self) -> f32 {
-        f32::from(self as u8)
+        match self {
+            Self::Idle => 0.0,
+            Self::Working => 1.0,
+            Self::Needs => 2.0,
+            Self::Done => 3.0,
+            Self::Fail => 4.0,
+            Self::Thinking => 5.0,
+            Self::Listening => 6.0,
+            Self::Speaking => 7.0,
+        }
     }
 }
 
@@ -76,7 +85,7 @@ impl From<BirdMood> for BirdPose {
 
 /// The drift (`mood.x`, -1 sleepy to 1 perky) a mood forces, if any.
 #[must_use]
-pub const fn mood_drift(mood: BirdMood) -> Option<f32> {
+pub(crate) const fn mood_drift(mood: BirdMood) -> Option<f32> {
     match mood {
         BirdMood::Sleeping => Some(-1.0),
         _ => None,

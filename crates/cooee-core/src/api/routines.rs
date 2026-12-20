@@ -95,13 +95,13 @@ impl From<&Guarded> for GuardRow {
 }
 
 /// How often a new routine repeats.
-pub const REPEATS: [&str; 4] = ["Once", "Every day", "Weekly", "Every few hours"];
+pub(crate) const REPEATS: [&str; 4] = ["Once", "Every day", "Weekly", "Every few hours"];
 
 /// The hours an "every few hours" routine may wait between runs.
-pub const HOURS: [u8; 7] = [1, 2, 3, 4, 6, 8, 12];
+pub(crate) const HOURS: [u8; 7] = [1, 2, 3, 4, 6, 8, 12];
 
 /// The week's days, as a weekly routine's cron names them (`Mon` is `1`, `Sun` is `0`).
-pub const DAYS: [(&str, &str); 7] = [
+pub(crate) const DAYS: [(&str, &str); 7] = [
     ("Mon", "1"),
     ("Tue", "2"),
     ("Wed", "3"),

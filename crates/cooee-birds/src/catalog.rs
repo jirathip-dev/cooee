@@ -77,7 +77,9 @@ impl BirdLook {
             BirdSpecies::Kookaburra => &KOOKABURRA,
             _ => return GALAH[0],
         };
-        rows[usize::from(self.colorway)]
+        rows.get(usize::from(self.colorway))
+            .copied()
+            .unwrap_or(GALAH[0])
     }
 
     /// Accessibility label, e.g. `Galah, Coral Pink`.

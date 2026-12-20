@@ -113,7 +113,7 @@ pub enum Builtin {
 impl Builtin {
     /// What its sign-in URL adds: Google answers a refresh token only to an offline, consented sign-in.
     #[must_use]
-    pub const fn authorize_extra(self) -> &'static [(&'static str, &'static str)] {
+    pub(crate) const fn authorize_extra(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Self::Gmail | Self::GoogleCalendar => {
                 &[("access_type", "offline"), ("prompt", "consent")]
@@ -216,7 +216,7 @@ impl TryFrom<RawTools> for Tools {
 impl Tools {
     /// What `tool` is: a tool in no list is a write.
     #[must_use]
-    pub fn class(&self, tool: &str) -> Class {
+    pub(crate) fn class(&self, tool: &str) -> Class {
         let has = |l: &[String]| l.iter().any(|t| t == tool);
         if has(&self.never) {
             Class::Never

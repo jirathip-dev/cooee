@@ -38,7 +38,7 @@ fn said(i: &Item) -> Option<&str> {
 
 impl Hub {
     #[must_use]
-    pub fn fresh_due(&self, id: &str) -> bool {
+    pub(crate) fn fresh_due(&self, id: &str) -> bool {
         let Ok(live) = self.live(id) else {
             return false;
         };
@@ -79,7 +79,7 @@ impl Hub {
         full || now().saturating_sub(last.at) >= f.quiet_ms
     }
 
-    pub fn summarize(&self, id: &str) -> Result<String, HubError> {
+    pub(crate) fn summarize(&self, id: &str) -> Result<String, HubError> {
         let live = self.live(id)?;
         let (terminal, ended) = {
             let l = lock(&live);
@@ -103,7 +103,12 @@ impl Hub {
         Ok(summary)
     }
 
-    pub fn renew(&self, id: &str, recipe: &Recipe, summary: Option<&str>) -> Result<(), HubError> {
+    pub(crate) fn renew(
+        &self,
+        id: &str,
+        recipe: &Recipe,
+        summary: Option<&str>,
+    ) -> Result<(), HubError> {
         let (t, _) = self.thread(id)?;
         let (folder, agent) = match summary {
             Some(_) => {

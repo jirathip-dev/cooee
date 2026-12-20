@@ -23,10 +23,10 @@ const SHAKE: f32 = 0.35;
 const SINK: f32 = 2.2;
 
 impl Hatch {
-    pub const SECONDS: f32 = 2.5;
-    pub const POP: f32 = 1.6;
+    pub(crate) const SECONDS: f32 = 2.5;
+    pub(crate) const POP: f32 = 1.6;
     /// Each beat and the second it lands on.
-    pub const BEATS: [(f32, HatchBeat); 8] = [
+    pub(crate) const BEATS: [(f32, HatchBeat); 8] = [
         (0.15, HatchBeat::Wobble),
         (0.45, HatchBeat::Wobble),
         (0.75, HatchBeat::Wobble),
@@ -38,8 +38,9 @@ impl Hatch {
     ];
 
     /// The beats landing in `(after, upto]` seconds, so a frame loop can fire each one once.
+    #[cfg(test)]
     #[must_use]
-    pub fn beats_between(after: f32, upto: f32) -> Vec<HatchBeat> {
+    fn beats_between(after: f32, upto: f32) -> Vec<HatchBeat> {
         Self::BEATS
             .iter()
             .filter(|(at, _)| *at > after && *at <= upto)

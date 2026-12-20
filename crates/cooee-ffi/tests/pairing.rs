@@ -5,18 +5,27 @@
 //! from a host that isn't cooee is a refusal (not a decode error), and a token that can't be a header isn't retried.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
-mod common;
+use std::sync::Arc;
+use std::time::Duration;
 
+use crate::common::{client, serve};
 use axum::Router;
+use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use common::{client, serve};
 use cooee_core::api::{ClaimRef, ClaimState, PairAsked, PairCode, PairOutcome, Said, codec};
 use cooee_ffi::FfiError;
 use cooee_ffi::models::ClaimResult;
+use tokio::sync::Notify;
 
 const COOKIE: (header::HeaderName, &str) = (header::SET_COOKIE, "cooee=tok; Path=/; HttpOnly");
+
+#[derive(Clone, Default)]
+struct SlowGate {
+    arrived: Arc<Notify>,
+    release: Arc<Notify>,
+}
 
 async fn request() -> Response {
     let asked = PairAsked {
@@ -26,13 +35,14 @@ async fn request() -> Response {
     codec::encode(&asked).unwrap().into_response()
 }
 
-async fn claim(body: axum::body::Bytes) -> Response {
+async fn claim(State(gate): State<SlowGate>, body: axum::body::Bytes) -> Response {
     let ClaimRef { claim } = codec::decode(&body).unwrap();
     match claim.as_str() {
         "c1" => ([COOKIE], codec::encode(&ClaimState::Paired).unwrap()).into_response(),
         "bare" => codec::encode(&ClaimState::Paired).unwrap().into_response(),
         "slow" => {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            gate.arrived.notify_one();
+            gate.release.notified().await;
             ([COOKIE], codec::encode(&ClaimState::Paired).unwrap()).into_response()
         }
         "missing" => StatusCode::NOT_FOUND.into_response(),
@@ -57,13 +67,19 @@ async fn pair(body: axum::body::Bytes) -> Response {
     codec::encode(&PairOutcome::Paired).unwrap().into_response()
 }
 
-async fn fake() -> String {
+async fn fake_with_gate() -> (String, SlowGate) {
+    let gate = SlowGate::default();
     let app = Router::new()
         .route("/api/v1/pair", post(pair))
         .route("/api/v1/pair/request", post(request))
         .route("/api/v1/pair/claim", post(claim))
-        .route("/api/v1/pair/cancel", post(cancel));
-    serve(app).await
+        .route("/api/v1/pair/cancel", post(cancel))
+        .with_state(gate.clone());
+    (serve(app).await, gate)
+}
+
+async fn fake() -> String {
+    fake_with_gate().await.0
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -104,27 +120,42 @@ async fn paired_without_a_cookie_is_an_error_and_keeps_the_token_held() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancelled_pairing_keeps_no_token() {
-    let c = client(&fake().await, None);
-    let call = c.pair_claim("slow".into());
-    let cancelled = tokio::time::timeout(std::time::Duration::from_millis(50), call).await;
-    assert!(
-        cancelled.is_err(),
-        "the claim answered before it was cancelled"
+    let (url, gate) = fake_with_gate().await;
+    let c = client(&url, None);
+    {
+        let mut call = std::pin::pin!(c.pair_claim("slow".into()));
+        tokio::select! {
+            _ = &mut call => panic!("the claim answered before it was cancelled"),
+            () = gate.arrived.notified() => {}
+        }
+    }
+    gate.release.notify_one();
+    assert_eq!(
+        c.pair_claim("later".into()).await.unwrap(),
+        ClaimResult::Waiting
     );
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     assert_eq!(c.server().token, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pairing_that_answered_keeps_its_token_though_nobody_awaited_the_answer() {
-    let c = client(&fake().await, None);
+    let (url, gate) = fake_with_gate().await;
+    let c = client(&url, None);
     {
         let mut call = std::pin::pin!(c.pair_claim("slow".into()));
-        let started =
-            tokio::time::timeout(std::time::Duration::from_millis(50), call.as_mut()).await;
-        assert!(started.is_err(), "the claim answered before it was left");
+        tokio::select! {
+            _ = &mut call => panic!("the claim answered before it was left"),
+            () = gate.arrived.notified() => {}
+        }
         // Swift stops awaiting: the answer lands with nobody polling, then the call is dropped.
-        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        gate.release.notify_one();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while c.server().token.is_none() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
     }
     assert_eq!(c.server().token.as_deref(), Some("tok"));
 }

@@ -46,7 +46,6 @@ toml = { version = "=1.2.1", default-features = false, features = ["parse", "ser
 toml_edit = { version = "=0.25.18", default-features = false, features = ["parse", "display"] }
 # The HTTP server of cooee serve (#4): pinned as legacy (tokio and flate2 at the versions staging already locks), only the features it uses.
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "matched-path", "original-uri", "query", "tokio"] }
-serde_urlencoded = "=0.7.1"
 tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "sync"] }
 futures-util = { version = "=0.3.34", default-features = false }
 # Gzip replies: gzip only, no brotli.
@@ -61,6 +60,12 @@ reqwest = { version = "=0.13.5", default-features = false }
 # The birds' GPU (cooee-birds, and cooee-ffi's CAMetalLayer surface).
 wgpu = "=31.0.1"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
@@ -74,3 +79,10 @@ panic = "deny"
 todo = "deny"
 unimplemented = "deny"
 dbg_macro = "deny"
+indexing_slicing = "deny"
+as_conversions = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+allow_attributes_without_reason = "deny"
+let_underscore_must_use = "deny"
+undocumented_unsafe_blocks = "deny"

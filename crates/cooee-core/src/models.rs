@@ -39,7 +39,7 @@ fn words(s: &str) -> Vec<String> {
 
 /// Model `id`'s short name: its alphabetic words (`acme-5.1-coder` → `acme-coder`).
 #[must_use]
-pub fn family(id: &str) -> String {
+pub(crate) fn family(id: &str) -> String {
     let alpha = words(id).into_iter();
     let alpha = alpha.filter(|w| w.chars().all(|c| c.is_ascii_alphabetic()));
     alpha.collect::<Vec<_>>().join("-")

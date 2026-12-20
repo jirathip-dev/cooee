@@ -1,7 +1,7 @@
 use std::{
-    io::{BufReader, Cursor, Write as _},
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    io::{BufReader, Cursor, Write},
+    sync::{Arc, Condvar, Mutex},
+    time::Duration,
 };
 
 use serde_json::{Value, json};
@@ -31,23 +31,8 @@ fn lines(out: &Mutex<Vec<u8>>) -> Vec<Value> {
         .collect()
 }
 
-#[test]
-fn cooees_own_server_lists_its_tools_and_chiefs_and_routes_each_call() {
-    let asked: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
-    let seen = Arc::clone(&asked);
-    let ask = move |path: &str, body: &Value| -> Result<Value, String> {
-        seen.lock().unwrap().push((path.to_owned(), body.clone()));
-        match path {
-            "/mcp/agent/chief/tools" => {
-                Ok(json!([{ "name": "show" }, { "name": "react", "description": "chief's" }]))
-            }
-            "/mcp/agent/remember" => Ok(json!({ "text": "noted", "image": "iVBOR" })),
-            "/mcp/agent/propose" => Ok(json!({})),
-            "/mcp/agent/chief" => Err("NOT_HERE: no such tool".to_owned()),
-            _ => Ok(json!("said")),
-        }
-    };
-    let input = [
+fn own_server_input() -> String {
+    [
         json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }),
         json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
@@ -55,12 +40,32 @@ fn cooees_own_server_lists_its_tools_and_chiefs_and_routes_each_call() {
         json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "propose_server", "arguments": {} } }),
         json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "look", "arguments": { "a": 1 } } }),
         json!({ "jsonrpc": "2.0", "id": 6, "method": "nope" }),
-    ];
-    let text = input
-        .iter()
-        .fold(String::new(), |t, m| t + &format!("{m}\nnot json\n"));
+    ]
+    .iter()
+    .fold(String::new(), |t, m| t + &format!("{m}\nnot json\n"))
+}
+
+fn fake_ask(seen: &Mutex<Vec<(String, Value)>>, path: &str, body: &Value) -> Result<Value, String> {
+    seen.lock().unwrap().push((path.to_owned(), body.clone()));
+    match path {
+        "/mcp/agent/chief/tools" => {
+            Ok(json!([{ "name": "show" }, { "name": "react", "description": "chief's" }]))
+        }
+        "/mcp/agent/remember" => Ok(json!({ "text": "noted", "image": "iVBOR" })),
+        "/mcp/agent/propose" => Ok(json!({})),
+        "/mcp/agent/chief" => Err("NOT_HERE: no such tool".to_owned()),
+        _ => Ok(json!("said")),
+    }
+}
+
+#[test]
+fn cooees_own_server_lists_its_tools_and_chiefs_and_routes_each_call() {
+    let asked: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let seen = Arc::clone(&asked);
     let out = Mutex::new(Vec::new());
-    serve_on("t1", Cursor::new(text), &out, &ask);
+    serve_on("t1", Cursor::new(own_server_input()), &out, &move |p, b| {
+        fake_ask(&seen, p, b)
+    });
     let got = lines(&out);
     assert_eq!(got.len(), 6, "a notification gets no answer");
     assert_eq!(got[0]["result"]["protocolVersion"], "2025-03-26");
@@ -102,6 +107,37 @@ fn cooees_own_server_lists_its_tools_and_chiefs_and_routes_each_call() {
     );
 }
 
+#[derive(Default)]
+struct WatchOut {
+    buf: Vec<u8>,
+    changed: Arc<Condvar>,
+}
+
+impl Write for WatchOut {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(buf);
+        self.changed.notify_all();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn wait_lines(out: &Mutex<WatchOut>, changed: &Condvar, count: usize) -> Vec<Value> {
+    let guard = out.lock().unwrap();
+    let (guard, _) = changed
+        .wait_timeout_while(guard, Duration::from_secs(10), |w| {
+            String::from_utf8_lossy(&w.buf).lines().count() < count
+        })
+        .unwrap();
+    String::from_utf8_lossy(&guard.buf)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
 const SERVER: &str = r#"while IFS= read -r l; do
   id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   [ -z "$id" ] && continue
@@ -120,7 +156,11 @@ fn the_proxy_runs_a_command_server_with_only_its_allowed_tools_and_checks_each_c
         tools: Some(vec!["a".to_owned()]),
     };
     let (reader, mut writer) = std::io::pipe().unwrap();
-    let out = Arc::new(Mutex::new(Vec::new()));
+    let changed = Arc::new(Condvar::new());
+    let out = Arc::new(Mutex::new(WatchOut {
+        buf: Vec::new(),
+        changed: Arc::clone(&changed),
+    }));
     let o = Arc::clone(&out);
     let ran = std::thread::spawn(move || {
         run(&child, BufReader::new(reader), &o, |m| {
@@ -138,13 +178,13 @@ fn the_proxy_runs_a_command_server_with_only_its_allowed_tools_and_checks_each_c
     ] {
         writeln!(writer, "{m}").unwrap();
     }
-    let until = Instant::now() + Duration::from_secs(10);
-    while lines(&out).len() < 4 && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let _ = wait_lines(&out, &changed, 4);
     drop(writer);
     ran.join().unwrap().unwrap();
-    let got = lines(&out);
+    let got: Vec<Value> = String::from_utf8_lossy(&out.lock().unwrap().buf)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
     let by = |id: u64| got.iter().find(|m| m["id"] == id).unwrap().clone();
     assert_eq!(
         by(1)["result"]["tools"],

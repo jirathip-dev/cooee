@@ -95,7 +95,7 @@ impl Personality {
 
     /// The default temperament (the budgie's).
     #[must_use]
-    pub fn standard() -> Self {
+    pub(crate) fn standard() -> Self {
         use BirdMove::{Flutter, Glance, HeadTurn, Hop, WeightShift};
         let weights = [
             (Glance, 2.0),
@@ -202,14 +202,15 @@ impl Seeded {
     }
 
     /// 1 with `chance`, else 0.
-    pub fn coin(&mut self, chance: f32) -> f32 {
+    pub(crate) fn coin(&mut self, chance: f32) -> f32 {
         if self.unit() < chance { 1.0 } else { 0.0 }
     }
 }
 
-#[allow(clippy::cast_precision_loss)] // a 24-bit value is exact in f32
 fn u24_to_f32(value: u64) -> f32 {
-    value as f32
+    let lo = f32::from(u16::try_from(value & 0xffff).unwrap_or(0));
+    let hi = f32::from(u8::try_from((value >> 16) & 0xff).unwrap_or(0));
+    hi * 65_536.0 + lo
 }
 
 /// What an act does.

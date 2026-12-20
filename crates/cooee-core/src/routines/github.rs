@@ -54,7 +54,7 @@ impl Delivery {
 
     /// A delivery read from GitHub's delivery log over TLS with the owner's token.
     #[must_use]
-    pub const fn fetched(guid: String, event: String, payload: Value) -> Self {
+    pub(crate) const fn fetched(guid: String, event: String, payload: Value) -> Self {
         Self {
             guid,
             event,
@@ -64,7 +64,7 @@ impl Delivery {
 
     /// Its `X-GitHub-Delivery`.
     #[must_use]
-    pub fn guid(&self) -> &str {
+    pub(crate) fn guid(&self) -> &str {
         &self.guid
     }
 

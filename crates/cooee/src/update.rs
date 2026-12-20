@@ -191,30 +191,37 @@ fn update(config: &Config, check: bool) -> Result<(), String> {
             log(&data, &format!("installed {version}"))?;
             chief(config, &data)
         }
-        Err(fault) => {
-            let why = match fault {
-                Fault::Release(why) => {
-                    fs::write(data.join("update.failed"), mark(VERSION, version))
-                        .map_err(|e| e.to_string())?;
-                    why
-                }
-                Fault::Local(why) => why,
-            };
-            let note = cooee_server::Note {
-                title: "cooee update".to_owned(),
-                body: why.chars().take(120).collect(),
-                tag: "update".to_owned(),
-                url: "/".to_owned(),
-                item: 0,
-                category: cooee_server::Category::Open,
-                level: cooee_server::Level::Active,
-            };
-            let push = cooee_server::Push::new(&data).with_apns(config.apns.clone());
-            log(&data, &why)?;
-            push.send_now(None, &note);
-            Err(why)
-        }
+        Err(fault) => handle_install_fault(config, &data, version, fault),
     }
+}
+
+fn handle_install_fault(
+    config: &Config,
+    data: &Path,
+    version: &str,
+    fault: Fault,
+) -> Result<(), String> {
+    let why = match fault {
+        Fault::Release(why) => {
+            fs::write(data.join("update.failed"), mark(VERSION, version))
+                .map_err(|e| e.to_string())?;
+            why
+        }
+        Fault::Local(why) => why,
+    };
+    let note = cooee_server::Note {
+        title: "cooee update".to_owned(),
+        body: why.chars().take(120).collect(),
+        tag: "update".to_owned(),
+        url: "/".to_owned(),
+        item: 0,
+        category: cooee_server::Category::Open,
+        level: cooee_server::Level::Active,
+    };
+    let push = cooee_server::Push::new(data).with_apns(config.apns.clone());
+    log(data, &why)?;
+    push.send_now(None, &note);
+    Err(why)
 }
 
 fn chief(config: &Config, data: &Path) -> Result<(), String> {

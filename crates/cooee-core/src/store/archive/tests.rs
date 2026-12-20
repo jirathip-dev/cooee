@@ -214,13 +214,17 @@ fn a_remove_waits_for_a_running_retain() {
     store.retain(75 * DAY, &keys("")).unwrap();
     let old = seed_ended(&store, "old", true, 40 * DAY);
     let (mid, reached) = mpsc::channel();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
     let removed = Arc::new(AtomicBool::new(false));
     let (early, done_flag) = (Arc::clone(&removed), Arc::clone(&removed));
     MID.with_borrow_mut(|m| {
         *m = Some(Box::new(move |_: &Store| {
             mid.send(()).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            entered_rx.recv().unwrap();
             // Both rewrite month files: a remove in this window could drop the lines just written.
+            let waited = done_rx.recv_timeout(std::time::Duration::from_millis(150));
+            assert_eq!(waited, Err(mpsc::RecvTimeoutError::Timeout));
             assert!(!early.load(Ordering::SeqCst), "remove ran during retain");
         }));
     });
@@ -228,8 +232,10 @@ fn a_remove_waits_for_a_running_retain() {
         let store = &store;
         s.spawn(move || {
             reached.recv().unwrap();
+            entered_tx.send(()).unwrap();
             store.remove("gone").unwrap();
             done_flag.store(true, Ordering::SeqCst);
+            done_tx.send(()).ok();
         });
         let done = store.retain(75 * DAY, &keys(""));
         MID.with_borrow_mut(|m| *m = None);

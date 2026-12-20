@@ -16,7 +16,7 @@ use std::{
 pub const FILE: &str = "crash.log";
 
 /// The size past which the next panic first moves the log to `crash.log.1` (replacing the older one).
-pub const ROTATE: u64 = 1024 * 1024;
+pub(crate) const ROTATE: u64 = 1024 * 1024;
 
 /// How much of the log's end `last` reads first.
 const TAIL: u64 = 64 * 1024;
@@ -55,7 +55,7 @@ fn entry(info: &PanicHookInfo<'_>, at: u64) -> String {
 
 fn rotate(path: &Path) {
     if fs::metadata(path).is_ok_and(|m| m.len() > ROTATE) {
-        let _ = fs::rename(path, path.with_extension("log.1"));
+        drop(fs::rename(path, path.with_extension("log.1")));
     }
 }
 
@@ -67,7 +67,7 @@ fn write(path: &Path, info: &PanicHookInfo<'_>, at: u64) {
         .mode(0o600)
         .open(path);
     if let Ok(mut f) = opened {
-        let _ = f.write_all(entry(info, at).as_bytes());
+        drop(f.write_all(entry(info, at).as_bytes()));
     }
 }
 

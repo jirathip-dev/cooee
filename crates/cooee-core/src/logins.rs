@@ -18,7 +18,7 @@ mod sign_in;
 #[cfg(test)]
 mod tests;
 
-pub use sign_in::{LOGIN_TIMEOUT, View};
+pub use sign_in::View;
 
 /// Why a sign-in step was refused: cooee's own reason, or shed's.
 #[derive(Debug, thiserror::Error)]
