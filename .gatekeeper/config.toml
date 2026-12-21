@@ -18,6 +18,7 @@ unsafe_crates = ["cooee-ffi"]
 
 [rust.exported]
 "crates/cooee-ffi/src/**" = "UniFFI exports consumed from Swift in apple/"
+"crates/cooee-server/src/stop.rs" = "serve_until + Stop: the in-process server cooee's API test harness embeds"
 
 [pin]
 version = "1.15.0"

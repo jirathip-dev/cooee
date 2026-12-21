@@ -13,6 +13,7 @@ mod routes;
 #[cfg(test)]
 mod scratch;
 mod serve;
+mod stop;
 pub mod turns;
 
 /// cooee's MCP processes (`cooee mcp serve`, `cooee mcp proxy`): core's, here where the CLI called them.
@@ -31,6 +32,7 @@ pub use push::{
 };
 pub use recipe::{Data, profiles, recipe, refused, seated};
 pub use serve::{Served, serve};
+pub use stop::{Stop, serve_until};
 
 /// The server's health: what `/api/v1/health` answers.
 #[must_use]

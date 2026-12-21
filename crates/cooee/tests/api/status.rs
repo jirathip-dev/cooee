@@ -1,8 +1,13 @@
 //! `/health`, `/status`, the gate, gzip and `ETag`s.
 
+use std::{process::Command, sync::mpsc, thread, time::Duration};
+
 use cooee_core::api::{Health, Status};
 
-use crate::served;
+use crate::{
+    served,
+    support::{Cooee, FakeShed, Server, scratch, version},
+};
 
 #[test]
 fn status_is_open_and_says_whether_the_device_is_paired() {
@@ -81,4 +86,39 @@ fn a_fake_shed_stops_when_its_last_handle_goes() {
     drop(cooee);
     drop(shed);
     assert!(!socket.exists(), "the fake shed outlived its last handle");
+}
+
+/// The binary the other API tests serve in-process: `cooee serve` answers, `cooee pair` pairs a device, and
+/// `SIGTERM` stops it cleanly.
+#[test]
+fn the_binary_serves_pairs_with_cooee_pair_and_stops_on_sigterm() {
+    let dir = scratch("api-binary");
+    let shed = FakeShed::start(&dir.join("shed"), version());
+    let mut cooee = Cooee::spawned(&dir, &shed.dir, "");
+    assert!(cooee.pair_by_cli);
+    let status: Status = cooee.typed("/status");
+    assert!(status.paired, "{status:?}");
+    let Some(Server::Child(mut child)) = cooee.server.take() else {
+        panic!("`cooee serve` is a child");
+    };
+    let pid = child.id().to_string();
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || tx.send(child.wait()).ok());
+    let exited = rx
+        .recv_timeout(Duration::from_secs(20))
+        .expect("SIGTERM did not stop `cooee serve`")
+        .unwrap();
+    Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok();
+    assert!(exited.success(), "{exited:?}");
 }

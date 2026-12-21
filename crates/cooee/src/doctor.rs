@@ -1,6 +1,8 @@
 use std::{
+    io::{BufRead, BufReader},
     net::{Ipv4Addr, SocketAddr, TcpStream},
-    process::Stdio,
+    process::{Child, Stdio},
+    sync::mpsc,
     time::Duration,
 };
 
@@ -124,11 +126,10 @@ fn bonjour_row(url: &str) {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .and_then(|mut lookup| {
-            cooee_core::clock::sleep(Duration::from_secs(2));
-            lookup.kill().and_then(|()| lookup.wait_with_output())
-        })
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("url={url} ")));
+        .is_ok_and(|lookup| {
+            let budget = crate::setup::budget(Duration::from_secs(2));
+            lists(lookup, format!("url={url} "), budget)
+        });
     if listed {
         cooee_core::say!("ok   bonjour {BONJOUR} lists {url}");
     } else {
@@ -136,6 +137,25 @@ fn bonjour_row(url: &str) {
             "warn bonjour: no {BONJOUR} record for {url}: the apps' Nearby will not list this Mac\n     fix: cooee serve advertises it while it runs"
         );
     }
+}
+
+/// Whether `lookup` prints `want` within `budget` (it answers as soon as it does); `lookup` is stopped either way.
+fn lists(mut lookup: Child, want: String, budget: Duration) -> bool {
+    let Some(out) = lookup.stdout.take() else {
+        return false;
+    };
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let found = BufReader::new(out)
+            .lines()
+            .map_while(Result::ok)
+            .any(|line| line.contains(&want));
+        tx.send(found).ok();
+    });
+    let found = rx.recv_timeout(budget).unwrap_or(false);
+    lookup.kill().ok();
+    lookup.wait().ok();
+    found
 }
 
 fn hooks(config: &Config) -> Option<(bool, String)> {
@@ -149,4 +169,35 @@ fn hooks(config: &Config) -> Option<(bool, String)> {
             h.bind, h.url
         ),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    fn lookup(script: &str) -> Child {
+        Command::new("sh")
+            .args(["-c", script])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap()
+    }
+
+    /// A hit answers on its line, not at the budget; a miss answers at the budget and stops the lookup (its
+    /// `sleep 30` would otherwise hold the test).
+    #[test]
+    fn a_listed_record_answers_at_once_and_a_silent_lookup_at_its_budget() {
+        let found = lookup("echo 'x url=http://mac:1/ y'; exec sleep 30");
+        assert!(lists(
+            found,
+            "url=http://mac:1/ ".into(),
+            Duration::from_secs(20)
+        ));
+
+        let silent = lookup("echo 'x url=http://other/ y'; exec sleep 30");
+        let budget = Duration::from_millis(50);
+        assert!(!lists(silent, "url=http://mac:1/ ".into(), budget));
+    }
 }

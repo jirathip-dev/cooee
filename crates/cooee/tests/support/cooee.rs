@@ -1,29 +1,32 @@
-//! `cooee serve` on a free port against the fake shed (legacy `tests/support/cooee.rs`), paired, and a bare
-//! HTTP/1.0 client for the typed `/api/v1` API: every call path here is below [`API`].
+//! A bare HTTP/1.0 client for the typed `/api/v1` API of a server [`super::server`] started (legacy
+//! `tests/support/cooee.rs`): every call path here is below [`API`].
 
 use std::{
-    fs,
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
-    os::unix::process::CommandExt,
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    thread,
+    path::PathBuf,
+    process::Command,
     time::Duration,
 };
 
 use serde::{Serialize, de::DeserializeOwned};
 
+use super::Server;
+
 /// Where the typed API lives.
 pub const API: &str = "/api/v1";
 
-/// A running `cooee serve`, paired: `cookie` goes with every call.
+/// A running server, paired: `cookie` goes with every call.
 pub struct Cooee {
     /// The server (none: a second client of another's).
-    pub child: Option<Child>,
+    pub server: Option<Server>,
     pub addr: String,
     pub config: PathBuf,
     pub cookie: String,
+    /// The data folder, where in-process pairing writes its code.
+    pub data: PathBuf,
+    /// Pair through `cooee pair` (a `cooee serve` child) rather than the data folder.
+    pub pair_by_cli: bool,
 }
 
 /// An answer: its status, its head (lowercased header names) and its body.
@@ -55,88 +58,15 @@ impl Reply {
 }
 
 impl Cooee {
-    /// `cooee serve` with data in `dir/data`, the shed at `shed`, root `dir/root`, no providers and `extra` config
-    /// lines; its stderr in `dir/cooee.err`. Paired.
-    pub fn start(dir: &Path, shed: &Path, extra: &str) -> Self {
-        let mut cooee = Self::unpaired(dir, shed, extra);
-        let token = cooee.pair().expect("pairing");
-        cooee.cookie = format!("cooee={token}");
-        cooee
-    }
-
-    /// [`Cooee::start`] without pairing.
-    pub fn unpaired(dir: &Path, shed: &Path, extra: &str) -> Self {
-        Self::unpaired_with(dir, shed, &dir.join("state"), None, extra)
-    }
-
-    /// [`Cooee::unpaired`] with an explicit `XDG_STATE_HOME` and optional `--instance` name.
-    pub fn unpaired_with(
-        dir: &Path,
-        shed: &Path,
-        state: &Path,
-        instance: Option<&str>,
-        extra: &str,
-    ) -> Self {
-        let root = dir.join("root");
-        fs::create_dir_all(root.join("project")).unwrap();
-        let q = |p: &Path| format!("{:?}", p.to_string_lossy());
-        let providers = if extra.contains("providers") {
-            ""
-        } else {
-            "providers = []\n"
-        };
-        let toml = format!(
-            "port = 0\ndata = {}\nroots = [{}]\nshed = {}\nshed_dir = {}\n{providers}{extra}",
-            q(&dir.join("data")),
-            q(&root),
-            q(&shed.join("shed")),
-            q(shed),
-        );
-        let config = dir.join("config.toml");
-        fs::write(&config, toml).unwrap();
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_cooee"));
-        cmd.env("XDG_STATE_HOME", state)
-            .arg("--config")
-            .arg(&config);
-        if let Some(name) = instance {
-            cmd.arg("--instance").arg(name);
-        }
-        let mut child = cmd
-            .arg("serve")
-            .stdout(Stdio::piped())
-            .stderr(fs::File::create(dir.join("cooee.err")).unwrap())
-            .process_group(0)
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        BufReader::new(child.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        let addr = line
-            .trim()
-            .strip_prefix("cooee: listening on http://")
-            .unwrap_or_else(|| {
-                panic!(
-                    "{line}: {}",
-                    fs::read_to_string(dir.join("cooee.err")).unwrap_or_default()
-                )
-            })
-            .to_owned();
-        Self {
-            child: Some(child),
-            addr,
-            config,
-            cookie: String::new(),
-        }
-    }
-
     /// Another, unpaired client of the same server.
     pub fn stranger(&self) -> Self {
         Self {
-            child: None,
+            server: None,
             addr: self.addr.clone(),
             config: self.config.clone(),
             cookie: String::new(),
+            data: self.data.clone(),
+            pair_by_cli: self.pair_by_cli,
         }
     }
 
@@ -153,16 +83,24 @@ impl Cooee {
         String::from_utf8(out.stdout).unwrap()
     }
 
-    /// `cooee pair`, then its code typed in: the new device's token, if it paired.
+    /// A pairing code (in-process: straight from the data folder, as `cooee pair` makes it; else `cooee pair`),
+    /// then the code typed in: the new device's token, if it paired.
     pub fn pair(&self) -> Option<String> {
-        let out = self.cli(&["pair"]);
-        let code: String = out
-            .lines()
-            .find_map(|l| l.strip_prefix("code  "))?
-            .chars()
-            .take(7)
-            .filter(char::is_ascii_digit)
-            .collect();
+        let code = if self.pair_by_cli {
+            let out = self.cli(&["pair"]);
+            out.lines()
+                .find_map(|l| l.strip_prefix("code  "))?
+                .chars()
+                .take(7)
+                .filter(char::is_ascii_digit)
+                .collect()
+        } else {
+            let now = cooee_core::clock::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap();
+            let now = u64::try_from(now.as_millis()).unwrap();
+            cooee_core::Devices::new(&self.data).pair(now).unwrap()
+        };
         let r = self.send("POST", "/pair", &[], &serde_json::json!({ "code": code }));
         let cookie = r.header("set-cookie")?.strip_prefix("cooee=")?;
         Some(cookie.split(';').next().unwrap().to_owned())
@@ -263,35 +201,5 @@ impl Cooee {
             line.clear();
         }
         reader
-    }
-}
-
-impl Drop for Cooee {
-    fn drop(&mut self) {
-        let Some(mut child) = self.child.take() else {
-            return;
-        };
-        let group = format!("-{}", child.id());
-        let signal = |sig: &str| {
-            Command::new("kill")
-                .args([sig, "--", &group])
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|s| s.success())
-        };
-        signal("-TERM");
-        let (tx, rx) = std::sync::mpsc::channel();
-        let waiter = thread::spawn(move || {
-            child.wait().ok();
-            tx.send(()).ok();
-        });
-        if rx.recv_timeout(Duration::from_secs(5)).is_err() {
-            signal("-KILL");
-            rx.recv_timeout(Duration::from_secs(5)).ok();
-        }
-        if signal("-0") {
-            signal("-KILL");
-        }
-        waiter.join().ok();
     }
 }

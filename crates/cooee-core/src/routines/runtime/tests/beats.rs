@@ -149,3 +149,22 @@ fn a_consolidation_runs_nightly_only_on_news_on_the_cheapest_model() {
     );
     assert_eq!((mark.name.as_str(), policy), ("Consolidation", None));
 }
+
+#[test]
+fn a_runner_ticking_on_its_beat_is_freed_when_dropped_and_its_beats_stop() {
+    let (r, _, _) = runner("freed", true);
+    super::super::Runner::every(&r, std::time::Duration::from_hours(1));
+    let weak = std::sync::Arc::downgrade(&r);
+    drop(r);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while weak.upgrade().is_some() {
+            std::thread::yield_now();
+        }
+        tx.send(()).ok();
+    });
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok(),
+        "its tick and catch-up threads let go of the runner between steps"
+    );
+}

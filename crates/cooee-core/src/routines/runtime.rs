@@ -26,6 +26,22 @@ pub use guard::{Guarded, Guards};
 use super::{Hooks, Mark, Routines, Who};
 use crate::{Body, Thread, mail::Inbox};
 
+/// Runs `step` on `runner` now and then every `pause` after it returns, until the runner is dropped.
+fn repeat<H: Host>(
+    runner: &Arc<Runner<H>>,
+    pause: Duration,
+    step: impl Fn(&Arc<Runner<H>>) + Send + 'static,
+) {
+    let runner = Arc::downgrade(runner);
+    std::thread::spawn(move || {
+        while let Some(r) = runner.upgrade() {
+            step(&r);
+            drop(r);
+            crate::clock::sleep(pause);
+        }
+    });
+}
+
 /// What approving a proposal card does: its line in the chat, or why it failed.
 pub type Approved = Box<dyn FnOnce() -> Result<String, String> + Send>;
 
@@ -144,23 +160,13 @@ impl<H: Host> Runner<H> {
     }
 
     /// Runs [`Runner::tick`] every `beat`, from now on; with `[hooks]`, [`Runner::catch_up`] every 15 minutes (the server serves the hooks' listener).
+    /// Each stops once the runner is dropped: it holds the runner (and so its host) only while it runs a step, so a
+    /// server stopped in-process frees its hub and files.
     pub fn every(runner: &Arc<Self>, beat: Duration) {
         if runner.hooks.is_some() {
-            let poll = Arc::clone(runner);
-            std::thread::spawn(move || {
-                loop {
-                    poll.catch_up(now());
-                    crate::clock::sleep(Duration::from_mins(15));
-                }
-            });
+            repeat(runner, Duration::from_mins(15), |r| r.catch_up(now()));
         }
-        let runner = Arc::clone(runner);
-        std::thread::spawn(move || {
-            loop {
-                runner.tick(now());
-                crate::clock::sleep(beat);
-            }
-        });
+        repeat(runner, beat, |r| r.tick(now()));
     }
 
     /// This Mac's UTC offset in minutes at `now` (unless [`Runner::pinned`]), read from `date +%z` at most once an hour.

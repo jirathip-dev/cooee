@@ -34,12 +34,15 @@ pub(crate) fn output(argv: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// How long a wait for something to come up may take: `default`, or `COOEE_WAIT_MS` milliseconds when set (tests).
+pub(crate) fn budget(default: Duration) -> Duration {
+    cooee_core::env_var("COOEE_WAIT_MS")
+        .and_then(|v| v.to_str()?.parse().ok())
+        .map_or(default, Duration::from_millis)
+}
+
 pub(crate) fn wait(f: impl Fn() -> bool) -> bool {
-    let budget = Duration::from_millis(
-        cooee_core::env_var("COOEE_WAIT_MS")
-            .and_then(|v| v.to_str()?.parse().ok())
-            .unwrap_or(10_000),
-    );
+    let budget = budget(Duration::from_secs(10));
     let start = cooee_core::clock::instant();
     let mut delay = Duration::from_millis(10);
     loop {

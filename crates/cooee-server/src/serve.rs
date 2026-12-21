@@ -4,7 +4,7 @@
 use std::{
     io,
     net::{IpAddr, SocketAddr},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -30,6 +30,7 @@ use crate::{
     net::Curl,
     recipe::Data,
     routes,
+    stop::Until,
 };
 
 const BODY: usize = 2 << 20;
@@ -50,7 +51,8 @@ pub struct Served {
 
 /// The typed API over `served`, nested under [`API`], behind the gate: requests must name `bind`, localhost or
 /// one of the config's `allowed_hosts`; devices are paired in the data folder.
-pub(crate) fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
+/// `/status` reports the last crash in `crashes`.
+pub(crate) fn router(served: Served, data: &Path, bind: IpAddr, crashes: PathBuf) -> Router {
     let Served {
         hub,
         runner,
@@ -58,10 +60,6 @@ pub(crate) fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
         config,
     } = served;
     let data = Arc::new(Data(data.to_owned(), config.dir.clone()));
-    let crashes = config.state_dir().map_or_else(
-        || data.0.join(crate::crash::JSONL_FILE),
-        |s| s.join(crate::crash::JSONL_FILE),
-    );
     hub.launch_with(Arc::clone(&logins));
     let gate = Arc::new(Gate {
         names: names(bind, &config.allowed_hosts),
@@ -99,14 +97,23 @@ pub fn serve(config: &Config, ready: impl FnOnce(SocketAddr)) -> io::Result<()> 
         .data_dir()
         .ok_or_else(|| io::Error::other("no data folder: set `data` or HOME"))?;
     crate::crash::catch_for(config, &data);
-    serve_with(config, &data, ready).inspect_err(|e| {
+    cooee_core::perf::init(&data, config.perf.slow_ms)?;
+    let crashes = config.state_dir().map_or_else(
+        || data.join(crate::crash::JSONL_FILE),
+        |s| s.join(crate::crash::JSONL_FILE),
+    );
+    serve_with(config, (&data, crashes), Until::Signal, ready).inspect_err(|e| {
         crate::crash::record_fatal("cooee-server:serve", &e.to_string(), None);
     })
 }
 
-fn serve_with(config: &Config, data: &Path, ready: impl FnOnce(SocketAddr)) -> io::Result<()> {
+pub(crate) fn serve_with(
+    config: &Config,
+    (data, crashes): (&Path, PathBuf),
+    until: Until,
+    ready: impl FnOnce(SocketAddr),
+) -> io::Result<()> {
     housekeep(config, data);
-    cooee_core::perf::init(data, config.perf.slow_ms)?;
     let shed = cooee_core::Shed::new(config.shed_dir.as_deref());
     let providers = cooee_core::Providers::load(config.providers.as_deref(), &shed);
     let logins = Logins::new(shed.clone(), providers.clone(), data);
@@ -120,7 +127,7 @@ fn serve_with(config: &Config, data: &Path, ready: impl FnOnce(SocketAddr)) -> i
     };
     let hub = Hub::open(opened).map_err(io::Error::other)?;
     retain(config, data.to_owned());
-    probe_daily(Arc::clone(&hub), Arc::clone(&logins));
+    hub.probe_daily(&logins);
     let dirs = (config.dir.as_deref(), data);
     let runner = Arc::new(Runner::new(Arc::clone(&hub), dirs, config.hooks.clone()));
     let served = Served {
@@ -129,9 +136,9 @@ fn serve_with(config: &Config, data: &Path, ready: impl FnOnce(SocketAddr)) -> i
         logins,
         config: Arc::new(config.clone()),
     };
-    let router = router(served, data, config.bind);
+    let router = router(served, data, config.bind, crashes);
     let hooks = config.hooks.as_ref().map(|h| h.bind);
-    run(listener, (hub, runner, hooks), router, ready)
+    run(listener, (hub, runner, hooks), (router, until), ready)
 }
 
 fn retain(config: &Config, kept: std::path::PathBuf) {
@@ -167,7 +174,7 @@ fn housekeep(config: &Config, data: &Path) {
     });
 }
 
-fn reachable(config: &Config) -> io::Result<()> {
+pub(crate) fn reachable(config: &Config) -> io::Result<()> {
     if !config.bind.is_loopback() && config.allowed_hosts.is_empty() {
         return Err(io::Error::other(format!(
             "listening on {} needs `allowed_hosts` (the names the phone uses, e.g. the Tailscale name)",
@@ -181,24 +188,10 @@ fn reachable(config: &Config) -> io::Result<()> {
     Ok(())
 }
 
-fn probe_daily(daily: Arc<Hub>, signins: Arc<Logins>) {
-    std::thread::spawn(move || {
-        loop {
-            for (agent, account) in daily.stale(hub::now()) {
-                let (_, launch) = signins.home(&agent, Some(&account));
-                if let Err(e) = daily.probe(&agent, &account, &launch) {
-                    cooee_core::note!("cooee: models of {agent}: {e}");
-                }
-            }
-            cooee_core::clock::sleep(Duration::from_hours(1));
-        }
-    });
-}
-
 fn run(
     listener: std::net::TcpListener,
     (hub, runner, hooks): (Arc<Hub>, Arc<Runner<Hub>>, Option<SocketAddr>),
-    router: Router,
+    (router, until): (Router, Until),
     ready: impl FnOnce(SocketAddr),
 ) -> io::Result<()> {
     tokio::runtime::Builder::new_multi_thread()
@@ -209,21 +202,25 @@ fn run(
             let addr = listener.local_addr()?;
             hub.listening(format!("http://127.0.0.1:{}{API}", addr.port()));
             if let Some(bind) = hooks {
-                crate::hooks::listen(&runner, bind)?;
+                crate::hooks::listen(&runner, bind, until.clone())?;
             }
             Runner::every(&runner, Duration::from_secs(30));
             ready(addr);
-            served(listener, router).await
+            served(listener, router, until).await
         })
 }
 
-/// Serves `router` on `listener` until Ctrl+C or `SIGTERM`, then drains for at most [`DRAIN`].
-pub(crate) async fn served(listener: tokio::net::TcpListener, router: Router) -> io::Result<()> {
+/// Serves `router` on `listener` until `until`, then drains for at most [`DRAIN`].
+pub(crate) async fn served(
+    listener: tokio::net::TcpListener,
+    router: Router,
+    until: Until,
+) -> io::Result<()> {
     let stop = Arc::new(tokio::sync::Notify::new());
     let told = Arc::clone(&stop);
     let app = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
     let server = axum::serve(listener, app).with_graceful_shutdown(async move {
-        shutdown().await;
+        until.reached().await;
         told.notify_one();
     });
     let drained = async {
@@ -233,29 +230,5 @@ pub(crate) async fn served(listener: tokio::net::TcpListener, router: Router) ->
     tokio::select! {
         done = server => done,
         () = drained => Ok(()),
-    }
-}
-
-async fn shutdown() {
-    let ctrl_c = async {
-        if let Err(e) = tokio::signal::ctrl_c().await {
-            cooee_core::note!("cooee: Ctrl+C: {e}");
-            std::future::pending::<()>().await;
-        }
-    };
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut term) => {
-                term.recv().await;
-            }
-            Err(e) => {
-                cooee_core::note!("cooee: SIGTERM: {e}");
-                std::future::pending::<()>().await;
-            }
-        }
-    };
-    tokio::select! {
-        () = ctrl_c => {}
-        () = terminate => {}
     }
 }

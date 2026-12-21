@@ -8,6 +8,8 @@ use std::{
     time::Duration,
 };
 
+use cooee_core::logins::Logins;
+
 use super::{Hub, SURFACE_EVERY, TICK, now};
 
 impl Hub {
@@ -47,6 +49,26 @@ impl Hub {
             }
             cooee_core::clock::sleep(TICK);
             tick(&ticker);
+        });
+    }
+}
+
+impl Hub {
+    /// Probes each stale agent's models now and then hourly, through `logins`' launches, until the hub or `logins`
+    /// is dropped (a server stopped in-process: the test harness's), holding neither while it waits.
+    pub(crate) fn probe_daily(self: &Arc<Self>, logins: &Arc<Logins>) {
+        let (hub, logins) = (Arc::downgrade(self), Arc::downgrade(logins));
+        thread::spawn(move || {
+            while let (Some(daily), Some(signins)) = (hub.upgrade(), logins.upgrade()) {
+                for (agent, account) in daily.stale(now()) {
+                    let (_, launch) = signins.home(&agent, Some(&account));
+                    if let Err(e) = daily.probe(&agent, &account, &launch) {
+                        cooee_core::note!("cooee: models of {agent}: {e}");
+                    }
+                }
+                drop((daily, signins));
+                cooee_core::clock::sleep(Duration::from_hours(1));
+            }
         });
     }
 }
@@ -127,5 +149,21 @@ mod tests {
             "freed while shed still runs and its events stream is open"
         );
         drop(server);
+    }
+
+    #[test]
+    fn a_hub_probing_models_hourly_is_still_freed_when_dropped() {
+        let dir = scratch("workers-probe-freed");
+        let hub = hub(&dir);
+        let logins = cooee_core::logins::Logins::new(
+            cooee_core::Shed::new(Some(&dir.join("no-shed-dir"))),
+            cooee_core::Providers::default(),
+            &dir.join("data"),
+        );
+        hub.probe_daily(&logins);
+        assert!(
+            freed(hub),
+            "the hourly model probe lets go of the hub between probes"
+        );
     }
 }

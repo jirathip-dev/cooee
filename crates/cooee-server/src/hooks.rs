@@ -95,11 +95,19 @@ pub(crate) fn router(runner: Hooked) -> Router {
         .with_state(runner)
 }
 
-/// Serves the hooks on `bind` (on the running tokio runtime) until the server stops.
-pub(crate) fn listen(runner: &Hooked, bind: SocketAddr) -> io::Result<()> {
+/// Serves the hooks on `bind` (on the running tokio runtime) until the server stops (`until`).
+pub(crate) fn listen(
+    runner: &Hooked,
+    bind: SocketAddr,
+    until: crate::stop::Until,
+) -> io::Result<()> {
     let listener = std::net::TcpListener::bind(bind)?;
     listener.set_nonblocking(true)?;
     let listener = tokio::net::TcpListener::from_std(listener)?;
-    tokio::spawn(crate::serve::served(listener, router(Arc::clone(runner))));
+    tokio::spawn(crate::serve::served(
+        listener,
+        router(Arc::clone(runner)),
+        until,
+    ));
     Ok(())
 }

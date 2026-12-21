@@ -5,7 +5,9 @@ mod cooee;
 mod events;
 mod passkey;
 mod scratch;
+mod server;
 mod shed;
+mod slots;
 
 #[allow(unused_imports, reason = "a test file may use none of an area's items")]
-pub use {acp::*, cooee::*, events::*, passkey::*, scratch::*, shed::*};
+pub use {acp::*, cooee::*, events::*, passkey::*, scratch::*, server::*, shed::*, slots::*};
