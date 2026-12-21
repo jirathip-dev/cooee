@@ -302,3 +302,29 @@ fn an_old_browser_subscription_is_dropped_on_load_and_apns_tokens_still_get_push
         ])
     );
 }
+
+#[test]
+fn apns_post_bounds_collapse_id_and_payload_bytes() {
+    let push = Push::new(&dir("apns-bounds"));
+    let (k, url) = (new_key(), "http://x".to_owned());
+    let sub = Sub {
+        device: "dev".to_owned(),
+        endpoint: "a".repeat(64),
+        apns: ApnsEnv::Production,
+    };
+    let big = Note {
+        title: "T".repeat(500),
+        body: "B".repeat(5000),
+        tag: format!("alert-{}", "s".repeat(80)),
+        ..test_note()
+    };
+    let (_, headers, body) = push.apns_post(&apns(&url), &k, &sub, &big);
+    let collapse = headers
+        .iter()
+        .find_map(|h| h.strip_prefix("apns-collapse-id: "))
+        .unwrap();
+    assert!(collapse.len() <= 64, "collapse={}", collapse.len());
+    assert!(body.len() <= 4096, "payload={}", body.len());
+    let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(parsed["aps"]["thread-id"], collapse);
+}

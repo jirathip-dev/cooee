@@ -44,6 +44,33 @@ impl Config {
         })
     }
 
+    /// The shared state folder for host-level monitoring logs: `$XDG_STATE_HOME/cooee`,
+    /// else `$HOME/.local/state/cooee`.
+    #[must_use]
+    pub fn shared_state_dir() -> Option<PathBuf> {
+        let base = crate::env_var("XDG_STATE_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                crate::env_var("HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(|home| Path::new(&home).join(".local/state"))
+            })?;
+        Some(base.join("cooee"))
+    }
+
+    /// This instance's state folder: `$XDG_STATE_HOME/cooee` for the default instance (`cooee`),
+    /// else `$XDG_STATE_HOME/cooee/<instance>` (falling back to `$HOME/.local/state/...`).
+    #[must_use]
+    pub fn state_dir(&self) -> Option<PathBuf> {
+        let root = Self::shared_state_dir()?;
+        if self.instance.is_empty() || self.instance == crate::ops::SERVICE {
+            Some(root)
+        } else {
+            Some(root.join(&self.instance))
+        }
+    }
+
     /// Reads `path`; a missing file gives the defaults. `instance` stays the default: the caller sets it (`cooee --instance`), as `data_dir` reads it.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = match fs::read_to_string(path) {
@@ -188,5 +215,24 @@ mod tests {
         let typo = "[hooks]\nbind = \"127.0.0.1:4748\"\nurl = \"u\"\napi_url = \"x\"\n";
         let err = load_text("hooks-typo", typo);
         assert!(matches!(err, Err(ConfigError::Parse { .. })), "{err:?}");
+    }
+
+    #[test]
+    fn state_dir_isolates_named_instances_while_shared_state_dir_stays_generic() {
+        let shared = Config::shared_state_dir().unwrap();
+        let default_cfg = Config::default();
+        assert_eq!(default_cfg.state_dir().as_ref(), Some(&shared));
+
+        let alpha = Config {
+            instance: "alpha".to_owned(),
+            ..Config::default()
+        };
+        let beta = Config {
+            instance: "beta".to_owned(),
+            ..Config::default()
+        };
+        assert_eq!(alpha.state_dir(), Some(shared.join("alpha")));
+        assert_eq!(beta.state_dir(), Some(shared.join("beta")));
+        assert_ne!(alpha.state_dir(), beta.state_dir());
     }
 }

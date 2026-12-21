@@ -125,6 +125,98 @@ impl<H: Host> Runner<H> {
         (202, "kept".to_owned())
     }
 
+    /// `POST /hooks/alerts`'s answer for a signed alert POST (`X-Signature-256: sha256=...` under
+    /// `ALERT_WEBHOOK_SECRET` from Cooee secrets or the environment): 503 without the secret, 401 for a
+    /// bad/missing signature, 400 for an invalid or unsupported payload, 200 `alive` for `kind: "alive"`,
+    /// 200 `seen` on duplicate delivery, else 202 and delivers the alert (plus runs any webhook routine
+    /// bound to `ALERT_WEBHOOK_SECRET`).
+    #[must_use]
+    pub fn alerts_in(
+        self: &Arc<Self>,
+        headers: (&str, &str),
+        body: &[u8],
+        now: u64,
+    ) -> (u16, String) {
+        let secret = match self.alert_secret() {
+            Ok(Some(s)) => s,
+            Ok(None) => {
+                return (
+                    503,
+                    format!("no secret:{}", crate::ops::ALERT_WEBHOOK_SECRET),
+                );
+            }
+            Err(e) => return (503, e.to_string()),
+        };
+        let payload = match crate::ops::AlertPayload::signed(headers.1, body, secret.as_bytes()) {
+            Ok(p) => p,
+            Err(e) => return (e.status(), e.to_string()),
+        };
+        let bound = self.alert_routines();
+        for id in &bound {
+            self.hear(id, now);
+        }
+        if payload.is_alive() {
+            return (200, "alive".to_owned());
+        }
+        let inbound = Inbound::from_body(headers.0, body);
+        match self
+            .change(|b| Ok(b.see_for(&format!("alert:{}", inbound.key()), now, inbound.kept())))
+        {
+            Ok(false) => return (200, "seen".to_owned()),
+            Ok(true) => {}
+            Err(e) => return (500, e),
+        }
+        let (title, alert_body) = payload.alert_title_and_body();
+        self.hub.alert(&super::alert(
+            title,
+            alert_body,
+            &payload.alert_tag(),
+            "/".to_owned(),
+        ));
+        if bound.is_empty() {
+            return (202, "accepted".to_owned());
+        }
+        let runs = self.dispatch_alerts(&bound, &inbound, now);
+        (202, format!("runs: {runs}"))
+    }
+
+    fn alert_secret(&self) -> std::io::Result<Option<String>> {
+        if let Some(s) = secrets::get(&self.data, crate::ops::ALERT_WEBHOOK_SECRET)? {
+            return Ok(Some(s));
+        }
+        Ok(crate::env_var(crate::ops::ALERT_WEBHOOK_SECRET)
+            .and_then(|v| v.into_string().ok())
+            .filter(|s| !s.is_empty()))
+    }
+
+    fn alert_routines(&self) -> Vec<String> {
+        self.list()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| {
+                matches!(
+                    &r.trigger,
+                    Trigger::Webhook(h) if h.secret == crate::ops::ALERT_WEBHOOK_SECRET
+                )
+            })
+            .map(|r| r.id)
+            .collect()
+    }
+
+    fn dispatch_alerts(self: &Arc<Self>, bound: &[String], inbound: &Inbound, now: u64) -> usize {
+        let mut runs = 0usize;
+        for id in bound {
+            if let (202, text) = self.accept(id, inbound, now)
+                && let Some(n) = text
+                    .strip_prefix("runs: ")
+                    .and_then(|s| s.parse::<usize>().ok())
+            {
+                runs += n;
+            }
+        }
+        runs
+    }
+
     /// Settings' test button: routine `id` runs on a test POST as a signed one does.
     pub fn test(self: &Arc<Self>, id: &str, now: u64) -> Result<String, String> {
         let list = self.list()?;

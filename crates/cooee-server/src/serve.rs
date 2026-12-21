@@ -58,6 +58,10 @@ pub(crate) fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
         config,
     } = served;
     let data = Arc::new(Data(data.to_owned(), config.dir.clone()));
+    let crashes = config.state_dir().map_or_else(
+        || data.0.join(crate::crash::JSONL_FILE),
+        |s| s.join(crate::crash::JSONL_FILE),
+    );
     hub.launch_with(Arc::clone(&logins));
     let gate = Arc::new(Gate {
         names: names(bind, &config.allowed_hosts),
@@ -67,6 +71,7 @@ pub(crate) fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
         connectors: Arc::new(Connectors::new(&data.0, KEYCHAIN, Arc::new(Curl))),
         pairing: Arc::new(Pairing::default()),
         started: crate::now(),
+        crashes,
         hub,
         runner,
         logins,
@@ -74,6 +79,8 @@ pub(crate) fn router(served: Served, data: &Path, bind: IpAddr) -> Router {
         data,
     };
     Router::new()
+        .route("/status", axum::routing::get(routes::status::status))
+        .route("/hooks/alerts", axum::routing::post(crate::hooks::alerts))
         .nest(API, routes::routes())
         .fallback(async || ApiError::not_found())
         .layer(DefaultBodyLimit::max(BODY))
@@ -91,24 +98,30 @@ pub fn serve(config: &Config, ready: impl FnOnce(SocketAddr)) -> io::Result<()> 
     let data = config
         .data_dir()
         .ok_or_else(|| io::Error::other("no data folder: set `data` or HOME"))?;
-    crate::crash::catch(&data);
-    housekeep(config, &data);
-    cooee_core::perf::init(&data, config.perf.slow_ms)?;
+    crate::crash::catch_for(config, &data);
+    serve_with(config, &data, ready).inspect_err(|e| {
+        crate::crash::record_fatal("cooee-server:serve", &e.to_string(), None);
+    })
+}
+
+fn serve_with(config: &Config, data: &Path, ready: impl FnOnce(SocketAddr)) -> io::Result<()> {
+    housekeep(config, data);
+    cooee_core::perf::init(data, config.perf.slow_ms)?;
     let shed = cooee_core::Shed::new(config.shed_dir.as_deref());
     let providers = cooee_core::Providers::load(config.providers.as_deref(), &shed);
-    let logins = Logins::new(shed.clone(), providers.clone(), &data);
+    let logins = Logins::new(shed.clone(), providers.clone(), data);
     let listener = std::net::TcpListener::bind((config.bind, config.port))?;
     listener.set_nonblocking(true)?;
     let opened = Seed {
         shed,
         providers,
-        data: &data,
+        data,
         config,
     };
     let hub = Hub::open(opened).map_err(io::Error::other)?;
-    retain(config, data.clone());
+    retain(config, data.to_owned());
     probe_daily(Arc::clone(&hub), Arc::clone(&logins));
-    let dirs = (config.dir.as_deref(), data.as_path());
+    let dirs = (config.dir.as_deref(), data);
     let runner = Arc::new(Runner::new(Arc::clone(&hub), dirs, config.hooks.clone()));
     let served = Served {
         hub: Arc::clone(&hub),
@@ -116,7 +129,7 @@ pub fn serve(config: &Config, ready: impl FnOnce(SocketAddr)) -> io::Result<()> 
         logins,
         config: Arc::new(config.clone()),
     };
-    let router = router(served, &data, config.bind);
+    let router = router(served, data, config.bind);
     let hooks = config.hooks.as_ref().map(|h| h.bind);
     run(listener, (hub, runner, hooks), router, ready)
 }

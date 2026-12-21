@@ -20,7 +20,7 @@ mod secrets;
 mod settings_io;
 mod skills;
 mod speech;
-mod status;
+pub(crate) mod status;
 mod storage;
 mod terminals;
 mod threads;

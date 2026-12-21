@@ -37,8 +37,8 @@ pub(crate) fn below(path: &str) -> &str {
     }
 }
 
-/// The open calls past core's: the health check and the status heartbeat.
-const OPEN: [&str; 2] = ["/health", "/status"];
+/// The open calls past core's: the health check, the status heartbeat, and the HMAC-signed alerts webhook.
+const OPEN: [&str; 3] = ["/health", "/status", "/hooks/alerts"];
 
 /// Trusts `X-Forwarded-For` only from a loopback peer (Tailscale serve, or this Mac): a caller reaching cooee
 /// directly is counted by its own address, so it can't get a fresh pairing-tries bucket per request. A

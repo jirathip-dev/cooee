@@ -90,17 +90,23 @@ impl Inbound {
         secret: &[u8],
     ) -> Result<Self, Rejected> {
         verify(signature, body, secret)?;
+        Ok(Self::from_body(key, body))
+    }
+
+    /// Builds a verified inbound delivery, preserving whether the sender supplied an `Idempotency-Key`.
+    #[must_use]
+    pub(crate) fn from_body(key: &str, body: &[u8]) -> Self {
         let keyed = !key.is_empty();
         let key = if keyed {
             key.to_owned()
         } else {
             crate::sha256(body)
         };
-        Ok(Self {
+        Self {
             key,
             body: String::from_utf8_lossy(body).into_owned(),
             keyed,
-        })
+        }
     }
 
     /// A POST keyed `key` with `body`, like mail's arrival (#220).
@@ -239,11 +245,11 @@ mod tests {
             ..crate::Thread::default()
         };
         let ask = |silence| Ask {
-            name: "Beacon".to_owned(),
+            name: "Monitor".to_owned(),
             when: None,
             github: None,
             webhook: Some(Webhook {
-                secret: "BEACON".to_owned(),
+                secret: "MONITOR".to_owned(),
                 silence,
             }),
             mail: false,
@@ -262,7 +268,7 @@ mod tests {
         let mut r = Routine::make(&[], ask(Some(15)), &from, (MIN, 0)).unwrap();
         assert_eq!(
             r.when(),
-            "on a POST signed with secret:BEACON, alert after 15 min without one"
+            "on a POST signed with secret:MONITOR, alert after 15 min without one"
         );
         assert_eq!(r.silence(15 * MIN), None);
         assert_eq!(r.silence(16 * MIN), Some(15));

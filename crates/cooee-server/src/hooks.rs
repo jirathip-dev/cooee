@@ -1,6 +1,6 @@
-//! `[hooks] bind`'s own listener (legacy `routines/hooks.rs`): `POST /hooks/github`, `POST /hooks/in/{id}` and
-//! `POST /hooks/mail/{persona}`, each signed and answered by core's routines runner; no gate, no devices, no other
-//! route, so the public webhook URL reaches nothing else.
+//! `[hooks] bind`'s own listener (legacy `routines/hooks.rs`): `POST /hooks/github`, `POST /hooks/in/{id}`,
+//! `POST /hooks/mail/{persona}` and `POST /hooks/alerts`, each signed and answered by core's routines runner;
+//! no gate, no devices, no other route, so the public webhook URL reaches nothing else.
 
 use std::{io, net::SocketAddr, sync::Arc};
 
@@ -70,12 +70,26 @@ async fn mail(
     signed((r, id, &headers), body, Runner::mail_in).await
 }
 
+pub(crate) async fn alerts(
+    State(r): State<Hooked>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response> {
+    let (key, sig) = (
+        h(&headers, "idempotency-key"),
+        h(&headers, "x-signature-256"),
+    );
+    let done = tokio::task::spawn_blocking(move || r.alerts_in((&key, &sig), &body, now()));
+    answer(done.await.unwrap_or_else(|e| (500, e.to_string())))
+}
+
 /// The hooks' router.
 pub(crate) fn router(runner: Hooked) -> Router {
     Router::new()
         .route("/hooks/github", post(github))
         .route("/hooks/in/{id}", post(inbound))
         .route("/hooks/mail/{id}", post(mail))
+        .route("/hooks/alerts", post(alerts))
         .fallback(async || ApiError::not_found())
         .layer(DefaultBodyLimit::max(2 << 20))
         .with_state(runner)

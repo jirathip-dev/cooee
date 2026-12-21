@@ -10,7 +10,7 @@ use crate::{
     routines::{Cap, runtime::Runner},
 };
 
-fn sign(secret: &str, body: &[u8]) -> String {
+pub(super) fn sign(secret: &str, body: &[u8]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
     mac.update(body);
     let hex: String = mac
@@ -24,11 +24,11 @@ fn sign(secret: &str, body: &[u8]) -> String {
     format!("sha256={hex}")
 }
 
-fn secret(data: &Path, name: &str, value: &str) {
+pub(super) fn secret(data: &Path, name: &str, value: &str) {
     crate::write_private(&data.join("secrets").join(name), value.as_bytes()).unwrap();
 }
 
-fn approve(r: &Arc<Runner<Fake>>, fake: &Fake, a: serde_json::Value) -> String {
+pub(super) fn approve(r: &Arc<Runner<Fake>>, fake: &Fake, a: serde_json::Value) -> String {
     let said = r.create(("t-1", "tok"), ask(a), MON).unwrap();
     assert!(said.starts_with("Proposed."), "{said}");
     let (_, _, then) = fake.with(|s| s.proposed.remove(0));
@@ -36,7 +36,7 @@ fn approve(r: &Arc<Runner<Fake>>, fake: &Fake, a: serde_json::Value) -> String {
     r.list().unwrap().last().unwrap().id.clone()
 }
 
-fn made(r: &Runner<Fake>, at: u64) {
+pub(super) fn made(r: &Runner<Fake>, at: u64) {
     let mut b = r.file.load().unwrap();
     for r in &mut b.routines {
         r.made_at = at;
@@ -44,7 +44,7 @@ fn made(r: &Runner<Fake>, at: u64) {
     r.file.save(&b).unwrap();
 }
 
-fn queued(fake: &Fake, n: usize) -> Vec<String> {
+pub(super) fn queued(fake: &Fake, n: usize) -> Vec<String> {
     for _ in 0..200 {
         if fake.with(|s| s.queued.len()) >= n {
             break;

@@ -127,9 +127,13 @@ pub struct Health {
 
 #[uniffi::remote(Record)]
 pub struct Status {
+    pub service: String,
     pub ok: bool,
     pub version: String,
     pub started: u64,
+    pub started_at: String,
+    pub status: String,
+    pub message: String,
     pub now: u64,
     pub paired: bool,
     pub crashed: u64,

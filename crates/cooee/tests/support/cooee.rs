@@ -66,6 +66,17 @@ impl Cooee {
 
     /// [`Cooee::start`] without pairing.
     pub fn unpaired(dir: &Path, shed: &Path, extra: &str) -> Self {
+        Self::unpaired_with(dir, shed, &dir.join("state"), None, extra)
+    }
+
+    /// [`Cooee::unpaired`] with an explicit `XDG_STATE_HOME` and optional `--instance` name.
+    pub fn unpaired_with(
+        dir: &Path,
+        shed: &Path,
+        state: &Path,
+        instance: Option<&str>,
+        extra: &str,
+    ) -> Self {
         let root = dir.join("root");
         fs::create_dir_all(root.join("project")).unwrap();
         let q = |p: &Path| format!("{:?}", p.to_string_lossy());
@@ -83,9 +94,14 @@ impl Cooee {
         );
         let config = dir.join("config.toml");
         fs::write(&config, toml).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_cooee"))
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_cooee"));
+        cmd.env("XDG_STATE_HOME", state)
             .arg("--config")
-            .arg(&config)
+            .arg(&config);
+        if let Some(name) = instance {
+            cmd.arg("--instance").arg(name);
+        }
+        let mut child = cmd
             .arg("serve")
             .stdout(Stdio::piped())
             .stderr(fs::File::create(dir.join("cooee.err")).unwrap())

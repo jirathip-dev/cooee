@@ -77,22 +77,10 @@ impl Push {
     }
 
     pub(super) fn apns_post(&self, a: &Apns, k: &SecretKey, s: &Sub, note: &Note) -> Post {
-        let mut aps = serde_json::json!({"alert": {"title": note.title, "body": note.body}, "thread-id": note.tag, "interruption-level": note.level.apns()});
-        if let Some(aps) = aps.as_object_mut() {
-            if note.level != Level::Passive {
-                aps.insert("sound".to_owned(), "default".into());
-            }
-            if let Some(id) = note.category.id() {
-                aps.insert("category".to_owned(), id.into());
-            }
-        }
-        let body = serde_json::json!({
-            "aps": aps,
-            "url": note.url,
-            "item": note.item,
-        });
+        let tag = bound_collapse_id(&note.tag);
+        let body = apns_body(note, &tag);
         let mut post = self.apns_request(a, k, (s.apns, &s.endpoint), "alert", &body);
-        post.1.push(format!("apns-collapse-id: {}", note.tag));
+        post.1.push(format!("apns-collapse-id: {tag}"));
         post
     }
 
@@ -122,6 +110,99 @@ impl Push {
         let url = format!("{host}/3/device/{token}");
         (url, h, body.to_string().into_bytes())
     }
+}
+
+/// Apple APNs hard limits: 64 bytes for `apns-collapse-id`, 4096 bytes for regular notification payloads.
+const MAX_APNS_COLLAPSE_ID_BYTES: usize = 64;
+const MAX_APNS_PAYLOAD_BYTES: usize = 4096;
+const MAX_TRIMMED_TITLE_BYTES: usize = 256;
+
+fn build_apns_json(note: &Note, tag: &str, title: &str, body: &str) -> serde_json::Value {
+    let mut aps = serde_json::json!({
+        "alert": {"title": title, "body": body},
+        "thread-id": tag,
+        "interruption-level": note.level.apns()
+    });
+    if let Some(aps) = aps.as_object_mut() {
+        if note.level != Level::Passive {
+            aps.insert("sound".to_owned(), "default".into());
+        }
+        if let Some(id) = note.category.id() {
+            aps.insert("category".to_owned(), id.into());
+        }
+    }
+    serde_json::json!({
+        "aps": aps,
+        "url": note.url,
+        "item": note.item,
+    })
+}
+
+fn apns_body(note: &Note, tag: &str) -> serde_json::Value {
+    let initial = build_apns_json(note, tag, &note.title, &note.body);
+    if initial.to_string().len() <= MAX_APNS_PAYLOAD_BYTES {
+        return initial;
+    }
+    let overhead = build_apns_json(note, tag, "", "").to_string().len();
+    let avail = MAX_APNS_PAYLOAD_BYTES.saturating_sub(overhead);
+    let title = fit_json_bytes(&note.title, avail.min(MAX_TRIMMED_TITLE_BYTES));
+    let title_used =
+        serde_json::to_string(&title).map_or(title.len(), |s| s.len().saturating_sub(2));
+    let body = fit_json_bytes(&note.body, avail.saturating_sub(title_used));
+    build_apns_json(note, tag, &title, &body)
+}
+
+fn bound_collapse_id(raw: &str) -> String {
+    let clean: String = raw
+        .chars()
+        .map(|c| if c.is_control() { '-' } else { c })
+        .collect();
+    if clean.len() <= MAX_APNS_COLLAPSE_ID_BYTES {
+        return clean;
+    }
+    let hash = cooee_core::sha256(raw.as_bytes());
+    let suffix = hash.get(..8).unwrap_or(&hash);
+    let max_prefix = MAX_APNS_COLLAPSE_ID_BYTES - 1 - suffix.len();
+    let mut end = 0;
+    for (idx, ch) in clean.char_indices() {
+        let next = idx + ch.len_utf8();
+        if next > max_prefix {
+            break;
+        }
+        end = next;
+    }
+    format!("{}-{suffix}", &clean[..end])
+}
+
+fn fit_json_bytes(raw: &str, max_bytes: usize) -> String {
+    let char_cost = |c: char| match c {
+        '"' | '\\' | '\x08' | '\x0c' | '\n' | '\r' | '\t' => 2,
+        c if u32::from(c) < 0x20 => 6,
+        c => c.len_utf8(),
+    };
+    let ellipsis = '…';
+    let mut used = 0usize;
+    if raw.chars().all(|c| {
+        used += char_cost(c);
+        used <= max_bytes
+    }) {
+        return raw.to_owned();
+    }
+    let budget = max_bytes.saturating_sub(ellipsis.len_utf8());
+    let mut out = String::new();
+    let mut out_used = 0usize;
+    for c in raw.chars() {
+        let step = char_cost(c);
+        if out_used + step > budget {
+            break;
+        }
+        out.push(c);
+        out_used += step;
+    }
+    if max_bytes >= ellipsis.len_utf8() {
+        out.push(ellipsis);
+    }
+    out
 }
 
 #[cfg(test)]

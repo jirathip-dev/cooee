@@ -28,6 +28,7 @@ pub mod mcp;
 pub mod memory;
 pub mod migrate;
 pub mod models;
+pub mod ops;
 pub mod out;
 pub mod pairing;
 pub mod perf;

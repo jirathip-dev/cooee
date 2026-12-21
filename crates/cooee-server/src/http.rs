@@ -2,7 +2,7 @@
 //! 1` when cooee itself said it), and the [`Json`] extractor and response, which cross the network through core's
 //! [`codec`] so no route names the wire format.
 
-use std::{convert::Infallible, future::ready, io, sync::Arc};
+use std::{convert::Infallible, future::ready, io, path::PathBuf, sync::Arc};
 
 use axum::{
     extract::{FromRef, FromRequest, FromRequestParts, OptionalFromRequestParts, Request},
@@ -33,6 +33,8 @@ pub(crate) struct AppState {
     pub(crate) connectors: Arc<Connectors>,
     pub(crate) pairing: Arc<Pairing>,
     pub(crate) data: Arc<Data>,
+    /// Crash JSONL file path (`~/.local/state/cooee/crashes.jsonl`).
+    pub(crate) crashes: PathBuf,
     /// When this server started (Unix ms).
     pub(crate) started: u64,
 }
@@ -56,6 +58,12 @@ impl AppState {
 impl FromRef<AppState> for Arc<Hub> {
     fn from_ref(s: &AppState) -> Self {
         Arc::clone(&s.hub)
+    }
+}
+
+impl FromRef<AppState> for Arc<Runner<Hub>> {
+    fn from_ref(s: &AppState) -> Self {
+        Arc::clone(&s.runner)
     }
 }
 
