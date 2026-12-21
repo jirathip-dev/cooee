@@ -35,9 +35,16 @@ targets_for() {
 }
 
 IFS=, read -r -a wanted <<<"$platforms"
+if ((${#wanted[@]} == 0)); then
+    echo "unknown platform: (macos, ios, ios-sim)" >&2
+    exit 2
+fi
+installed_targets="$(rustup target list --installed)"
 for platform in "${wanted[@]}"; do
-    for target in $(targets_for "$platform"); do
-        if ! rustup target list --installed | grep -qx "$target"; then
+    target_list="$(targets_for "$platform")"
+    read -r -a targets <<<"$target_list"
+    for target in "${targets[@]}"; do
+        if ! grep -qx "$target" <<<"$installed_targets"; then
             echo "missing Rust target $target: rustup target add $target" >&2
             exit 1
         fi
@@ -48,34 +55,42 @@ done
 export MACOSX_DEPLOYMENT_TARGET=26.0 IPHONEOS_DEPLOYMENT_TARGET=26.0
 
 cd "$root"
+target_dir="${CARGO_TARGET_DIR:-$root/target}"
+case "$target_dir" in
+    /*) ;;
+    *) target_dir="$root/$target_dir" ;;
+esac
 host="$(rustc -vV | sed -n 's/^host: //p')"
-work="$root/target/apple-ffi/$profile"
+work="$target_dir/apple-ffi/$profile"
 rm -rf "$work"
 mkdir -p "$work/headers"
 
 # The library for every slice wanted, plus the host's for bindgen's library mode.
 for platform in "${wanted[@]}"; do
-    for target in $(targets_for "$platform"); do
+    target_list="$(targets_for "$platform")"
+    read -r -a targets <<<"$target_list"
+    for target in "${targets[@]}"; do
         echo "==> cooee-ffi for $target ($profile)"
-        cargo rustc -p cooee-ffi --lib --crate-type staticlib --target "$target" ${cargo_profile[@]+"${cargo_profile[@]}"}
+        cargo rustc --locked -p cooee-ffi --lib --crate-type staticlib --target "$target" ${cargo_profile[@]+"${cargo_profile[@]}"}
     done
 done
-cargo rustc -p cooee-ffi --lib --crate-type cdylib ${cargo_profile[@]+"${cargo_profile[@]}"}
+cargo rustc --locked -p cooee-ffi --lib --crate-type cdylib ${cargo_profile[@]+"${cargo_profile[@]}"}
 
 echo "==> Swift bindings"
-cargo run -q -p cooee-ffi --features bindgen --bin uniffi-bindgen -- generate \
-    --library "$root/target/$profile/libcooee_ffi.dylib" --language swift --out-dir "$work/gen"
+cargo run --locked -q -p cooee-ffi --features bindgen --bin uniffi-bindgen -- generate \
+    --library "$target_dir/$profile/libcooee_ffi.dylib" --language swift --out-dir "$work/gen"
 cp "$work/gen/cooee_ffiFFI.h" "$work/headers/"
 cp "$work/gen/cooee_ffiFFI.modulemap" "$work/headers/module.modulemap"
 
 # One library per platform: macOS's two architectures joined.
 libraries=()
 for platform in "${wanted[@]}"; do
-    read -r -a targets <<<"$(targets_for "$platform")"
+    target_list="$(targets_for "$platform")"
+    read -r -a targets <<<"$target_list"
     out="$work/$platform/libcooee_ffi.a"
     mkdir -p "$work/$platform"
     inputs=()
-    for target in "${targets[@]}"; do inputs+=("$root/target/$target/$profile/libcooee_ffi.a"); done
+    for target in "${targets[@]}"; do inputs+=("$target_dir/$target/$profile/libcooee_ffi.a"); done
     if ((${#inputs[@]} > 1)); then lipo -create "${inputs[@]}" -output "$out"; else cp "${inputs[0]}" "$out"; fi
     libraries+=(-library "$out" -headers "$work/headers")
 done

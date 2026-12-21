@@ -3,10 +3,10 @@
 # uploading to TestFlight only when TESTFLIGHT_UPLOAD=true.
 set -euo pipefail
 
-pbx="apple/Cooee.xcodeproj/project.pbxproj"
+proj="apple/Cooee.xcodeproj"
+pbx="$proj/project.pbxproj"
 if [ ! -f "$pbx" ]; then
-  echo "error: $pbx not found — the iOS Xcode project has not been generated yet (tracked in cooee#9)." >&2
-  echo "Once apple/Cooee.xcodeproj is added in #9, rerun this workflow to build and export the iOS TestFlight archive." >&2
+  echo "error: $pbx not found." >&2
   exit 1
 fi
 

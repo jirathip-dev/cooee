@@ -36,7 +36,11 @@ jobs:
       - name: Check Apple Xcode project
         run: |
           if [ ! -f apple/Cooee.xcodeproj/project.pbxproj ]; then
-            echo "::error::apple/Cooee.xcodeproj/project.pbxproj not found — the iOS Xcode project has not been generated yet (tracked in cooee#9)."
+            echo "::error::apple/Cooee.xcodeproj/project.pbxproj not found."
+            exit 1
+          fi
+          if [ ! -f apple/Cooee.xcodeproj/xcshareddata/xcschemes/Cooee.xcscheme ]; then
+            echo "::error::apple/Cooee.xcodeproj/xcshareddata/xcschemes/Cooee.xcscheme not found."
             exit 1
           fi
       - name: Select Xcode

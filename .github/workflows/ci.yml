@@ -48,8 +48,37 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy (cooee-ffi bindgen)
+        run: cargo clippy -p cooee-ffi --features bindgen --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked
+      - name: Select Xcode (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          shopt -s nullglob
+          candidates=(/Applications/Xcode_*.app /Applications/Xcode.app)
+          if [ "${#candidates[@]}" -eq 0 ]; then
+            echo "::error::no Xcode installed on ${RUNNER_NAME:-runner}"
+            exit 1
+          fi
+          xcode=$(printf '%s\n' "${candidates[@]}" | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="$xcode/Contents/Developer" swift --version
+      - name: Setup macOS Rust targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Build Apple FFI XCFramework
+        if: runner.os == 'macOS'
+        run: bash scripts/build-apple-ffi.sh --platforms macos
+      - name: Test Apple FFI (Swift)
+        if: runner.os == 'macOS'
+        working-directory: apple/CooeeFFI
+        run: swift test
+      - name: Test Apple UI (Swift)
+        if: runner.os == 'macOS'
+        working-directory: apple
+        run: swift test
 
   gatekeeper:
     runs-on: ubuntu-latest
