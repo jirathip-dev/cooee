@@ -44,7 +44,9 @@ pub struct Chat {
     queue: Vec<QueuedMessage>,
     /// Sent and not yet back as an item: kept as a bubble until it is (or the send failed).
     unsent: Vec<(String, String)>,
+    #[cfg(any(target_os = "macos", test))]
     read_sent: u64,
+    #[cfg(any(target_os = "macos", test))]
     read_confirmed: u64,
 }
 
@@ -75,7 +77,9 @@ impl Chat {
             turn_state: slice.turn.state,
             queue: slice.queue.into_iter().map(Into::into).collect(),
             unsent: Vec::new(),
+            #[cfg(any(target_os = "macos", test))]
             read_sent: 0,
+            #[cfg(any(target_os = "macos", test))]
             read_confirmed: 0,
         }
     }
@@ -87,6 +91,7 @@ impl Chat {
     }
 
     /// Whether a message sent now waits behind the turn (`/queue`) rather than starting one (`/send`).
+    #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn queues(&self) -> bool {
         self.lane() == Lane::Working
@@ -99,18 +104,21 @@ impl Chat {
     }
 
     /// Whether an earlier history page can be requested.
+    #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn has_older(&self) -> bool {
         self.skipped_before > 0 && self.oldest_id().is_some()
     }
 
     /// The earliest loaded item's id, used as the `around` anchor when paginating older history.
+    #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn oldest_id(&self) -> Option<u64> {
         self.items.first().map(|i| i.id)
     }
 
     /// Merges an older history [`Slice`] ahead of the loaded items without clobbering live turn state.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn prepend_older(&mut self, slice: Slice) {
         self.skipped_before = slice.skipped_before;
         for item in slice.items {
@@ -126,6 +134,7 @@ impl Chat {
     }
 
     /// Returns the newest item id to mark read if it advances past what was already sent.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn take_read_mark(&mut self) -> Option<u64> {
         let last = self.items.last()?.id;
         if last > self.read_sent {
@@ -137,11 +146,13 @@ impl Chat {
     }
 
     /// Records that the server accepted the read mark up to `item`.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn confirm_read_mark(&mut self, item: u64) {
         self.read_confirmed = self.read_confirmed.max(item);
     }
 
     /// Resets the in-flight read watermark after a failed `/read` so the next event retries it.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn retry_read_mark(&mut self) {
         self.read_sent = self.read_confirmed;
     }

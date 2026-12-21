@@ -92,6 +92,7 @@ impl Composer {
         format!("Message {name}")
     }
 
+    #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn right(&self) -> Right {
         if self.text.trim().is_empty() && self.files.is_empty() {
@@ -107,6 +108,7 @@ impl Composer {
             .push_str(&s.replace("\r\n", "\n").replace('\r', "\n"));
     }
 
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn backspace(&mut self) {
         self.text.pop();
     }
@@ -124,6 +126,7 @@ impl Composer {
     }
 
     /// Restores a failed first-message draft when the field is still empty.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn restore_if_empty(&mut self, text: &str, files: Vec<AttachedFile>) {
         if self.text.is_empty() && self.files.is_empty() {
             text.clone_into(&mut self.text);
@@ -255,30 +258,29 @@ mod tests {
 
     #[test]
     fn submitting_from_pick_a_chat_keeps_draft_and_files_intact() {
-        let mut c = Composer::default();
-        c.insert("don't lose this");
-        c.attach(AttachedFile {
+        let file = AttachedFile {
             name: "notes.md".into(),
             data: b"# hi".to_vec(),
-        });
+        };
+        let mut c = Composer::default();
+        c.insert("don't lose this");
+        c.attach(file.clone());
         assert_eq!(c.submit_for(false, false), SubmitOutcome::NoTarget);
-        assert_eq!(c.text(), "don't lose this");
-        assert_eq!(c.files().len(), 1);
+        assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
 
-        // Once a new chat is active, submitting sends and clears.
-        let sent = c.submit_for(false, true);
+        // Once a new chat is active, submitting sends and clears; failed send restores only if empty.
         assert_eq!(
-            sent,
+            c.submit_for(false, true),
             SubmitOutcome::Send(Sent::Text {
                 text: "don't lose this".into(),
-                files: vec![AttachedFile {
-                    name: "notes.md".into(),
-                    data: b"# hi".to_vec(),
-                }],
+                files: vec![file.clone()],
             })
         );
-        assert_eq!(c.text(), "");
-        assert_eq!(c.files(), []);
+        assert_eq!((c.text(), c.files()), ("", [].as_slice()));
+        c.restore_if_empty("don't lose this", vec![file]);
+        assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
+        c.restore_if_empty("ignored", Vec::new());
+        assert_eq!(c.text(), "don't lose this");
     }
 
     #[test]

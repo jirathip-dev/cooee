@@ -17,6 +17,14 @@ use rusqlite::Connection;
 use super::{StoreError, error::db_err, items::put};
 use crate::Item;
 
+/// How long the writer waits between fire-and-forget (`queue`) writes before syncing; waiting
+/// jobs (`append` / `flush`) bypass this immediately.
+const COALESCE: Duration = Duration::from_millis(10);
+/// Cap on coalesce waits per batch so a slow trickle still flushes promptly without a clock read.
+const MAX_WAITS: u8 = 8;
+/// Upper bound on jobs collected into one transaction so memory stays bounded under load.
+const MAX_BATCH: usize = 512;
+
 type Done = mpsc::Sender<Result<(), StoreError>>;
 type Pending = Arc<Mutex<HashMap<String, usize>>>;
 
@@ -58,11 +66,13 @@ impl Writer {
     }
 
     pub(super) fn send(&self, write: Option<(String, Item)>, wait: bool) -> Result<(), StoreError> {
-        let (done, got) = mpsc::channel();
-        let job = Job {
-            write,
-            done: wait.then_some(done),
+        let (done, got) = if wait {
+            let (tx, rx) = mpsc::channel();
+            (Some(tx), Some(rx))
+        } else {
+            (None, None)
         };
+        let job = Job { write, done };
         let stopped = || StoreError::Io {
             path: self.path.clone(),
             source: io::Error::other("the store's writer stopped"),
@@ -80,7 +90,7 @@ impl Writer {
             }
             return Err(stopped());
         }
-        if wait {
+        if let Some(got) = got {
             return got.recv().map_err(|_| stopped())?;
         }
         Ok(())
@@ -108,6 +118,37 @@ fn lock(pending: &Pending) -> std::sync::MutexGuard<'_, HashMap<String, usize>> 
     pending.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn batch(first: Job, next: &mpsc::Receiver<Job>, wait: Duration) -> Vec<Job> {
+    let mut waiting = first.done.is_some();
+    let mut jobs = vec![first];
+    let mut waits = 0u8;
+    loop {
+        for job in next.try_iter() {
+            waiting |= job.done.is_some();
+            jobs.push(job);
+            if jobs.len() >= MAX_BATCH {
+                return jobs;
+            }
+        }
+        if waiting || waits >= MAX_WAITS {
+            return jobs;
+        }
+        waits += 1;
+        match next.recv_timeout(wait) {
+            Ok(job) => {
+                waiting |= job.done.is_some();
+                jobs.push(job);
+                if jobs.len() >= MAX_BATCH {
+                    return jobs;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+                return jobs;
+            }
+        }
+    }
+}
+
 fn run(
     mut db: Connection,
     path: &Path,
@@ -116,7 +157,7 @@ fn run(
     pending: &Pending,
 ) {
     while let Ok(first) = next.recv() {
-        let jobs: Vec<Job> = std::iter::once(first).chain(next.try_iter()).collect();
+        let jobs = batch(first, next, COALESCE);
         let writes: Vec<&(String, Item)> = jobs.iter().filter_map(|j| j.write.as_ref()).collect();
         let done = |writes: &[&(String, Item)]| {
             let mut pending = lock(pending);
@@ -164,97 +205,4 @@ fn commit(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        Store,
-        store::files::tests::{crash, crash_dir, item, scratch},
-    };
-
-    #[test]
-    fn a_send_to_a_stopped_writer_fails_and_leaves_nothing_pending() {
-        let (jobs, next) = mpsc::channel();
-        drop(next);
-        let writer = Writer {
-            jobs,
-            path: PathBuf::from("cooee.db"),
-            pending: Pending::default(),
-            commits: Arc::default(),
-        };
-        assert!(
-            writer
-                .send(Some(("a".into(), item(1, "you", "hi"))), false)
-                .is_err()
-        );
-        assert_eq!(lock(&writer.pending).get("a"), Some(&0));
-    }
-
-    #[test]
-    fn three_hundred_queued_tool_versions_take_at_most_ten_syncs() {
-        let dir = scratch("batch");
-        let store = Store::open(&dir).unwrap();
-        let before = store.writer.commits.load(Ordering::Relaxed);
-        for n in 0..300 {
-            store
-                .queue("a", &item(n / 3 + 1, "tool", "pending"))
-                .unwrap();
-        }
-        store.writer.flush();
-        let syncs = store.writer.commits.load(Ordering::Relaxed) - before;
-        assert!((1..=10).contains(&syncs), "{syncs} syncs");
-        assert_eq!(store.items("a").unwrap().len(), 100);
-    }
-
-    #[test]
-    fn a_kill_before_the_batch_syncs_keeps_every_acknowledged_message() {
-        let dir = scratch("crash-batch");
-        crash("store::writer::tests::crash_batch_child", &dir);
-        let store = Store::open(&dir).unwrap();
-        let items = store.items("a").unwrap();
-        let kept: Vec<u64> = items.iter().map(|i| i.id).filter(|n| *n <= 100).collect();
-        assert_eq!(kept, (1..=100).collect::<Vec<_>>());
-        let mut said = items.iter().filter(|i| i.id % 2 == 0 && i.id <= 100);
-        assert!(said.all(|i| *i == item(i.id, "you", "kept")));
-    }
-
-    #[test]
-    fn dropping_the_store_keeps_every_queued_item() {
-        let dir = scratch("drop-flush");
-        crash("store::writer::tests::drop_flush_child", &dir);
-        let items = Store::open(&dir).unwrap().items("a").unwrap();
-        assert_eq!(items.len(), 1000);
-    }
-
-    #[test]
-    #[ignore = "the child process of dropping_the_store_keeps_every_queued_item"]
-    fn drop_flush_child() {
-        let Some(dir) = crash_dir() else { return };
-        let store = Store::open(&dir).unwrap();
-        for n in 1..=1000 {
-            store.queue("a", &item(n, "tool", "queued")).unwrap();
-        }
-        drop(store);
-        std::process::exit(1);
-    }
-
-    #[test]
-    #[ignore = "the child process of a_kill_before_the_batch_syncs_keeps_every_acknowledged_message"]
-    fn crash_batch_child() {
-        let Some(dir) = crash_dir() else { return };
-        let store = Store::open(&dir).unwrap();
-        for n in 1..=50 {
-            for k in 0..20 {
-                store
-                    .queue("a", &item(n * 2 - 1, "tool", &format!("v{k}")))
-                    .unwrap();
-            }
-            store.append("a", &item(n * 2, "you", "kept")).unwrap();
-        }
-        for n in 0..1000 {
-            store
-                .queue("a", &item(1000 + n, "tool", "unsynced"))
-                .unwrap();
-        }
-        std::process::abort();
-    }
-}
+mod tests;
