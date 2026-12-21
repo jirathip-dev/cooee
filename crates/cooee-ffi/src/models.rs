@@ -10,6 +10,7 @@ mod page;
 mod panel;
 mod rules;
 mod settings;
+mod surfaces;
 
 pub use body::{ItemBody, ToolStatus};
 pub use card::{AskCard, AskKind, AskOption, CardOption, CardView, ChartSeries, FormField};
@@ -31,6 +32,7 @@ pub use settings::{
     ConnectorToolsInfo, ConnectorsData, DeviceInfo, LoginScreen, PairAskInfo, PairCodeInfo,
     PasskeyInfo, SignInRow, UsageWindow,
 };
+pub use surfaces::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 
 use cooee_core::action::Kind;
 use cooee_core::api::{self, Challenge, Health, PairAsked, Status};

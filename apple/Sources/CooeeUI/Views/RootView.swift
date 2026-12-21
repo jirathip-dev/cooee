@@ -69,7 +69,13 @@ public struct RootView: View {
             TerminalView(model: app.terminalModel) { app.showTerminal = false }
                 .environment(\.look, look)
         }
+        .onOpenURL { SurfaceRouter.open($0) }
         .task { await app.start() }
+        .task {
+            for await route in SurfaceRouter.stream() {
+                await app.handleRoute(route)
+            }
+        }
     }
 
     private var compactPanelPresented: Binding<Bool> {

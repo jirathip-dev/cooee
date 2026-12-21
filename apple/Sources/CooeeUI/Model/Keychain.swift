@@ -24,35 +24,37 @@ public protocol CredentialStore: Sendable {
 
 /// Stores the paired server URL and token in the Apple Keychain.
 public struct ServerKeychain: CredentialStore, Sendable {
+    #if os(iOS)
+        public static let sharedGroup: String? = GlanceCache.group
+    #else
+        public static let sharedGroup: String? = nil
+    #endif
+
     private let service: String
     private let account: String
     private let group: String?
 
     private var baseQuery: [CFString: CFTypeRef] {
-        var q: [CFString: CFTypeRef] = [
+        [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service as CFString,
             kSecAttrAccount: account as CFString,
         ]
-        if let group { q[kSecAttrAccessGroup] = group as CFString }
-        return q
     }
 
-    public init(service: String = "dev.cooee.app", account: String = "server", group: String? = nil) {
+    public init(service: String = "dev.cooee.app", account: String = "server", group: String? = ServerKeychain.sharedGroup) {
         self.service = service
         self.account = account
         self.group = group
     }
 
     public func load() -> StoredServer? {
-        var query = baseQuery
-        query[kSecReturnData] = kCFBooleanTrue
-        query[kSecMatchLimit] = kSecMatchLimitOne
-        var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
-            return nil
+        if let group, let grouped = find(withGroup: group) {
+            return grouped
         }
-        return try? JSONDecoder().decode(StoredServer.self, from: data)
+        guard let server = find(withGroup: nil) else { return nil }
+        if group != nil { save(server) }
+        return server
     }
 
     public func save(_ server: StoredServer) {
@@ -61,11 +63,29 @@ public struct ServerKeychain: CredentialStore, Sendable {
         var item = baseQuery
         item[kSecValueData] = data as CFData
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        if let group { item[kSecAttrAccessGroup] = group as CFString }
         _ = SecItemAdd(item as CFDictionary, nil)
     }
 
     public func clear() {
         SecItemDelete(baseQuery as CFDictionary)
+        if let group {
+            var grouped = baseQuery
+            grouped[kSecAttrAccessGroup] = group as CFString
+            SecItemDelete(grouped as CFDictionary)
+        }
+    }
+
+    private func find(withGroup accessGroup: String?) -> StoredServer? {
+        var query = baseQuery
+        if let accessGroup { query[kSecAttrAccessGroup] = accessGroup as CFString }
+        query[kSecReturnData] = kCFBooleanTrue
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
+            return nil
+        }
+        return try? JSONDecoder().decode(StoredServer.self, from: data)
     }
 
     /// Removes any plaintext `server` / `token` entries left in `UserDefaults` by earlier builds.

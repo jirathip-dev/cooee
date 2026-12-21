@@ -10,8 +10,12 @@ public final class AppModel {
     public var chat: ChatModel?
     public var newChat: PersonaCard?
     public var mode: LookMode
-    public var appIcon: AppIconChoice = .galah
+    public var appIcon: AppIconChoice = AppIconChoice.load()
     public var notificationsEnabled = true
+    public var pushEndpoints: [String] = []
+    public var pushStatus: String?
+    public var apnsToken: String?
+    public var pendingCallPersonaId: String?
     public var problem: String?
     public internal(set) var connection = ConnectionState.live
 
@@ -28,6 +32,9 @@ public final class AppModel {
 
     @ObservationIgnored internal private(set) var service: ChatService?
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
+    @ObservationIgnored public var onAppIconChange: ((AppIconChoice) -> Void)?
+    @ObservationIgnored public var onRequestPushRegistration: (() async -> Void)?
+    @ObservationIgnored public var onNotificationsEnabledChange: ((Bool) -> Void)?
     @ObservationIgnored private var subscription: Subscription?
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var serviceGeneration: UInt64 = 0
@@ -216,6 +223,7 @@ public final class AppModel {
             guard serviceGeneration == generation, service === captured else { return }
             sessions = loaded
             problem = nil
+            _ = await syncGlanceCache()
         } catch {
             guard serviceGeneration == generation, service === captured else { return }
             if Self.isUnauthorized(error) {

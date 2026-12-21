@@ -156,6 +156,19 @@ impl Conn {
         let r = self.request(reqwest::Method::DELETE, path);
         Reply::read(r.timeout(self.timeout).send().await?, self.max_body).await
     }
+
+    pub(crate) async fn delete_body<T: Serialize + ?Sized>(
+        &self,
+        path: &str,
+        body: &T,
+    ) -> Result<Reply, FfiError> {
+        let r = self
+            .request(reqwest::Method::DELETE, path)
+            .header(CONTENT_TYPE, codec::CONTENT_TYPE)
+            .body(codec::encode(body)?)
+            .timeout(self.timeout);
+        Reply::read(r.send().await?, self.max_body).await
+    }
 }
 
 impl Reply {

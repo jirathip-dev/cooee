@@ -9,4 +9,5 @@ apple/CooeeFFI/Sources/CooeeFFI/cooee_ffi.swift
 apple/**/.build/
 apple/**/.swiftpm/
 
-!apple/App/Cooee.xcodeproj
+!apple/Cooee.xcodeproj
+apple/Cooee.xcodeproj/xcuserdata/

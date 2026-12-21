@@ -37,30 +37,6 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Senda
     }
 }
 
-public enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
-    case galah, cockatoo, budgie, terminal
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .galah: "Galah"
-        case .cockatoo: "Cockatoo"
-        case .budgie: "Budgie"
-        case .terminal: "Terminal"
-        }
-    }
-
-    public var bird: PersonaBird {
-        switch self {
-        case .galah: PersonaBird(species: .galah, colorway: 0)
-        case .cockatoo: PersonaBird(species: .cockatoo, colorway: 1)
-        case .budgie: PersonaBird(species: .budgie, colorway: 2)
-        case .terminal: PersonaBird(species: .magpie, colorway: 0)
-        }
-    }
-}
-
 public struct SettingsView: View {
     @Environment(\.look) private var look
     @Environment(\.horizontalSizeClass) private var width
@@ -275,17 +251,21 @@ public struct SettingsView: View {
                 }
             }
             GroupCard("App Icon") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
                     ForEach(AppIconChoice.allCases) { choice in
                         let active = app.appIcon == choice
-                        Button { app.appIcon = choice } label: {
+                        Button { app.selectAppIcon(choice) } label: {
                             VStack(spacing: 6) {
-                                BirdView(bird: choice.bird, mood: .idle, size: 46)
+                                AppIconPreview(choice: choice, size: 54)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                            .strokeBorder(active ? look.palette.lead : .clear, lineWidth: 2)
+                                    }
                                 Text(choice.title).ui(12, active ? .semibold : .regular, look)
                                     .foregroundStyle(active ? look.palette.foreground : look.palette.mute)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 8)
                             .background(
                                 active ? look.palette.lead.opacity(0.16) : .clear,
                                 in: RoundedRectangle(cornerRadius: look.radius(12)))
@@ -302,7 +282,21 @@ public struct SettingsView: View {
         SettingsPage {
             Text("Notifications").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
             GroupCard("Alerts") {
-                Toggle(isOn: $app.notificationsEnabled) {
+                Toggle(
+                    isOn: Binding(
+                        get: { app.notificationsEnabled },
+                        set: { enabled in
+                            app.notificationsEnabled = enabled
+                            Task {
+                                if enabled {
+                                    await app.onRequestPushRegistration?()
+                                } else {
+                                    await app.unregisterApns()
+                                }
+                            }
+                        }
+                    )
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Allow notifications").ui(15, .medium, look).foregroundStyle(look.palette.foreground)
                         Text("Alert when a persona needs approval or finishes a routine.")
@@ -311,8 +305,23 @@ public struct SettingsView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
+                Hairline()
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Push delivery").ui(14, .medium, look).foregroundStyle(look.palette.foreground)
+                        Text(app.pushStatus ?? (app.pushEndpoints.isEmpty ? "Not registered yet" : "\(app.pushEndpoints.count) endpoint active"))
+                            .ui(12, .regular, look).foregroundStyle(look.palette.mute)
+                    }
+                    Spacer()
+                    ActionPill(title: "Send test alert") {
+                        Task { await app.sendTestPush() }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
         }
+        .task { await app.refreshPushStatus() }
     }
 
     private func lookSummary(_ mode: LookMode) -> String {

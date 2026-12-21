@@ -7,6 +7,7 @@ mod pairing;
 mod panels;
 mod roundtrip;
 mod streams;
+mod surfaces;
 mod threads;
 mod typed;
 mod voice;

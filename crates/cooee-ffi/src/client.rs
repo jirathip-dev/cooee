@@ -7,6 +7,7 @@ mod connectors;
 mod personas;
 mod rules;
 mod settings;
+mod surfaces;
 mod terminals;
 mod threads;
 mod typed;
