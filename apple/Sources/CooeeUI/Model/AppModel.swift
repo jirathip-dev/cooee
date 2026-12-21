@@ -22,15 +22,24 @@ public final class AppModel {
     // Wave 7 navigation & overlays
     public var showSettings = false
     public var settingsSection: SettingsSection = .look
-    public var showPairing = false
+    public var showPairing = false {
+        didSet {
+            if showPairing, !oldValue {
+                pairingModel?.stop()
+                pairingModel = makePairingModel()
+            }
+        }
+    }
     public var showPanel = false
     public var showTerminal = false
 
     public private(set) var settingsModel: SettingsModel
     public private(set) var terminalModel: TerminalModel
+    public private(set) var pairingModel: PairingModel?
     public private(set) var deviceName: String
 
     @ObservationIgnored internal private(set) var service: ChatService?
+    @ObservationIgnored public var pairingTransport: PairingTransport = LivePairingTransport()
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
     @ObservationIgnored public var onAppIconChange: ((AppIconChoice) -> Void)?
     @ObservationIgnored public var onRequestPushRegistration: (() async -> Void)?
@@ -39,6 +48,7 @@ public final class AppModel {
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var serviceGeneration: UInt64 = 0
     @ObservationIgnored private var pendingChat: ChatModel?
+    @ObservationIgnored private var panelModels: [String: PersonaPanelModel] = [:]
 
     /// Whether a server is set up (or `-fixtures` demo mode); not whether it answers.
     public var isPaired: Bool { service != nil }
@@ -142,6 +152,7 @@ public final class AppModel {
             sessions = Sessions(pinned: [], rows: [], personas: [])
             settingsModel = SettingsModel(service: client)
             terminalModel = TerminalModel(service: client)
+            panelModels.removeAll()
             problem = nil
             showPairing = false
             onCredentialsChange?(url, token)
@@ -165,6 +176,7 @@ public final class AppModel {
         sessions = Sessions(pinned: [], rows: [], personas: [])
         settingsModel = SettingsModel(service: nil)
         terminalModel = TerminalModel(service: nil)
+        panelModels.removeAll()
         onCredentialsChange?(nil, nil)
     }
 
@@ -173,8 +185,33 @@ public final class AppModel {
         showSettings = true
     }
 
+    /// Returns a cached `PersonaPanelModel` for `personaId` so parent re-renders never recreate it
+    /// mid-session while keeping `threadId` current for teach actions.
+    public func panelModel(for personaId: String, threadId: String?) -> PersonaPanelModel {
+        if let existing = panelModels[personaId] {
+            existing.threadId = threadId
+            return existing
+        }
+        let created = PersonaPanelModel(personaId: personaId, threadId: threadId, service: panelService)
+        panelModels[personaId] = created
+        return created
+    }
+
     public func makePanelModel(for personaId: String, threadId: String?) -> PersonaPanelModel {
-        PersonaPanelModel(personaId: personaId, threadId: threadId, service: panelService)
+        panelModel(for: personaId, threadId: threadId)
+    }
+
+    /// Stops and clears the active pairing session once the pairing sheet finishes dismissing.
+    public func clearPairingModel() {
+        guard !showPairing else { return }
+        pairingModel?.stop()
+        pairingModel = nil
+    }
+
+    private func makePairingModel() -> PairingModel {
+        PairingModel(device: deviceName, transport: pairingTransport) { [weak self] url, token in
+            self?.pair(url: url, token: token)
+        }
     }
 
     /// Loads Sessions and Settings, then reloads Sessions whenever the home stream reports a change.

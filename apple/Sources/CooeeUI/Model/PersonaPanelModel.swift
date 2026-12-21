@@ -15,10 +15,11 @@ public final class PersonaPanelModel {
     public var busy = false
     public var problem: String?
     public var draft: PersonaDetail?
+    public private(set) var rulesModel: RulesModel?
 
     @ObservationIgnored private let service: PanelService?
     public let personaId: String
-    public let threadId: String?
+    @ObservationIgnored public internal(set) var threadId: String?
 
     public init(personaId: String, threadId: String? = nil, service: PanelService?) {
         self.personaId = personaId
@@ -86,6 +87,26 @@ public final class PersonaPanelModel {
         }
     }
 
+    /// Prepares a stable `RulesModel` for the active Rules sheet presentation so parent re-renders
+    /// never recreate it mid-session.
+    @discardableResult
+    public func openRules(service overrideService: PanelService? = nil) -> RulesModel? {
+        guard let persona = panel?.persona else { return nil }
+        let created = RulesModel(
+            personaId: persona.id,
+            personaName: persona.name,
+            agent: currentAgent,
+            service: overrideService ?? service
+        )
+        rulesModel = created
+        return created
+    }
+
+    /// Clears the active `RulesModel` once the Rules sheet finishes dismissing.
+    public func clearRules() {
+        rulesModel = nil
+    }
+
     @discardableResult
     public func deletePersona() async -> Bool {
         guard let service, let persona = panel?.persona, !persona.chief else { return false }
@@ -93,6 +114,9 @@ public final class PersonaPanelModel {
         defer { busy = false }
         do {
             try await service.deletePersona(id: persona.id)
+            panel = nil
+            draft = nil
+            rulesModel = nil
             problem = nil
             return true
         } catch {

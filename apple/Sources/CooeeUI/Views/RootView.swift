@@ -57,13 +57,11 @@ public struct RootView: View {
             )
             .environment(\.look, look)
         }
-        .sheet(isPresented: $app.showPairing) {
-            PairingView(
-                model: PairingModel(device: app.deviceName) { url, token in
-                    app.pair(url: url, token: token)
-                }
-            )
-            .environment(\.look, look)
+        .sheet(isPresented: $app.showPairing, onDismiss: app.clearPairingModel) {
+            if let pairing = app.pairingModel {
+                PairingView(model: pairing)
+                    .environment(\.look, look)
+            }
         }
         .sheet(isPresented: $app.showTerminal) {
             TerminalView(model: app.terminalModel) { app.showTerminal = false }
@@ -147,7 +145,7 @@ public struct RootView: View {
 
     private func panelView(for persona: PersonaCard, threadId: String, onClose: @escaping () -> Void) -> some View {
         PersonaPanelView(
-            model: app.makePanelModel(for: persona.id, threadId: threadId),
+            model: app.panelModel(for: persona.id, threadId: threadId),
             service: app.panelService,
             onNewChat: { detail in
                 let card = PersonaCard(

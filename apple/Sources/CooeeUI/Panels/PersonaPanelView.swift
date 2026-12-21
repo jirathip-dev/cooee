@@ -84,20 +84,28 @@ public struct PersonaPanelView: View {
         case .memory:
             MemorySheet(model: model)
         case .rules:
-            if let persona = model.panel?.persona {
-                RulesView(
-                    model: RulesModel(personaId: persona.id, personaName: persona.name, agent: model.currentAgent, service: service)
-                )
+            if let rules = model.rulesModel {
+                RulesView(model: rules)
             }
         case .connectors:
             PersonaConnectorsView(model: model)
         }
     }
 
+    private func presentSheet(_ target: PanelSheet) {
+        if target == .rules {
+            guard model.openRules(service: service) != nil else { return }
+        }
+        sheet = target
+    }
+
     private func runNextSheet() {
+        if sheet != .rules {
+            model.clearRules()
+        }
         if let next = nextSheet {
             nextSheet = nil
-            sheet = next
+            presentSheet(next)
         } else if openSignInsAfterSheet {
             openSignInsAfterSheet = false
             onOpenSignIns()
@@ -269,7 +277,7 @@ public struct PersonaPanelView: View {
 
     private func rulesRow(_ persona: PersonaDetail) -> some View {
         GroupCard {
-            Button { sheet = .rules } label: {
+            Button { presentSheet(.rules) } label: {
                 SettingRow(symbol: "checkmark.shield", title: "\(persona.name)'s rules", subtitle: "Allow, ask & deny")
             }
             .buttonStyle(.plain)
