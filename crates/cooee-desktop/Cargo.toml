@@ -10,8 +10,15 @@ publish.workspace = true
 cooee-birds.workspace = true
 cooee-core.workspace = true
 cooee-ffi.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+
+# HTTPS via Apple's Security framework on macOS (same TLS choice as cooee-ffi; keeps Linux CI OpenSSL-free).
+[target.'cfg(target_vendor = "apple")'.dependencies]
+reqwest = { workspace = true, features = ["native-tls"] }
 
 # GPUI's window runs on macOS (the acceptance target); elsewhere the binary says so and the view models still build
 # and test, so Linux CI needs no X11/Wayland libraries.
@@ -19,6 +26,9 @@ serde_json.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 image.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
 
 [lints]
 workspace = true

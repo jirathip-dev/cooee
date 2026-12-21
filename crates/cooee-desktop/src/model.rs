@@ -9,3 +9,4 @@ pub mod markdown;
 pub mod server;
 pub mod sidebar;
 pub mod theme;
+pub mod updater;

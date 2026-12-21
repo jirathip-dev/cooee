@@ -90,6 +90,7 @@ impl Desk {
             .gap(px(18.))
             .overflow_y_scroll()
             .child(self.settings_server(&url, cx))
+            .child(self.settings_updates(cx))
             .child(self.settings_look(cx))
             .child(self.settings_signins(cx))
             .child(self.settings_devices(cx))

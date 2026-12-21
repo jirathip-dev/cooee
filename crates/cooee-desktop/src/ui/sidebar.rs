@@ -61,6 +61,7 @@ impl Desk {
             .child(top)
             .child(pinned)
             .child(rows)
+            .children(self.sidebar_update_bar(cx))
             .into_any_element()
     }
 

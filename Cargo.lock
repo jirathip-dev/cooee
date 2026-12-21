@@ -918,14 +918,18 @@ dependencies = [
 name = "cooee-desktop"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "cooee-birds",
  "cooee-core",
  "cooee-ffi",
  "gpui",
  "gpui_platform",
  "image",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2",
+ "tokio",
 ]
 
 [[package]]

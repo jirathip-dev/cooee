@@ -1,0 +1,530 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA, branch, or tag to package (default dispatched ref)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos-meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      sha7: ${{ steps.meta.outputs.sha7 }}
+      commit_timestamp: ${{ steps.meta.outputs.commit_timestamp }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      trusted_release: ${{ steps.meta.outputs.trusted_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve and verify release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          main_sha=""
+          if git fetch --no-tags origin +refs/heads/main:refs/trusted/main 2>/dev/null; then
+            main_sha=$(git rev-parse --verify "refs/trusted/main^{commit}")
+          fi
+          git fetch --tags origin
+
+          input_ref=$(printf '%s' "$INPUT_REF" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$input_ref" ]; then
+            if [[ ! "$input_ref" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] \
+              || [[ "$input_ref" == *".."* ]] \
+              || [[ "$input_ref" == *"//"* ]] \
+              || [[ "$input_ref" == *"/."* ]] \
+              || [[ "$input_ref" == */ ]] \
+              || [[ "$input_ref" == *. ]] \
+              || [[ "$input_ref" == *.lock ]] \
+              || ! git check-ref-format --allow-onelevel "$input_ref"; then
+              echo "::error::Invalid ref input: $input_ref" >&2
+              exit 1
+            fi
+
+            sha=""
+            if [[ "$input_ref" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+              sha=$(git rev-parse --verify -q "${input_ref}^{commit}" 2>/dev/null || true)
+              if [ -z "$sha" ] && [[ "$input_ref" =~ ^[0-9a-fA-F]{40}$ ]]; then
+                git fetch --no-tags origin "$input_ref"
+                sha=$(git rev-parse --verify "FETCH_HEAD^{commit}")
+              fi
+            fi
+            if [ -z "$sha" ]; then
+              if [[ "$input_ref" == refs/heads/* ]] || [[ "$input_ref" == refs/tags/* ]]; then
+                git fetch --no-tags origin "+${input_ref}:refs/cooee-resolve/target"
+                sha=$(git rev-parse --verify "refs/cooee-resolve/target^{commit}")
+              elif [[ "$input_ref" == refs/* ]]; then
+                echo "::error::Unsupported ref namespace: $input_ref (expected commit SHA, branch, or tag)" >&2
+                exit 1
+              elif git fetch --no-tags origin "+refs/heads/${input_ref}:refs/cooee-resolve/target" 2>/dev/null; then
+                sha=$(git rev-parse --verify "refs/cooee-resolve/target^{commit}")
+              elif git fetch --no-tags origin "+refs/tags/${input_ref}:refs/cooee-resolve/target" 2>/dev/null; then
+                sha=$(git rev-parse --verify "refs/cooee-resolve/target^{commit}")
+              else
+                echo "::error::Unable to resolve ref input on origin: $input_ref" >&2
+                exit 1
+              fi
+            fi
+          else
+            sha=$(git rev-parse --verify "HEAD^{commit}")
+          fi
+
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Resolved target is not a valid 40-char commit SHA: $sha" >&2
+            exit 1
+          fi
+
+          sha7=$(printf %.7s "$sha")
+          commit_timestamp=$(git show -s --format=%ct "$sha")
+          version=$(git show "${sha}:Cargo.toml" | sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\([^"]*\)"/\1/p;}' | head -n 1)
+          version=${version:-0.1.0}
+          prerelease="false"
+
+          sanitize_slug() {
+            local s
+            s=$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            printf '%s' "${s:-manual}"
+          }
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ]; then
+            tag="build-$sha7"
+          elif [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            tag="$REF_NAME"
+            case "$tag" in
+              *-*) prerelease="true" ;;
+            esac
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ -z "$input_ref" ]; then
+              if [ "$REF_TYPE" = "tag" ] && [[ "$REF_NAME" == v* ]]; then
+                tag="$REF_NAME"
+                case "$tag" in
+                  *-*) prerelease="true" ;;
+                esac
+              elif [ "$REF_TYPE" = "branch" ] && [ "$REF_NAME" = "main" ]; then
+                tag="build-$sha7"
+              else
+                slug=$(sanitize_slug "$REF_NAME")
+                tag="build-${slug}-${sha7}"
+                prerelease="true"
+              fi
+            else
+              vtag="${input_ref#refs/tags/}"
+              if [ "$input_ref" = "main" ] || [ "$input_ref" = "refs/heads/main" ]; then
+                tag="build-$sha7"
+              elif [[ "$vtag" == v* ]] && [ "$(git rev-parse --verify -q "refs/tags/${vtag}^{commit}" 2>/dev/null || true)" = "$sha" ]; then
+                tag="$vtag"
+                case "$tag" in
+                  *-*) prerelease="true" ;;
+                esac
+              else
+                prerelease="true"
+                if [[ "$input_ref" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+                  tag="build-manual-${sha7}"
+                else
+                  ref_clean="${input_ref#refs/heads/}"
+                  ref_clean="${ref_clean#refs/tags/}"
+                  slug=$(sanitize_slug "$ref_clean")
+                  tag="build-${slug}-${sha7}"
+                fi
+              fi
+            fi
+          else
+            echo "::error::Unsupported release event: $EVENT_NAME ($REF_TYPE/$REF_NAME)" >&2
+            exit 1
+          fi
+
+          if [[ ! "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "$tag" == *".."* ]]; then
+            echo "::error::Invalid computed release tag: $tag" >&2
+            exit 1
+          fi
+
+          commit_on_main="false"
+          if [ -n "$main_sha" ] && git merge-base --is-ancestor "$sha" "$main_sha"; then
+            commit_on_main="true"
+          fi
+
+          trusted_release="false"
+          if [ "$REPO" = "jirathip-dev/cooee" ]; then
+            if [ "$commit_on_main" = "true" ]; then
+              trusted_release="true"
+            elif [ "$prerelease" != "true" ]; then
+              echo "::error::Refusing to publish non-prerelease $tag from commit $sha that is not reachable from origin/main ($main_sha)" >&2
+              exit 1
+            fi
+          fi
+
+          {
+            echo "sha=$sha"
+            echo "sha7=$sha7"
+            echo "commit_timestamp=$commit_timestamp"
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "trusted_release=$trusted_release"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved release: tag=$tag sha=$sha version=$version prerelease=$prerelease trusted_release=$trusted_release"
+
+  macos-release:
+    needs: [macos-meta]
+    if: needs.macos-meta.outputs.trusted_release == 'true' || github.repository != 'jirathip-dev/cooee'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    concurrency:
+      group: release-${{ needs.macos-meta.outputs.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Verify signing secrets for stable upstream releases
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.macos-meta.outputs.tag }}
+          PRERELEASE: ${{ needs.macos-meta.outputs.prerelease }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ "$REPO" = "jirathip-dev/cooee" ] && [ "$PRERELEASE" != "true" ]; then
+            missing=()
+            [ -n "${MACOS_CERT_P12:-}" ] || missing+=(MACOS_CERT_P12)
+            [ -n "${MACOS_CERT_PASSWORD:-}" ] || missing+=(MACOS_CERT_PASSWORD)
+            [ -n "${ASC_KEY_ID:-}" ] || missing+=(ASC_KEY_ID)
+            [ -n "${ASC_ISSUER_ID:-}" ] || missing+=(ASC_ISSUER_ID)
+            [ -n "${ASC_KEY_P8:-}" ] || missing+=(ASC_KEY_P8)
+            if ((${#missing[@]} > 0)); then
+              echo "::error::Stable jirathip-dev/cooee release ($TAG) requires macOS signing and notarization secrets; missing: ${missing[*]}"
+              exit 1
+            fi
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.macos-meta.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Rust target
+        run: |
+          rustup target add aarch64-apple-darwin
+          rustc --version
+          cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - name: Build cooee-desktop (aarch64-apple-darwin)
+        env:
+          COOEE_BUILD_SHA: ${{ needs.macos-meta.outputs.sha }}
+          COOEE_BUILD_TAG: ${{ needs.macos-meta.outputs.tag }}
+          COOEE_BUILD_COMMIT_TIMESTAMP: ${{ needs.macos-meta.outputs.commit_timestamp }}
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          cargo build --release --locked -p cooee-desktop --target aarch64-apple-darwin
+          said=$(target/aarch64-apple-darwin/release/cooee-desktop --version)
+          echo "$said"
+          case "$said" in
+            *"${COOEE_BUILD_SHA:0:7}"*) ;;
+            *) echo "unexpected --version output: $said" >&2; exit 1 ;;
+          esac
+      - name: Package, sign, and notarize Cooee.app + DMG
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.macos-meta.outputs.tag }}
+          VERSION: ${{ needs.macos-meta.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          PRERELEASE: ${{ needs.macos-meta.outputs.prerelease }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          args=(
+            --binary target/aarch64-apple-darwin/release/cooee-desktop
+            --tag "$TAG"
+            --version "$VERSION"
+            --build-number "$BUILD_NUMBER"
+            --out-dir release-assets
+          )
+          if [ "$REPO" = "jirathip-dev/cooee" ] && [ "$PRERELEASE" != "true" ]; then
+            args+=(--require-signing)
+          fi
+          bash scripts/package-macos-app.sh "${args[@]}"
+      - name: Publish macOS assets and merged SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.macos-meta.outputs.tag }}
+          SHA: ${{ needs.macos-meta.outputs.sha }}
+          PRERELEASE: ${{ needs.macos-meta.outputs.prerelease }}
+        run: |
+          dmg="Cooee-${TAG}-aarch64.dmg"
+          tarball="Cooee-${TAG}-aarch64.app.tar.gz"
+          merged="release-assets/SHA256SUMS"
+          bash scripts/merge-release-checksums.sh \
+            --repo "$REPO" \
+            --tag "$TAG" \
+            --new-sums release-assets/SHA256SUMS.macos \
+            --out "$merged" \
+            --allow-missing-release
+          cat "$merged"
+
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" -R "$REPO" --clobber \
+              "release-assets/$dmg" "release-assets/$tarball" "$merged"
+          elif [ "$PRERELEASE" = "true" ]; then
+            gh release create "$TAG" -R "$REPO" --target "$SHA" --title "$TAG" \
+              --notes "cooee $TAG ($SHA)" --prerelease \
+              "release-assets/$dmg" "release-assets/$tarball" "$merged"
+          else
+            gh release create "$TAG" -R "$REPO" --target "$SHA" --title "$TAG" \
+              --notes "cooee $TAG ($SHA)" \
+              "release-assets/$dmg" "release-assets/$tarball" "$merged"
+          fi
+      - name: Bump Homebrew Cask in jirathip-dev/homebrew-tap
+        if: needs.macos-meta.outputs.prerelease != 'true' && github.repository == 'jirathip-dev/cooee'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ needs.macos-meta.outputs.tag }}
+          SHA: ${{ needs.macos-meta.outputs.sha }}
+        run: |
+          if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "HOMEBREW_TAP_TOKEN not set; skipping Homebrew Cask bump"
+            exit 0
+          fi
+          dmg="Cooee-${TAG}-aarch64.dmg"
+          dmg_sha=$(awk -v f="$dmg" '$2 == f { print $1 }' release-assets/SHA256SUMS.macos)
+          if [ -z "$dmg_sha" ]; then
+            echo "failed to read SHA256 for $dmg" >&2
+            exit 1
+          fi
+          bash scripts/bump-homebrew-cask.sh \
+            --tag "$TAG" \
+            --sha "$SHA" \
+            --dmg-sha "$dmg_sha" \
+            --source-repo-dir .
+
+  macos-unsigned-build:
+    needs: [macos-meta]
+    if: github.repository == 'jirathip-dev/cooee' && needs.macos-meta.outputs.trusted_release != 'true' && needs.macos-meta.outputs.prerelease == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    # Untrusted non-main dispatch refs build without signing, notarization, Homebrew, or release-write permissions.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.macos-meta.outputs.sha }}
+          persist-credentials: false
+      - name: Setup Rust target
+        run: |
+          rustup target add aarch64-apple-darwin
+          rustc --version
+          cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - name: Build unsigned cooee-desktop (aarch64-apple-darwin)
+        env:
+          COOEE_BUILD_SHA: ${{ needs.macos-meta.outputs.sha }}
+          COOEE_BUILD_TAG: ${{ needs.macos-meta.outputs.tag }}
+          COOEE_BUILD_COMMIT_TIMESTAMP: ${{ needs.macos-meta.outputs.commit_timestamp }}
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          cargo build --release --locked -p cooee-desktop --target aarch64-apple-darwin
+          said=$(target/aarch64-apple-darwin/release/cooee-desktop --version)
+          echo "$said"
+          case "$said" in
+            *"${COOEE_BUILD_SHA:0:7}"*) ;;
+            *) echo "unexpected --version output: $said" >&2; exit 1 ;;
+          esac
+      - name: Package unsigned Cooee.app + DMG
+        env:
+          TAG: ${{ needs.macos-meta.outputs.tag }}
+          VERSION: ${{ needs.macos-meta.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          bash scripts/package-macos-app.sh \
+            --binary target/aarch64-apple-darwin/release/cooee-desktop \
+            --tag "$TAG" \
+            --version "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --out-dir release-assets
+      - name: Upload unsigned macOS artifacts for trusted publication
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-macos-${{ needs.macos-meta.outputs.sha }}
+          path: |
+            release-assets/Cooee-${{ needs.macos-meta.outputs.tag }}-aarch64.dmg
+            release-assets/Cooee-${{ needs.macos-meta.outputs.tag }}-aarch64.app.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  macos-unsigned-publish:
+    needs: [macos-meta, macos-unsigned-build]
+    if: github.repository == 'jirathip-dev/cooee' && needs.macos-meta.outputs.trusted_release != 'true' && needs.macos-meta.outputs.prerelease == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-${{ needs.macos-meta.outputs.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Download built unsigned macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: unsigned-macos-${{ needs.macos-meta.outputs.sha }}
+          path: release-assets
+      - name: Validate artifacts and publish unsigned prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.macos-meta.outputs.tag }}
+          SHA: ${{ needs.macos-meta.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "$TAG" == *".."* ]]; then
+            echo "::error::Invalid release tag: $TAG" >&2
+            exit 1
+          fi
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid commit SHA: $SHA" >&2
+            exit 1
+          fi
+
+          dmg="Cooee-${TAG}-aarch64.dmg"
+          tarball="Cooee-${TAG}-aarch64.app.tar.gz"
+          expected_files=$(printf 'release-assets/%s\nrelease-assets/%s\n' "$dmg" "$tarball" | sort)
+          actual_files=$(find release-assets -mindepth 1 | sort)
+          if [ "$actual_files" != "$expected_files" ]; then
+            echo "::error::Unexpected artifact files in unsigned build upload" >&2
+            printf 'Expected:\n%s\nActual:\n%s\n' "$expected_files" "$actual_files" >&2
+            exit 1
+          fi
+
+          for f in "release-assets/$dmg" "release-assets/$tarball"; do
+            if [ -L "$f" ] || [ ! -f "$f" ] || [ ! -s "$f" ]; then
+              echo "::error::Invalid or empty artifact file: $f" >&2
+              exit 1
+            fi
+          done
+
+          has_plist="false"
+          has_bin="false"
+          entry_count=0
+          while IFS= read -r raw_entry; do
+            entry="${raw_entry#./}"
+            [ -z "$entry" ] || [ "$entry" = "." ] && continue
+            case "$entry" in
+              /* | .. | ../* | */.. | */../*)
+                echo "::error::Unsafe tar entry in unsigned archive: $raw_entry" >&2
+                exit 1
+                ;;
+              Cooee.app | Cooee.app/*)
+                ;;
+              *)
+                echo "::error::Tar entry outside Cooee.app: $raw_entry" >&2
+                exit 1
+                ;;
+            esac
+            [ "$entry" = "Cooee.app/Contents/Info.plist" ] && has_plist="true"
+            [ "$entry" = "Cooee.app/Contents/MacOS/cooee-desktop" ] && has_bin="true"
+            entry_count=$((entry_count + 1))
+          done < <(tar -tzf "release-assets/$tarball")
+
+          if [ "$entry_count" -eq 0 ] || [ "$has_plist" != "true" ] || [ "$has_bin" != "true" ]; then
+            echo "::error::Unsigned tarball is missing required Cooee.app bundle files" >&2
+            exit 1
+          fi
+
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf "${tmp_dir:?}"' EXIT
+          (
+            cd release-assets
+            sha256sum "$dmg" "$tarball" > "$tmp_dir/SHA256SUMS.macos"
+          )
+
+          view_err="$tmp_dir/view.err"
+          release_exists="false"
+          has_sums="false"
+          if view_json=$(gh release view "$TAG" -R "$REPO" --json isPrerelease,assets 2>"$view_err"); then
+            release_exists="true"
+            is_pre=$(printf '%s' "$view_json" | jq -r '.isPrerelease')
+            if [ "$is_pre" != "true" ]; then
+              echo "::error::Refusing to upload unsigned artifacts to non-prerelease $TAG" >&2
+              exit 1
+            fi
+            has_sums=$(printf '%s' "$view_json" | jq -r 'any(.assets[]?; .name == "SHA256SUMS")')
+          else
+            err_text=$(cat "$view_err")
+            if ! grep -qiE 'release not found|HTTP 404|not found' <<< "$err_text"; then
+              echo "::error::Failed to inspect release $TAG: $err_text" >&2
+              exit 1
+            fi
+          fi
+
+          existing_sums="$tmp_dir/SHA256SUMS.existing"
+          if [ "$has_sums" = "true" ]; then
+            gh release download "$TAG" -R "$REPO" -p SHA256SUMS -O "$existing_sums"
+            if [ ! -f "$existing_sums" ]; then
+              echo "::error::gh release download did not write $existing_sums" >&2
+              exit 1
+            fi
+          fi
+
+          merged="release-assets/SHA256SUMS"
+          {
+            if [ -f "$existing_sums" ]; then
+              awk '
+                NR == FNR {
+                  if (NF >= 2) {
+                    name = $2
+                    sub(/^\*/, "", name)
+                    sub(/^\.\//, "", name)
+                    replace[name] = 1
+                  }
+                  next
+                }
+                NF >= 2 {
+                  name = $2
+                  sub(/^\*/, "", name)
+                  sub(/^\.\//, "", name)
+                  if (!(name in replace)) {
+                    print
+                  }
+                }
+              ' "$tmp_dir/SHA256SUMS.macos" "$existing_sums"
+            fi
+            cat "$tmp_dir/SHA256SUMS.macos"
+          } | awk 'NF' | sort -k2,2 > "$merged"
+          cat "$merged"
+
+          if [ "$release_exists" = "true" ]; then
+            gh release upload "$TAG" -R "$REPO" --clobber \
+              "release-assets/$dmg" "release-assets/$tarball" "$merged"
+          else
+            gh release create "$TAG" -R "$REPO" --target "$SHA" --title "$TAG" \
+              --notes "cooee $TAG ($SHA) [unsigned prerelease]" --prerelease \
+              "release-assets/$dmg" "release-assets/$tarball" "$merged"
+          fi

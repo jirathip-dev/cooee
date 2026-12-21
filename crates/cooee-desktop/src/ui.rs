@@ -12,6 +12,7 @@ mod markdown;
 mod settings;
 mod sidebar;
 mod style;
+mod update;
 mod voice;
 
 use std::collections::HashMap;
@@ -23,7 +24,8 @@ use cooee_ffi::StreamEvent;
 use cooee_ffi::models::ModelOffer;
 use gpui::{
     App, Bounds, Context, FocusHandle, IntoElement, ParentElement, Render, ScrollHandle, Styled,
-    Window, WindowAppearance, WindowBounds, WindowOptions, div, prelude::*, px, size,
+    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, prelude::*, px,
+    size,
 };
 
 use crate::model::chat::{Chat, Effect};
@@ -32,6 +34,9 @@ use crate::model::guard::NavGuard;
 use crate::model::server;
 use crate::model::sidebar::Sidebar;
 use crate::model::theme::Palette;
+use crate::model::updater::{
+    acknowledge_startup_if_pending, recover_interrupted_swaps, running_app_bundle_path,
+};
 use birds::Birds;
 use link::{Heard, Link};
 
@@ -40,10 +45,18 @@ const FRAME: Duration = Duration::from_millis(33);
 
 /// Opens the window and runs until it closes.
 pub fn run() {
+    if let Some(bundle) = running_app_bundle_path() {
+        drop(acknowledge_startup_if_pending(&bundle));
+        drop(recover_interrupted_swaps(&bundle));
+    }
     gpui_platform::application().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Cooee".into()),
+                ..Default::default()
+            }),
             ..Default::default()
         };
         cx.open_window(options, |window, cx| cx.new(|cx| Desk::new(window, cx)))
@@ -70,6 +83,7 @@ pub struct Desk {
     secrets: HashMap<(String, u64), String>,
     active_secret: Option<(String, u64)>,
     settings: settings::SettingsState,
+    updater: update::UpdaterUi,
     voice: voice::VoiceUi,
     focus: FocusHandle,
     scroll: ScrollHandle,
@@ -120,6 +134,7 @@ impl Desk {
             secrets: HashMap::new(),
             active_secret: None,
             settings: settings::SettingsState::default(),
+            updater: update::UpdaterUi::default(),
             voice: voice::VoiceUi::default(),
             focus,
             scroll: ScrollHandle::new(),
@@ -129,6 +144,7 @@ impl Desk {
             offline: false,
             started: Instant::now(),
         };
+        desk.maybe_startup_update_check();
         match server::load(&server::folder()) {
             Ok(Some(saved)) => desk.open_link(saved, cx),
             Ok(None) => {}
@@ -149,6 +165,11 @@ impl Desk {
     /// Takes what the streams heard and the birds drew, and asks for the next birds.
     fn tick(&mut self, cx: &mut Context<Self>) {
         let mut changed = self.voice.poll_speaker();
+        changed |= self.updater.poll();
+        if self.updater.take_should_quit() {
+            cx.quit();
+            return;
+        }
         let heard: Vec<Heard> = self
             .link
             .as_ref()
