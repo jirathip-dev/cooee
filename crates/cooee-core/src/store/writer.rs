@@ -47,7 +47,7 @@ impl Writer {
     pub(super) fn open(path: &Path) -> Result<Self, StoreError> {
         let db = Connection::open(path).map_err(db_err(path))?;
         db.busy_timeout(Duration::from_secs(10))
-            .and_then(|()| db.execute_batch("PRAGMA synchronous = FULL;"))
+            .and_then(|()| db.execute_batch(super::files::SYNC_PRAGMA))
             .map_err(db_err(path))?;
         let (jobs, next) = mpsc::channel();
         let commits = Arc::new(AtomicU64::new(0));

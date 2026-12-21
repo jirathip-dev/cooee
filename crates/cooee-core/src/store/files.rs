@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    fs::{self, File},
+    fs,
     io::{self, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
@@ -20,6 +20,13 @@ use super::{
 
 /// The on-disk format version this build writes. A file with a newer one is refused, not guessed at.
 pub(crate) const FORMAT: u32 = 2;
+
+/// Production always uses `FULL` durability; unit tests skip physical disk `F_FULLFSYNC` flushes.
+pub(super) const SYNC_PRAGMA: &str = if cfg!(test) {
+    "PRAGMA synchronous = OFF;"
+} else {
+    "PRAGMA synchronous = FULL;"
+};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,10 +61,10 @@ impl Store {
             .and_then(|()| {
                 db.pragma_update_and_check(None, "journal_mode", "wal", |r| r.get::<_, String>(0))
             })
-            .and_then(|_| {
+            .and_then(|_| db.execute_batch(SYNC_PRAGMA))
+            .and_then(|()| {
                 db.execute_batch(
-                    "PRAGMA synchronous = FULL;
-                     CREATE TABLE IF NOT EXISTS items (thread TEXT NOT NULL, id INTEGER NOT NULL,
+                    "CREATE TABLE IF NOT EXISTS items (thread TEXT NOT NULL, id INTEGER NOT NULL,
                          at INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (thread, id));
                      CREATE INDEX IF NOT EXISTS items_kind ON items (thread, kind, id);
                      CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts5(text, tokenize = 'trigram');
@@ -137,9 +144,7 @@ impl Store {
         drop(db);
         let done = file.with_extension("jsonl.imported");
         fs::rename(file, &done).map_err(io_err(&done))?;
-        File::open(&self.threads)
-            .and_then(|dir| dir.sync_all())
-            .map_err(io_err(&self.threads))
+        crate::bytes::sync_dir(&self.threads).map_err(io_err(&self.threads))
     }
 
     /// The ids of every stored thread, sorted.
@@ -184,9 +189,7 @@ impl Store {
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let (tmp, path) = self.stage(thread)?;
         fs::rename(&tmp, &path).map_err(io_err(&path))?;
-        File::open(&self.threads)
-            .and_then(|dir| dir.sync_all())
-            .map_err(io_err(&self.threads))
+        crate::bytes::sync_dir(&self.threads).map_err(io_err(&self.threads))
     }
 
     fn stage(&self, thread: &Thread) -> Result<(PathBuf, PathBuf), StoreError> {
@@ -209,7 +212,7 @@ impl Store {
             .open(&tmp)
             .map_err(io_err(&tmp))?;
         file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
+            .and_then(|()| crate::bytes::sync_file(&file))
             .map_err(io_err(&tmp))?;
         Ok((tmp, path))
     }

@@ -7,10 +7,10 @@ use cooee_birds::{
     OFFSCREEN_FORMAT, Offscreen, SHADER_SPECIES,
 };
 use cooee_core::{BirdMood, BirdSpecies};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use support::{Sheet, check_golden, covered};
 
-static GPU_LOCK: Mutex<()> = Mutex::new(());
+static SHARED_RIG: OnceLock<Result<Mutex<Rig>, String>> = OnceLock::new();
 
 const CELL: u32 = 192;
 const MOODS: [BirdMood; 6] = [
@@ -35,22 +35,22 @@ const ALL_SPECIES: [BirdSpecies; 8] = [
 struct Rig {
     renderer: BirdRenderer,
     gpu: Gpu,
-    // Declared last so `renderer` and `gpu` finish dropping before another test opens a Vulkan
-    // instance: Vulkan Loader < 1.4.344 (Ubuntu 26.04 ships 1.4.341) segfaults when parallel
-    // threads enumerate/unload ICDs or name objects across concurrent `wgpu::Instance`s.
-    _guard: MutexGuard<'static, ()>,
 }
 
 impl Rig {
-    fn new() -> Result<Self, String> {
-        let guard = GPU_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-        let gpu = Gpu::new().map_err(|e| e.to_string())?;
-        let renderer = BirdRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
-        Ok(Self {
-            renderer,
-            gpu,
-            _guard: guard,
-        })
+    /// Shares one `wgpu::Instance`, device, and compiled `BirdRenderer` across the test binary:
+    /// avoids 5 redundant WGSL/Metal pipeline compiles and keeps Vulkan Loader < 1.4.344 safe
+    /// from concurrent `wgpu::Instance` enumeration/teardown.
+    fn get() -> Result<MutexGuard<'static, Self>, String> {
+        let rig = SHARED_RIG.get_or_init(|| {
+            let gpu = Gpu::new().map_err(|e| e.to_string())?;
+            let renderer = BirdRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
+            Ok(Mutex::new(Self { renderer, gpu }))
+        });
+        match rig {
+            Ok(m) => Ok(m.lock().unwrap_or_else(PoisonError::into_inner)),
+            Err(e) => Err(e.clone()),
+        }
     }
 
     fn bird(
@@ -83,7 +83,7 @@ fn drawn(image: &cooee_birds::Image, what: &str) -> Result<(), String> {
 
 #[test]
 fn every_shader_species_renders_every_pose() -> Result<(), String> {
-    let rig = Rig::new()?;
+    let rig = Rig::get()?;
     let mut sheet = Sheet::new(CELL, 5);
     for pose in BirdPose::ALL {
         let mut row = Vec::new();
@@ -99,7 +99,7 @@ fn every_shader_species_renders_every_pose() -> Result<(), String> {
 
 #[test]
 fn every_species_renders_every_mood_and_colourway() -> Result<(), String> {
-    let rig = Rig::new()?;
+    let rig = Rig::get()?;
     let mut sheet = Sheet::new(CELL, 8);
     for mood in MOODS {
         let mut row = Vec::new();
@@ -121,7 +121,7 @@ fn every_species_renders_every_mood_and_colourway() -> Result<(), String> {
 
 #[test]
 fn an_egg_hatches_and_a_ball_opens() -> Result<(), String> {
-    let rig = Rig::new()?;
+    let rig = Rig::get()?;
     let look = BirdLook::new(BirdSpecies::Budgie, 1);
     let mut hatch = Vec::new();
     for time in [0.3, 1.1, 1.5, 1.8, 2.1, 2.45] {
@@ -152,7 +152,7 @@ fn an_egg_hatches_and_a_ball_opens() -> Result<(), String> {
 
 #[test]
 fn the_voice_waveform_renders_quiet_and_loud() -> Result<(), String> {
-    let rig = Rig::new()?;
+    let rig = Rig::get()?;
     let look = BirdLook::new(BirdSpecies::Galah, 0);
     let mut sheet = Sheet::new(256, 1);
     for (level, dark) in [(0.0, true), (0.5, true), (1.0, true), (1.0, false)] {
@@ -178,7 +178,7 @@ fn the_voice_waveform_renders_quiet_and_loud() -> Result<(), String> {
 
 #[test]
 fn a_size_past_the_gpu_limit_is_refused_not_a_crash() -> Result<(), String> {
-    let rig = Rig::new()?;
+    let rig = Rig::get()?;
     let max = rig.gpu.max_side();
     let species = SHADER_SPECIES[0];
     let (look, frame) = (

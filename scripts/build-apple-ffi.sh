@@ -57,10 +57,10 @@ mkdir -p "$work/headers"
 for platform in "${wanted[@]}"; do
     for target in $(targets_for "$platform"); do
         echo "==> cooee-ffi for $target ($profile)"
-        cargo build -p cooee-ffi --lib --target "$target" ${cargo_profile[@]+"${cargo_profile[@]}"}
+        cargo rustc -p cooee-ffi --lib --crate-type staticlib --target "$target" ${cargo_profile[@]+"${cargo_profile[@]}"}
     done
 done
-cargo build -p cooee-ffi --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
+cargo rustc -p cooee-ffi --lib --crate-type cdylib ${cargo_profile[@]+"${cargo_profile[@]}"}
 
 echo "==> Swift bindings"
 cargo run -q -p cooee-ffi --features bindgen --bin uniffi-bindgen -- generate \

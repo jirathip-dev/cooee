@@ -155,6 +155,7 @@ impl Mac {
                 format!("url.{}/offline/.insteadOf", self.home.display()),
             )
             .env("GIT_CONFIG_VALUE_0", "https://github.com/")
+            .env("COOEE_WAIT_MS", "40")
             .env("HOME", &self.home)
             .env(
                 "PATH",

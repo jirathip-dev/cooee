@@ -285,7 +285,16 @@ pub fn parse(name: &str, text: &str) -> Result<Entry, String> {
     })
 }
 
-pub(super) const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/connectors.rs"));
+pub(super) const FILES: &[(&str, &str)] = &[
+    ("github", include_str!("../../../../connectors/github.toml")),
+    ("gmail", include_str!("../../../../connectors/gmail.toml")),
+    (
+        "google-calendar",
+        include_str!("../../../../connectors/google-calendar.toml"),
+    ),
+    ("linear", include_str!("../../../../connectors/linear.toml")),
+    ("notion", include_str!("../../../../connectors/notion.toml")),
+];
 
 /// The reviewed catalogue: every embedded entry that parses (a test parses them all).
 #[must_use]

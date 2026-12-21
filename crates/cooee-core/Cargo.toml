@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 autotests = false
 
+[lib]
+doctest = false
+
 [[test]]
 name = "core"
 path = "tests/main.rs"

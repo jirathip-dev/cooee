@@ -97,7 +97,19 @@ fn a_bad_entry_is_refused_with_its_line() {
 
 #[test]
 fn every_embedded_entry_parses() {
-    assert!(FILES.len() >= 3);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../connectors");
+    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| {
+            let p = e.ok()?.path();
+            (p.extension() == Some("toml".as_ref()))
+                .then(|| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .flatten()
+        })
+        .collect();
+    on_disk.sort();
+    let embedded: Vec<&str> = FILES.iter().map(|(name, _)| *name).collect();
+    assert_eq!(embedded, on_disk);
     for (name, text) in FILES {
         parse(name, text).unwrap();
     }

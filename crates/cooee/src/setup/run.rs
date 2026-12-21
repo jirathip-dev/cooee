@@ -35,13 +35,23 @@ pub(crate) fn output(argv: &[&str]) -> Option<String> {
 }
 
 pub(crate) fn wait(f: impl Fn() -> bool) -> bool {
-    (0..40).any(|_| {
-        let done = f();
-        if !done {
-            cooee_core::clock::sleep(Duration::from_millis(250));
+    let budget = Duration::from_millis(
+        cooee_core::env_var("COOEE_WAIT_MS")
+            .and_then(|v| v.to_str()?.parse().ok())
+            .unwrap_or(10_000),
+    );
+    let start = cooee_core::clock::instant();
+    let mut delay = Duration::from_millis(10);
+    loop {
+        if f() {
+            return true;
         }
-        done
-    })
+        let Some(left) = budget.checked_sub(start.elapsed()).filter(|d| !d.is_zero()) else {
+            return false;
+        };
+        cooee_core::clock::sleep(delay.min(left));
+        delay = (delay * 2).min(Duration::from_millis(250));
+    }
 }
 
 impl Setup {

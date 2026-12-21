@@ -76,7 +76,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
         fs::remove_file(&tmp).ok();
     }
     placed?;
-    fs::File::open(dir)?.sync_all()
+    sync_dir(dir)
 }
 
 fn place(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -87,8 +87,40 @@ fn place(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
         .mode(0o600)
         .open(tmp)?;
     f.write_all(bytes)?;
-    f.sync_all()?;
+    sync_file(&f)?;
     fs::rename(tmp, path)
+}
+
+/// Flushes `file` to durable storage in production; unit tests skip physical disk `F_FULLFSYNC` flushes.
+#[cfg(not(test))]
+pub(crate) fn sync_file(file: &fs::File) -> io::Result<()> {
+    file.sync_all()
+}
+
+/// Flushes `file` to durable storage in production; unit tests skip physical disk `F_FULLFSYNC` flushes.
+#[cfg(test)]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "matches the non-test io::Result<()> signature"
+)]
+pub(crate) fn sync_file(_file: &fs::File) -> io::Result<()> {
+    Ok(())
+}
+
+/// Flushes directory metadata to durable storage in production; unit tests skip physical disk `F_FULLFSYNC` flushes.
+#[cfg(not(test))]
+pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
+    fs::File::open(dir)?.sync_all()
+}
+
+/// Flushes directory metadata to durable storage in production; unit tests skip physical disk `F_FULLFSYNC` flushes.
+#[cfg(test)]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "matches the non-test io::Result<()> signature"
+)]
+pub(crate) fn sync_dir(_dir: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -113,6 +145,12 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"[]");
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+        // Exercise the real file and directory fsync syscalls directly once.
+        fs::File::open(&path).unwrap().sync_all().unwrap();
+        fs::File::open(path.parent().unwrap())
+            .unwrap()
+            .sync_all()
+            .unwrap();
     }
 
     #[test]

@@ -8,9 +8,10 @@ publish.workspace = true
 autotests = false
 
 [lib]
-# `staticlib` for the XCFramework slices, `cdylib` for bindgen's library mode, `lib` for the Rust tests.
-crate-type = ["lib", "staticlib", "cdylib"]
+# `lib` for workspace builds and Rust tests; `scripts/build-apple-ffi.sh` builds `staticlib` and `cdylib` on demand via `cargo rustc --crate-type`.
+crate-type = ["lib"]
 name = "cooee_ffi"
+doctest = false
 
 [[bin]]
 name = "uniffi-bindgen"
