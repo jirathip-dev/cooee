@@ -11,11 +11,13 @@ use std::{
 
 use crate::{Devices, devices::ASK_TTL, label};
 
+mod device_key;
 mod gate;
 mod passkey;
 #[cfg(test)]
 mod tests;
 
+pub use device_key::DeviceKey;
 pub use gate::{OPEN, Pass, names, ours, pass};
 pub use passkey::{Assertion, NewPasskey, b64, signed};
 

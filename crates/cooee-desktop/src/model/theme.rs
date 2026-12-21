@@ -1,0 +1,87 @@
+//! The Cooee palette (`docs/design/palette/Theme.swift`'s `Palette.cooeeDark` and `.cooeeLight`) and its tones.
+
+use super::lane::Lane;
+
+/// The palette's colours as `0xRRGGBB`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Palette {
+    pub background: u32,
+    pub card: u32,
+    pub edge: u32,
+    pub line: u32,
+    pub foreground: u32,
+    pub mute: u32,
+    pub lead: u32,
+    pub link: u32,
+    pub green: u32,
+    pub amber: u32,
+    pub red: u32,
+    pub cyan: u32,
+    pub dark: bool,
+}
+
+impl Palette {
+    pub(crate) const DARK: Self = Self {
+        background: 0x14_1414,
+        card: 0x23_2323,
+        edge: 0x33_3333,
+        line: 0x26_2626,
+        foreground: 0xf5_f5f5,
+        mute: 0x9e_9e9e,
+        lead: 0x1a_8cff,
+        link: 0x1a_8cff,
+        green: 0x30_d158,
+        amber: 0xff_9f0a,
+        red: 0xff_453a,
+        cyan: 0x1a_8cff,
+        dark: true,
+    };
+
+    pub(crate) const LIGHT: Self = Self {
+        background: 0xfc_fcfc,
+        card: 0xef_efef,
+        edge: 0xda_dada,
+        line: 0xe8_e8e8,
+        foreground: 0x14_1414,
+        mute: 0x61_6161,
+        lead: 0x00_62cc,
+        link: 0x00_62cc,
+        green: 0x18_7a33,
+        amber: 0x99_5700,
+        red: 0xd7_0015,
+        cyan: 0x00_62cc,
+        dark: false,
+    };
+
+    /// The palette for the system's appearance.
+    #[must_use]
+    pub const fn of(dark: bool) -> Self {
+        if dark { Self::DARK } else { Self::LIGHT }
+    }
+
+    /// A lane's tone (`Palette.tone`): working cyan, needs amber, done green, failed red, idle mute.
+    #[must_use]
+    pub const fn tone(&self, lane: Lane) -> u32 {
+        match lane {
+            Lane::Working => self.cyan,
+            Lane::Needs => self.amber,
+            Lane::Done => self.green,
+            Lane::Fail => self.red,
+            Lane::Idle => self.mute,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_lane_has_the_palettes_tone() {
+        let p = Palette::DARK;
+        assert_eq!(p.tone(Lane::Needs), 0x00ff_9f0a);
+        assert_eq!(p.tone(Lane::Fail), 0x00ff_453a);
+        assert_eq!(p.tone(Lane::Idle), p.mute);
+        assert_eq!(Palette::of(false).background, 0x00fc_fcfc);
+    }
+}

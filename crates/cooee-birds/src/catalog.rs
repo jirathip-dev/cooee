@@ -3,6 +3,7 @@
 use cooee_core::BirdSpecies;
 use serde::{Deserialize, Serialize};
 
+mod avatar;
 mod paints;
 
 #[cfg(test)]

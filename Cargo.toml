@@ -5,6 +5,7 @@ members = [
     "crates/cooee-birds",
     "crates/cooee-server",
     "crates/cooee-ffi",
+    "crates/cooee-desktop",
     "crates/cooee",
 ]
 
@@ -18,6 +19,7 @@ publish = false
 cooee-core = { path = "crates/cooee-core" }
 cooee-birds = { path = "crates/cooee-birds" }
 cooee-server = { path = "crates/cooee-server" }
+cooee-ffi = { path = "crates/cooee-ffi" }
 # Pairing and connectors (#3): base64url passkey fields, PKCE pairs, Gmail bodies, P-256 ES256 passkey signatures and the pairing link's QR code.
 base64 = "=0.22.1"
 p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
@@ -59,6 +61,11 @@ uniffi = "=0.33.0"
 reqwest = { version = "=0.13.5", default-features = false }
 # The birds' GPU (cooee-birds, and cooee-ffi's CAMetalLayer surface).
 wgpu = "=31.0.1"
+# The GPUI desktop (#10, `crates/cooee-desktop`, macOS): Zed's GPUI, its platform backend (shaders compiled at
+# launch, so building needs no Metal toolchain), and `image` for the frames the wgpu birds hand GPUI (GPUI's own).
+gpui = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders"] }
+image = { version = "0.25.1", default-features = false }
 
 [profile.dev]
 debug = "line-tables-only"

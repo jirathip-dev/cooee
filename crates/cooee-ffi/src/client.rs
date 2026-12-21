@@ -9,6 +9,7 @@ mod rules;
 mod settings;
 mod terminals;
 mod threads;
+mod typed;
 mod voice;
 
 pub use terminals::{TerminalListener, TerminalSubscription};

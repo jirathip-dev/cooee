@@ -39,6 +39,18 @@ pub struct File {
     pub data: String,
 }
 
+impl File {
+    /// Encodes `data` as standard padded base64 for upload with `name`.
+    #[must_use]
+    pub fn from_bytes(name: String, data: &[u8]) -> Self {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        Self {
+            name,
+            data: STANDARD.encode(data),
+        }
+    }
+}
+
 /// A new thread: its agent (or persona `profile`), folder, first message and how it runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Start {

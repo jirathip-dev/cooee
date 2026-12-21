@@ -1,0 +1,57 @@
+use cooee_core::BirdSpecies;
+use serde_json::json;
+
+use super::*;
+
+fn thread(id: &str, persona: &str, state: &str, at: u64, unread: bool) -> serde_json::Value {
+    json!({"id": id, "title": format!("{id} title"), "agent": "codex", "account": "", "profile": "",
+        "persona": persona, "persona_name": persona.to_uppercase(), "persona_role": "", "folder": "/tmp",
+        "state": state, "last": format!("{id} last"), "at": at, "unread": unread, "unseen": u8::from(unread),
+        "archived": id == "old", "setup": false})
+}
+
+fn persona(id: &str, role: &str, pinned: bool, unread: usize) -> serde_json::Value {
+    json!({"id": id, "name": id.to_uppercase(), "role": role, "pinned": pinned, "unread": unread,
+        "character": "", "instructions": "", "folder": "", "agent": "codex", "model": "", "effort": "",
+        "main": if id == "chief" { "c1" } else { "" }, "avatar": if id == "ana" { "bird-wren-1" } else { "" }})
+}
+
+fn home() -> Home {
+    serde_json::from_value(json!({
+        "threads": [
+            thread("a1", "ana", "working", 50_000, true),
+            thread("a2", "ana", "blocked", 10_000, false),
+            thread("c1", "chief", "done", 70_000, false),
+            thread("old", "ana", "done", 90_000, true),
+        ],
+        "personas": [persona("ana", "", true, 1), persona("chief", "chief", false, 0), persona("zed", "", false, 0)],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn rows_are_the_open_chats_newest_first_toned_by_state() {
+    let s = Sidebar::new(&home(), 130_000);
+    let ids: Vec<_> = s.rows.iter().map(|r| r.thread.as_str()).collect();
+    assert_eq!(ids, ["c1", "a1", "a2"]);
+    let a1 = &s.rows[1];
+    assert_eq!(
+        (a1.name.as_str(), a1.lane, a1.time.as_str()),
+        ("ANA", Lane::Working, "1m")
+    );
+    assert!(a1.unread);
+    assert_eq!(a1.bird, BirdLook::new(BirdSpecies::Wren, 1));
+}
+
+#[test]
+fn pinned_are_chief_first_then_pinned_personas_showing_their_busiest_lane() {
+    let s = Sidebar::new(&home(), 130_000);
+    let ids: Vec<_> = s.pinned.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["chief", "ana"]);
+    assert!(s.pinned[0].chief && !s.pinned[0].unread);
+    assert_eq!(s.pinned[0].thread.as_deref(), Some("c1"));
+    assert_eq!(s.pinned[0].bird.species, BirdSpecies::Galah);
+    let ana = &s.pinned[1];
+    assert_eq!((ana.lane, ana.unread), (Lane::Needs, true));
+    assert_eq!(ana.thread.as_deref(), Some("a1"));
+}

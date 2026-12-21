@@ -1,0 +1,24 @@
+[package]
+name = "cooee-desktop"
+description = "cooee's GPUI desktop client: the Grokbot sessions sidebar, streaming chat, typed cards and live wgpu birds, all in Rust."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cooee-birds.workspace = true
+cooee-core.workspace = true
+cooee-ffi.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# GPUI's window runs on macOS (the acceptance target); elsewhere the binary says so and the view models still build
+# and test, so Linux CI needs no X11/Wayland libraries.
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+image.workspace = true
+
+[lints]
+workspace = true

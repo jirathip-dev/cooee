@@ -14,6 +14,9 @@ allow = [
     "Zlib",
 ]
 exceptions = [
+    { allow = ["MPL-2.0"], crate = "cbindgen" },
+    { allow = ["MPL-2.0"], crate = "dwrote" },
+    { allow = ["MPL-2.0"], crate = "option-ext" },
     { allow = ["MPL-2.0"], crate = "uniffi" },
     { allow = ["MPL-2.0"], crate = "uniffi_bindgen" },
     { allow = ["MPL-2.0"], crate = "uniffi_core" },
@@ -31,9 +34,35 @@ wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
     { crate = "base64@0.22.1", reason = "workspace pins 0.22.1 while reqwest/hyper-tls transitively pulls 0.23.1" },
+    { crate = "font-types@0.11.3", reason = "gpui and resvg/usvg transitively pull 0.11 and 0.12" },
+    { crate = "fontdb@0.23.0", reason = "gpui and resvg/usvg transitively pull 0.23 and 0.24" },
+    { crate = "foreign-types@0.3.2", reason = "native-tls and core-graphics/gpui transitively pull 0.3 and 0.5" },
+    { crate = "foreign-types-shared@0.1.1", reason = "foreign-types 0.3 and 0.5 pull 0.1 and 0.3" },
+    { crate = "getrandom@0.3.4", reason = "gpui and workspace dependencies transitively pull 0.3 and 0.4" },
+    { crate = "harfrust@0.5.2", reason = "gpui text shaping dependencies transitively pull 0.5 and 0.12" },
     { crate = "hashbrown@0.16.1", reason = "rusqlite/wgpu transitively pulls both 0.16 and 0.17" },
+    { crate = "heck@0.4.1", reason = "gpui/cbindgen and clap/uniffi transitively pull 0.4 and 0.5" },
+    { crate = "miniz_oxide@0.8.9", reason = "image/png and flate2 transitively pull 0.8 and 0.9" },
+    { crate = "objc2@0.5.3", reason = "gpui_platform_apple and wgpu/accesskit transitively pull 0.5 and 0.6" },
+    { crate = "objc2-app-kit@0.2.2", reason = "gpui_platform_apple and accesskit_macos transitively pull 0.2 and 0.3" },
+    { crate = "objc2-foundation@0.2.2", reason = "gpui_platform_apple and accesskit_macos transitively pull 0.2 and 0.3" },
+    { crate = "pollster@0.4.0", reason = "gpui_platform pulls 0.4 while cooee-birds uses 1.0" },
+    { crate = "r-efi@5.3.0", reason = "gpui transitive deps pull 5.3 and 7.2" },
+    { crate = "rand_core@0.9.5", reason = "gpui and workspace crypto deps transitively pull 0.9 and 0.10" },
+    { crate = "read-fonts@0.37.0", reason = "gpui/resvg/harfrust transitively pull 0.37, 0.41, and 0.47" },
+    { crate = "read-fonts@0.41.0", reason = "gpui/resvg/harfrust transitively pull 0.37, 0.41, and 0.47" },
     { crate = "rustc-hash@1.1.0", reason = "wgpu/naga and uniffi transitively pull 1.1 and 2.1" },
+    { crate = "serde_spanned@0.6.9", reason = "cbindgen (via gpui_platform_apple) pulls toml 0.8 / serde_spanned 0.6 while workspace uses 1.x" },
+    { crate = "skrifa@0.40.0", reason = "gpui/resvg/harfrust transitively pull 0.40, 0.44, and 0.50" },
+    { crate = "skrifa@0.44.0", reason = "gpui/resvg/harfrust transitively pull 0.40, 0.44, and 0.50" },
+    { crate = "spin@0.9.9", reason = "gpui and workspace dependencies transitively pull 0.9 and 0.10" },
     { crate = "syn@2.0.119", reason = "proc-macro dependencies pull both syn 2 and syn 3" },
+    { crate = "toml@0.8.23", reason = "cbindgen (via gpui_platform_apple) pulls toml 0.8 while workspace uses 1.2" },
+    { crate = "toml_datetime@0.6.11", reason = "cbindgen (via gpui_platform_apple) pulls toml 0.8 / toml_datetime 0.6 while workspace uses 1.1" },
+    { crate = "toml_edit@0.22.27", reason = "cbindgen (via gpui_platform_apple) pulls toml_edit 0.22 while workspace uses 0.25" },
+    { crate = "windows-link@0.2.1", reason = "gpui_platform transitive windows deps pull 0.2 and 0.101" },
+    { crate = "windows-sys@0.61.2", reason = "gpui_platform transitive windows deps pull 0.61 and 0.101" },
+    { crate = "winnow@0.7.15", reason = "cbindgen (via gpui_platform_apple) pulls toml_edit 0.22 / winnow 0.7 while workspace uses 1.0" },
 ]
 
 [sources]
