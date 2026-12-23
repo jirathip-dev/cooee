@@ -29,15 +29,18 @@ public final class SettingsModel {
 
     @ObservationIgnored internal let service: PanelService?
     @ObservationIgnored private let deviceKey: @Sendable (URL) throws -> DeviceKey
+    @ObservationIgnored private let ownerConfirm: @Sendable (String) async -> Bool
     @ObservationIgnored private var loginPoll: Task<Void, Never>?
     @ObservationIgnored internal var flowPoll: Task<Void, Never>?
 
     public init(
         service: PanelService?,
-        deviceKey: @escaping @Sendable (URL) throws -> DeviceKey = { try DeviceKeychain(server: $0).key() }
+        deviceKey: @escaping @Sendable (URL) throws -> DeviceKey = { try DeviceKeychain(server: $0).key() },
+        ownerConfirm: @escaping @Sendable (String) async -> Bool = Owner.confirm
     ) {
         self.service = service
         self.deviceKey = deviceKey
+        self.ownerConfirm = ownerConfirm
     }
 
     /// Number of connected servers that currently have an account needing sign-in (amber badge in Settings menu).
@@ -185,11 +188,11 @@ public final class SettingsModel {
         do {
             let assertion: Assertion?
             if service.serverURL != nil {
-                guard await Owner.confirm("Approve pairing for \(ask.label)") else {
-                    problem = PasskeyError.notConfirmed.errorDescription
-                    return
-                }
-                assertion = try await Passkey.prove(using: deviceKey, on: service)
+                assertion = try await Passkey.prove(
+                    using: deviceKey,
+                    on: service,
+                    reason: "Approve pairing for \(ask.label)",
+                    confirm: ownerConfirm)
             } else {
                 assertion = nil
             }
@@ -254,8 +257,11 @@ public final class SettingsModel {
         defer { busy = false }
         do {
             if service.serverURL != nil {
-                guard await Owner.confirm("Register this device's passkey") else { return }
-                _ = try await Passkey.prove(using: deviceKey, on: service)
+                guard await ownerConfirm("Register this device's passkey") else {
+                    problem = PasskeyError.notConfirmed.errorDescription
+                    return
+                }
+                try await Passkey.register(using: deviceKey, on: service)
             }
             passkeys = try await service.passkeys()
             problem = nil

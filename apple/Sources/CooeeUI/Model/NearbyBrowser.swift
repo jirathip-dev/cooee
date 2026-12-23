@@ -26,9 +26,9 @@ public final class NearbyBrowser {
 
     public func start() {
         guard browser == nil else { return }
-        let params = NWParameters()
+        let params = NWParameters.tcp
         params.includePeerToPeer = true
-        let nw = NWBrowser(for: .bonjour(type: "_cooee._tcp", domain: nil), using: params)
+        let nw = NWBrowser(for: .bonjourWithTXTRecord(type: "_cooee._tcp", domain: nil), using: params)
         nw.stateUpdateHandler = { [weak self] state in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -36,7 +36,7 @@ public final class NearbyBrowser {
             }
         }
         nw.browseResultsChangedHandler = { [weak self] results, _ in
-            let parsed = results.compactMap(Self.mac(from:)).sorted { $0.name < $1.name }
+            let parsed = Self.deduplicated(results.compactMap(Self.mac(from:)))
             Task { @MainActor [weak self] in
                 self?.found = parsed
             }
@@ -51,12 +51,39 @@ public final class NearbyBrowser {
         browsing = false
     }
 
-    private nonisolated static func mac(from result: NWBrowser.Result) -> NearbyMac? {
-        guard case .service(let name, _, let domain, _) = result.endpoint else { return nil }
-        let host = name.lowercased().replacing(" ", with: "-")
-        let cleanDomain = domain.hasSuffix(".") ? String(domain.dropLast()) : domain
-        let suffix = cleanDomain.isEmpty ? "local" : cleanDomain
-        let url = "https://\(host).\(suffix):4747"
-        return NearbyMac(id: "\(name).\(suffix)", name: name, url: url)
+    internal nonisolated static func mac(from result: NWBrowser.Result) -> NearbyMac? {
+        let serviceName: String? =
+            if case .service(let name, _, _, _) = result.endpoint { name } else { nil }
+        return mac(from: result.metadata, fallbackName: serviceName)
+    }
+
+    internal nonisolated static func mac(
+        from metadata: NWBrowser.Result.Metadata,
+        fallbackName: String? = nil
+    ) -> NearbyMac? {
+        guard case .bonjour(let txt) = metadata,
+            let rawURL = txt["url"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+            let parsed = URL(string: rawURL),
+            parsed.scheme?.lowercased() == "https",
+            let host = parsed.host(), !host.isEmpty
+        else { return nil }
+        let txtName = txt["name"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let serviceName = fallbackName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayName =
+            (txtName?.isEmpty == false ? txtName : nil)
+            ?? (serviceName?.isEmpty == false ? serviceName : nil)
+            ?? host
+        return NearbyMac(id: rawURL, name: displayName, url: rawURL)
+    }
+
+    internal nonisolated static func deduplicated(_ items: [NearbyMac]) -> [NearbyMac] {
+        var seen: Set<String> = []
+        var unique: [NearbyMac] = []
+        for mac in items.sorted(by: { ($0.name, $0.url) < ($1.name, $1.url) }) {
+            if seen.insert(mac.url).inserted {
+                unique.append(mac)
+            }
+        }
+        return unique
     }
 }

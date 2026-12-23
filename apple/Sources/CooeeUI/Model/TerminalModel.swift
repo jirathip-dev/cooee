@@ -124,6 +124,7 @@ public final class TerminalModel {
 
     @ObservationIgnored private let service: PanelService?
     @ObservationIgnored private let deviceKey: @Sendable (URL) throws -> DeviceKey
+    @ObservationIgnored private let ownerConfirm: @Sendable (String) async -> Bool
     @ObservationIgnored private var subscription: TerminalSubscription?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     /// Bumped on every detach so a superseded watch's late events are dropped.
@@ -131,10 +132,12 @@ public final class TerminalModel {
 
     public init(
         service: PanelService?,
-        deviceKey: @escaping @Sendable (URL) throws -> DeviceKey = { try DeviceKeychain(server: $0).key() }
+        deviceKey: @escaping @Sendable (URL) throws -> DeviceKey = { try DeviceKeychain(server: $0).key() },
+        ownerConfirm: @escaping @Sendable (String) async -> Bool = Owner.confirm
     ) {
         self.service = service
         self.deviceKey = deviceKey
+        self.ownerConfirm = ownerConfirm
     }
 
     public var activeShell: TerminalShellInfo? {
@@ -254,8 +257,11 @@ public final class TerminalModel {
         do {
             let assertion: Assertion
             if service.serverURL != nil {
-                guard await Owner.confirm("Unlock Shed Terminal") else { return }
-                assertion = try await Passkey.prove(using: deviceKey, on: service)
+                assertion = try await Passkey.prove(
+                    using: deviceKey,
+                    on: service,
+                    reason: "Unlock Shed Terminal",
+                    confirm: ownerConfirm)
             } else {
                 assertion = Assertion(id: "", client: "", auth: "", sig: "")
             }

@@ -67,7 +67,9 @@ internal struct QRScannerView: View {
 
     private final class QRController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
         private let session = AVCaptureSession()
+        private let sessionQueue = DispatchQueue(label: "dev.cooee.qr.session", qos: .userInitiated)
         private let onScan: (String) -> Void
+        private var preview: AVCaptureVideoPreviewLayer?
         private var scanned = false
 
         init(onScan: @escaping (String) -> Void) {
@@ -90,16 +92,24 @@ internal struct QRScannerView: View {
             session.addOutput(output)
             output.setMetadataObjectsDelegate(self, queue: .main)
             output.metadataObjectTypes = [.qr]
-            let preview = AVCaptureVideoPreviewLayer(session: session)
-            preview.frame = view.bounds
-            preview.videoGravity = .resizeAspectFill
-            view.layer.addSublayer(preview)
-            DispatchQueue.global(qos: .userInitiated).async { [session] in session.startRunning() }
+            let layer = AVCaptureVideoPreviewLayer(session: session)
+            layer.frame = view.bounds
+            layer.videoGravity = .resizeAspectFill
+            view.layer.addSublayer(layer)
+            preview = layer
+            sessionQueue.async { [session] in session.startRunning() }
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            preview?.frame = view.bounds
         }
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            if session.isRunning { session.stopRunning() }
+            sessionQueue.async { [session] in
+                if session.isRunning { session.stopRunning() }
+            }
         }
 
         nonisolated func metadataOutput(
@@ -113,7 +123,9 @@ internal struct QRScannerView: View {
             Task { @MainActor [weak self] in
                 guard let self, !self.scanned else { return }
                 self.scanned = true
-                self.session.stopRunning()
+                self.sessionQueue.async { [session = self.session] in
+                    if session.isRunning { session.stopRunning() }
+                }
                 self.onScan(value)
             }
         }

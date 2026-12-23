@@ -118,7 +118,8 @@ extension ChatModel {
             var passkey: Assertion?
             if option.faceId {
                 if service.serverURL != nil {
-                    passkey = try await Passkey.prove(using: self.deviceKey, on: service)
+                    passkey = try await Passkey.prove(
+                        using: self.deviceKey, on: service, reason: "Answer \(ask.title)")
                 } else if await !Owner.confirm("Answer \(ask.title)") {
                     throw PasskeyError.notConfirmed
                 }
