@@ -45,6 +45,7 @@ public final class ChatModel: Identifiable {
 
     @ObservationIgnored internal let service: ChatService?
     @ObservationIgnored internal let deviceKey: KeyProvider
+    @ObservationIgnored public var onUnauthorized: (() -> Void)?
     @ObservationIgnored internal var queuedFiles: [String: [Attachment]] = [:]
     @ObservationIgnored private var epoch: UInt64 = 0
     @ObservationIgnored private var markedRead: UInt64 = 0
@@ -95,6 +96,8 @@ public final class ChatModel: Identifiable {
         problem ?? call.error ?? dictation.error ?? voiceNote.error
     }
 
+    internal var hasStreamSubscription: Bool { subscription != nil }
+
     /// Loads the page, follows the stream, and marks what is shown as read.
     public func open() async {
         guard let service else { return }
@@ -106,11 +109,20 @@ public final class ChatModel: Identifiable {
             guard epoch == current, !Task.isCancelled else { return }
             show(page)
             problem = nil
-            follow(service)
+            connection = .live
+            follow(service, epoch: current)
             await markReadIfNeeded(service)
         } catch {
             guard epoch == current, !Task.isCancelled else { return }
-            problem = error.localizedDescription
+            fail(error)
+        }
+    }
+
+    /// Surfaces `error`, and hands a 401 to the app so it unpairs.
+    private func fail(_ error: Error) {
+        problem = error.localizedDescription
+        if case let FfiError.Http(status, _) = error, status == 401 {
+            onUnauthorized?()
         }
     }
 
@@ -145,25 +157,43 @@ public final class ChatModel: Identifiable {
         listening = nil
     }
 
-    private func follow(_ service: ChatService) {
+    private func follow(_ service: ChatService, epoch: UInt64) {
         cancelStream()
         let ear = Ear()
-        subscription = try? service.events(threadId: id, since: cursor, listener: ear)
+        do {
+            subscription = try service.events(threadId: id, since: cursor, listener: ear)
+        } catch {
+            connection = .offline
+            fail(error)
+            return
+        }
         listening = Task { [weak self] in
             for await heard in ear.stream {
                 guard !Task.isCancelled else { break }
-                await self?.hear(heard)
+                await self?.hear(heard, epoch: epoch)
             }
         }
     }
 
     internal func hear(_ heard: Heard) async {
+        await hear(heard, epoch: epoch)
+    }
+
+    private func hear(_ heard: Heard, epoch: UInt64) async {
+        guard self.epoch == epoch else { return }
         switch heard {
         case .event(let event):
             apply(event)
             if case .item = event, let service { await markReadIfNeeded(service) }
         case .connection(let state): connection = state
-        case .end: break
+        case .end(let error):
+            cancelStream()
+            if let error {
+                connection = .offline
+                fail(error)
+            } else {
+                connection = reloading == nil ? .offline : .reconnecting
+            }
         }
     }
 

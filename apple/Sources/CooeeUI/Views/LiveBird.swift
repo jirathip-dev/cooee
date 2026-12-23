@@ -14,9 +14,29 @@ internal struct BirdTouchSignal: Equatable {
     let kind: BirdTouchKind
 }
 
+/// Weak proxy target for `CADisplayLink` so the display link never strongly retains `BirdDriver`.
+/// If `target` is deallocated without an explicit `stop()`, the next tick self-invalidates the link.
+@MainActor
+internal final class DisplayLinkProxy: NSObject {
+    weak var target: BirdDriver?
+
+    init(target: BirdDriver) {
+        self.target = target
+        super.init()
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        guard let target else {
+            link.invalidate()
+            return
+        }
+        target.tick(link)
+    }
+}
+
 /// Drives one Rust `BirdStage` (bird or voice waveform) from the display link.
 @MainActor
-internal final class BirdDriver: NSObject {
+internal final class BirdDriver {
     let layer = CAMetalLayer()
     let mode: StageMode
     var frame: StageFrame
@@ -27,12 +47,21 @@ internal final class BirdDriver: NSObject {
     private var lastTouchId: UInt64 = 0
     private var touchBoostUntil: CFTimeInterval = 0
 
+    internal var isRunning: Bool { link != nil }
+
     init(frame: StageFrame, mode: StageMode = .bird) {
         self.frame = frame
         self.mode = mode
-        super.init()
         layer.isOpaque = false
         layer.pixelFormat = .bgra8Unorm
+    }
+
+    isolated deinit {
+        stop()
+    }
+
+    func makeProxy() -> DisplayLinkProxy {
+        DisplayLinkProxy(target: self)
     }
 
     func resize(_ size: CGSize, scale: CGFloat) {
@@ -79,7 +108,7 @@ internal final class BirdDriver: NSObject {
         link.add(to: .main, forMode: .common)
     }
 
-    @objc func tick(_ link: CADisplayLink) {
+    func tick(_ link: CADisplayLink) {
         frame.elapsedSecs = Float(CACurrentMediaTime() - started)
         switch mode {
         case .bird:
@@ -109,6 +138,20 @@ internal final class BirdDriver: NSObject {
             driver.layer.frame = bounds
             driver.resize(bounds.size, scale: window?.screen.scale ?? 2)
         }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let driver else { return }
+            if window != nil {
+                let proxy = driver.makeProxy()
+                driver.attach(CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.tick)))
+                if bounds.width > 0, bounds.height > 0 {
+                    driver.resize(bounds.size, scale: window?.screen.scale ?? 2)
+                }
+            } else {
+                driver.stop()
+            }
+        }
     }
 
     internal struct LiveBird: UIViewRepresentable {
@@ -122,7 +165,6 @@ internal final class BirdDriver: NSObject {
             let driver = BirdDriver(frame: frame, mode: mode)
             view.driver = driver
             view.layer.addSublayer(driver.layer)
-            driver.attach(CADisplayLink(target: driver, selector: #selector(BirdDriver.tick)))
             return view
         }
 
@@ -145,7 +187,8 @@ internal final class BirdDriver: NSObject {
             super.viewDidMoveToWindow()
             guard let driver else { return }
             if window != nil {
-                driver.attach(displayLink(target: driver, selector: #selector(BirdDriver.tick)))
+                let proxy = driver.makeProxy()
+                driver.attach(displayLink(target: proxy, selector: #selector(DisplayLinkProxy.tick)))
             } else {
                 driver.stop()
             }

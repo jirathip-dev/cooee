@@ -12,10 +12,10 @@ use cooee_core::api::{
 use cooee_core::pairing::Assertion;
 use tokio::task::AbortHandle;
 
-use super::{Conn, CooeeClient, Reply, safe_path, success};
+use super::{Conn, CooeeClient, safe_path};
 use crate::models::{TerminalScreenInfo, TerminalShellInfo, TerminalUpdateInfo};
 use crate::sse::Parser;
-use crate::{FfiError, runtime};
+use crate::{FfiError, runtime, stream};
 
 /// What Swift implements to receive live terminal screen updates.
 #[uniffi::export(with_foreign)]
@@ -24,17 +24,53 @@ pub trait TerminalListener: Send + Sync {
     fn on_closed(&self, error: Option<FfiError>);
 }
 
+/// Cancel gate around a Swift [`TerminalListener`], running callbacks via [`runtime::blocking`]
+/// so a blocking listener never stalls the Tokio workers and `on_closed` runs at most once.
+struct TerminalGate {
+    inner: Arc<dyn TerminalListener>,
+    closed: AtomicBool,
+}
+
+impl TerminalGate {
+    fn new(inner: Arc<dyn TerminalListener>) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            closed: AtomicBool::new(false),
+        })
+    }
+
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+    }
+
+    fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
+    }
+
+    fn on_update(&self, update: TerminalUpdateInfo) {
+        if !self.is_closed() {
+            runtime::blocking(|| self.inner.on_update(update));
+        }
+    }
+
+    fn on_closed(&self, error: Option<FfiError>) {
+        if !self.closed.swap(true, Ordering::SeqCst) {
+            runtime::blocking(|| self.inner.on_closed(error));
+        }
+    }
+}
+
 /// A live terminal watch stream; cancelled by [`TerminalSubscription::cancel`] or on drop.
 #[derive(uniffi::Object)]
 pub struct TerminalSubscription {
     task: AbortHandle,
-    closed: Arc<AtomicBool>,
+    gate: Arc<TerminalGate>,
 }
 
 #[uniffi::export]
 impl TerminalSubscription {
     pub fn cancel(&self) {
-        self.closed.store(true, Ordering::SeqCst);
+        self.gate.close();
         self.task.abort();
     }
 }
@@ -62,44 +98,29 @@ fn decode_frame(name: &str, data: &str) -> Option<Frame> {
     }
 }
 
-async fn pump_terminal(
-    conn: Conn,
-    path: String,
-    listener: Arc<dyn TerminalListener>,
-    closed: Arc<AtomicBool>,
-) {
-    let err = read_terminal(conn, path, &listener, &closed).await;
-    if !closed.swap(true, Ordering::SeqCst) {
-        listener.on_closed(err);
-    }
+async fn pump_terminal(conn: Conn, path: String, gate: Arc<TerminalGate>) {
+    let err = read_terminal(conn, path, &gate).await;
+    gate.on_closed(err);
 }
 
-async fn read_terminal(
-    conn: Conn,
-    path: String,
-    listener: &Arc<dyn TerminalListener>,
-    closed: &Arc<AtomicBool>,
-) -> Option<FfiError> {
-    let mut response = match conn.request(reqwest::Method::GET, &path).send().await {
+async fn read_terminal(conn: Conn, path: String, gate: &TerminalGate) -> Option<FfiError> {
+    let mut response = match stream::open(conn.request(reqwest::Method::GET, &path)).await {
         Ok(r) => r,
-        Err(e) => return Some(FfiError::from(e)),
+        Err(e) => return Some(e),
     };
-    let status = response.status().as_u16();
-    if !success(status) {
-        let headers = response.headers().clone();
-        let body = response.bytes().await.unwrap_or_default();
-        return Some(Reply::refusal(status, &headers, &body));
-    }
     let mut parser = Parser::new("");
-    while let Ok(Some(chunk)) = response.chunk().await {
-        if closed.load(Ordering::SeqCst) {
+    loop {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => return None,
+            Err(e) => return Some(FfiError::from(e)),
+        };
+        if gate.is_closed() {
             return None;
         }
         for frame in parser.feed(&chunk) {
             match decode_frame(&frame.event, &frame.data) {
-                Some(Frame::Update(update)) if !closed.load(Ordering::SeqCst) => {
-                    listener.on_update(update);
-                }
+                Some(Frame::Update(update)) => gate.on_update(update),
                 Some(Frame::Locked) => {
                     return Some(FfiError::Http {
                         status: 403,
@@ -111,7 +132,6 @@ async fn read_terminal(
             }
         }
     }
-    None
 }
 
 #[uniffi::export]
@@ -224,11 +244,17 @@ impl CooeeClient {
     ) -> Result<Arc<TerminalSubscription>, FfiError> {
         let path = safe_path("/terminals", &name, "/watch")?;
         let conn = self.conn.clone();
-        let closed = Arc::new(AtomicBool::new(false));
-        let task = runtime::spawn(pump_terminal(conn, path, listener, Arc::clone(&closed)))?;
-        Ok(Arc::new(TerminalSubscription {
-            task: task.abort_handle(),
-            closed,
-        }))
+        let gate = TerminalGate::new(listener);
+        let task = runtime::spawn(pump_terminal(conn, path, Arc::clone(&gate)))?;
+        let abort = task.abort_handle();
+        let watch = Arc::clone(&gate);
+        runtime::spawn(async move {
+            if task.await.is_err_and(|e| e.is_panic()) {
+                let why = "the terminal stream stopped: it panicked (a listener call?)".to_owned();
+                watch.on_closed(Some(FfiError::Local { why }));
+                watch.close();
+            }
+        })?;
+        Ok(Arc::new(TerminalSubscription { task: abort, gate }))
     }
 }

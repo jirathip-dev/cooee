@@ -8,7 +8,7 @@ use axum::body::Bytes;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use cooee_core::api::{Approve, Message, QueuedRef, codec};
+use cooee_core::api::{Approve, Message, ModelPick, QueuedRef, codec};
 use cooee_core::pairing::{Assertion, NewPasskey};
 use cooee_ffi::FfiError;
 use cooee_ffi::models::{ItemBody, Tone, ToolStatus};
@@ -35,6 +35,24 @@ async fn unqueue(body: Bytes) -> impl IntoResponse {
     let q: QueuedRef = codec::decode(&body).unwrap();
     let left = format!(r#"[{{"text":"kept","random_id":"{}x"}}]"#, q.random_id);
     ([(header::CONTENT_TYPE, codec::CONTENT_TYPE)], left)
+}
+
+async fn pick_model(body: Bytes) -> impl IntoResponse {
+    let p: ModelPick = codec::decode(&body).unwrap();
+    let model = if p.model.is_empty() {
+        "default"
+    } else {
+        p.model.as_str()
+    };
+    let effort = match p.effort.as_deref() {
+        None => "kept",
+        Some("") => "default",
+        Some(e) => e,
+    };
+    let item = format!(
+        r#"{{"id":3,"at":2,"kind":"note","text":"model {model} · effort {effort} from the next start"}}"#
+    );
+    ([(header::CONTENT_TYPE, codec::CONTENT_TYPE)], item)
 }
 
 async fn register(body: Bytes) -> impl IntoResponse {
@@ -65,6 +83,7 @@ async fn fake() -> String {
         .route("/api/v1/threads/t1/messages", get(|| async { json(PAGE) }))
         .route("/api/v1/threads/t1/send", post(send))
         .route("/api/v1/threads/t1/unqueue", post(unqueue))
+        .route("/api/v1/threads/t1/model", post(pick_model))
         .route("/api/v1/threads/t1/cancel", post(|| async { json("null") }))
         .route(
             "/api/v1/passkey/challenge",
@@ -100,6 +119,27 @@ async fn sessions_a_page_a_send_a_queue_and_a_stop() {
     assert_eq!(sent.text.as_deref(), Some("hi"));
     let left = c.unqueue("t1".into(), "r2".into()).await.unwrap();
     assert_eq!(left[0].random_id, "r2x");
+    let picked = c
+        .pick_model("t1".into(), "gpt-5.5".into(), Some(String::new()))
+        .await
+        .unwrap();
+    assert!(matches!(
+        picked.body,
+        ItemBody::Note { ref text } if text == "model gpt-5.5 · effort default from the next start"
+    ));
+    let kept = c
+        .pick_model("t1".into(), "gpt-5.5".into(), None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        kept.body,
+        ItemBody::Note { ref text } if text == "model gpt-5.5 · effort kept from the next start"
+    ));
+    assert!(
+        c.pick_model("../x".into(), "gpt-5.5".into(), None)
+            .await
+            .is_err()
+    );
     c.stop("t1".into()).await.unwrap();
     assert!(c.stop("../x".into()).await.is_err());
 }

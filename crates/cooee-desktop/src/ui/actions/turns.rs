@@ -133,7 +133,7 @@ impl Desk {
             "model",
             ModelPick {
                 model,
-                effort: String::new(),
+                effort: None,
             },
             cx,
         );

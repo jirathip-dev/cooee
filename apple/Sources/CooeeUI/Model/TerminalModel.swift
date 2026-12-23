@@ -126,6 +126,8 @@ public final class TerminalModel {
     @ObservationIgnored private let deviceKey: @Sendable (URL) throws -> DeviceKey
     @ObservationIgnored private var subscription: TerminalSubscription?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
+    /// Bumped on every detach so a superseded watch's late events are dropped.
+    @ObservationIgnored internal private(set) var watch: UInt64 = 0
 
     public init(
         service: PanelService?,
@@ -269,6 +271,7 @@ public final class TerminalModel {
     }
 
     public func detach() {
+        watch &+= 1
         subscription?.cancel()
         subscription = nil
         watchTask?.cancel()
@@ -277,22 +280,32 @@ public final class TerminalModel {
 
     private func attach(_ name: String) async {
         detach()
+        let current = watch
         await refreshSnapshot(name)
-        guard let service, !locked else { return }
+        guard let service, !locked, watch == current else { return }
         let ear = TerminalEar()
         guard let sub = try? service.watchTerminal(name: name, listener: ear) else { return }
         subscription = sub
         watchTask = Task { [weak self] in
             for await event in ear.stream {
-                guard let self else { return }
-                switch event {
-                case .update(let update):
-                    self.screen.apply(update)
-                case .closed(let err):
-                    if let err { self.handleError(err) }
-                    return
-                }
+                guard !Task.isCancelled, let self, self.hear(event, watch: current) else { return }
             }
+        }
+    }
+
+    /// Folds one event of watch `id` in; drops it once that watch is superseded. Returns whether to keep listening.
+    @discardableResult
+    internal func hear(_ event: TerminalHeard, watch id: UInt64) -> Bool {
+        guard watch == id else { return false }
+        switch event {
+        case .update(let update):
+            screen.apply(update)
+            return true
+        case .closed(let err):
+            subscription = nil
+            watchTask = nil
+            if let err { handleError(err) }
+            return false
         }
     }
 

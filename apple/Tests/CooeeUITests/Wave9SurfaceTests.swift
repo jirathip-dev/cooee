@@ -77,6 +77,9 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
         try await base.answer(thread: thread, item: item, option: option, value: value, passkey: passkey)
     }
     func markRead(thread: String, item: UInt64) async throws { try await base.markRead(thread: thread, item: item) }
+    func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {
+        try await base.pickModel(thread: thread, model: model, effort: effort)
+    }
     func events(threadId: String, since: String, listener: EventListener) throws -> Subscription {
         try base.events(threadId: threadId, since: since, listener: listener)
     }

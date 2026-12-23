@@ -213,3 +213,113 @@ async fn terminal_watch_locked_event_delivers_http_403() {
         Some(FfiError::Http { status: 403, .. })
     ));
 }
+
+struct PanickingRecorder {
+    error: Mutex<Option<FfiError>>,
+    done: tokio::sync::Notify,
+}
+
+impl TerminalListener for PanickingRecorder {
+    #[allow(
+        clippy::panic,
+        reason = "test verifies panic guard on foreign listener"
+    )]
+    fn on_update(&self, _: TerminalUpdateInfo) {
+        panic!("swift listener panicked");
+    }
+    fn on_closed(&self, error: Option<FfiError>) {
+        *self.error.lock().unwrap() = error;
+        self.done.notify_one();
+    }
+}
+
+async fn watch_result(
+    c: &cooee_ffi::client::CooeeClient,
+    name: &str,
+) -> (Vec<TerminalUpdateInfo>, Option<FfiError>) {
+    let rec = Arc::new(Recorder {
+        updates: Mutex::new(Vec::new()),
+        error: Mutex::new(None),
+        done: tokio::sync::Notify::new(),
+    });
+    let _sub = c.watch_terminal(name.into(), rec.clone()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), rec.done.notified())
+        .await
+        .unwrap();
+    let updates = rec.updates.lock().unwrap().clone();
+    let error = rec.error.lock().unwrap().clone();
+    (updates, error)
+}
+
+async fn terminal_fault_server() -> String {
+    use axum::body::{Body, Bytes};
+    use axum::http::StatusCode;
+    use futures_util::stream;
+
+    let app = Router::new()
+        .route(
+            "/api/v1/terminals/broken/watch",
+            get(|| async {
+                use futures_util::stream::StreamExt;
+                let first = stream::once(async {
+                    Ok::<_, std::io::Error>(Bytes::from_static(
+                        b"event: screen\ndata: {\"full\":true,\"rows\":1,\"cols\":80,\"cursor_row\":0,\"cursor_col\":0,\"lines\":[{\"row\":0,\"text\":\"ok\"}]}\n\n",
+                    ))
+                });
+                let fail = stream::once(async {
+                    tokio::task::yield_now().await;
+                    Err(std::io::Error::other("mid-stream disconnect"))
+                });
+                (
+                    [(header::CONTENT_TYPE, "text/event-stream")],
+                    Body::from_stream(first.chain(fail)),
+                )
+            }),
+        )
+        .route(
+            "/api/v1/terminals/huge-err/watch",
+            get(|| async {
+                (
+                    StatusCode::FORBIDDEN,
+                    [("cooee-error", "1")],
+                    vec![b'x'; 1 << 20],
+                )
+            }),
+        )
+        .route(
+            "/api/v1/terminals/owner-1/watch",
+            get(|| async { ([(header::CONTENT_TYPE, "text/event-stream")], TERM_SSE) }),
+        );
+    serve(app).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn terminal_watch_surfaces_chunk_errors_and_caps_refusals() {
+    let c = client(&terminal_fault_server().await, Some("tok"));
+    let (updates, err) = watch_result(&c, "broken").await;
+    assert_eq!(updates.len(), 1);
+    assert!(matches!(err, Some(FfiError::Network { .. })));
+
+    let (_, huge_err) = watch_result(&c, "huge-err").await;
+    assert!(matches!(
+        huge_err,
+        Some(FfiError::Http { status: 403, ref text }) if text.len() <= (64 << 10) && !text.is_empty()
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn terminal_watch_guards_panicking_foreign_listener() {
+    let c = client(&terminal_fault_server().await, Some("tok"));
+    let fragile = Arc::new(PanickingRecorder {
+        error: Mutex::new(None),
+        done: tokio::sync::Notify::new(),
+    });
+    let _sub = c.watch_terminal("owner-1".into(), fragile.clone()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), fragile.done.notified())
+        .await
+        .unwrap();
+    assert!(matches!(
+        &*fragile.error.lock().unwrap(),
+        Some(FfiError::Local { .. })
+    ));
+}

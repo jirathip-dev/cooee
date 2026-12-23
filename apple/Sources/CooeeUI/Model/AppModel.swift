@@ -71,68 +71,6 @@ public final class AppModel {
         self.terminalModel = TerminalModel(service: panel)
     }
 
-    /// Creates the app model backed by `credentials` (Keychain in the app, in-memory in tests),
-    /// persisting future pairing/unpairing changes there.
-    public static func launch(
-        arguments: [String],
-        environment: [String: String],
-        credentials: CredentialStore,
-        device: String
-    ) -> AppModel {
-        let saved = credentials.load()
-        let model = launch(
-            arguments: arguments,
-            environment: environment,
-            savedURL: saved?.url,
-            savedToken: saved?.token,
-            device: device
-        )
-        model.onCredentialsChange = { url, token in
-            if let url, let token {
-                credentials.save(StoredServer(url: url, token: token))
-            } else {
-                credentials.clear()
-            }
-        }
-        return model
-    }
-
-    /// Creates the app model for launch: `-fixtures` uses demo data, a configured server builds a client for
-    /// `CooeeClient` (surfacing any setup error instead of silently hiding it), and an unpaired app stays unpaired.
-    public static func launch(
-        arguments: [String],
-        environment: [String: String],
-        savedURL: String?,
-        savedToken: String?,
-        device: String
-    ) -> AppModel {
-        let mode = flag("-look", in: arguments).flatMap(LookMode.init(rawValue:)) ?? .modern
-        if arguments.contains("-fixtures") {
-            return AppModel(service: FixtureService(), mode: mode, device: device)
-        }
-        let envURL = nonEmpty(environment["COOEE_SERVER"])
-        let envToken = nonEmpty(environment["COOEE_TOKEN"])
-        let saved = nonEmpty(savedURL)
-        guard let url = envURL ?? saved else {
-            return AppModel(service: nil, mode: mode, device: device)
-        }
-        // Only attach a saved token when talking to the saved server it belongs to.
-        let token = envToken ?? (saved != nil && url == saved ? nonEmpty(savedToken) : nil)
-        do {
-            let client = try CooeeClient(server: Server(url: url, token: token), device: device, retryMs: 2000)
-            return AppModel(service: client, mode: mode, device: device)
-        } catch {
-            return AppModel(
-                service: nil, mode: mode,
-                problem: "That server address isn't valid (\(url)): \(error.localizedDescription)", device: device)
-        }
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return value
-    }
-
     private static func isUnauthorized(_ error: Error) -> Bool {
         if case let FfiError.Http(status, _) = error, status == 401 { return true }
         return false
@@ -148,7 +86,9 @@ public final class AppModel {
             let client = try CooeeClient(server: Server(url: url, token: token), device: deviceName, retryMs: 2000)
             stopHomeStream()
             serviceGeneration &+= 1
+            closeChats()
             service = client
+            connection = .live
             sessions = Sessions(pinned: [], rows: [], personas: [])
             settingsModel = SettingsModel(service: client)
             terminalModel = TerminalModel(service: client)
@@ -166,18 +106,25 @@ public final class AppModel {
     public func unpair() {
         stopHomeStream()
         serviceGeneration &+= 1
-        chat?.close()
-        chat = nil
-        pendingChat = nil
-        newChat = nil
-        showPanel = false
+        closeChats()
         service = nil
+        connection = .live
         problem = nil
         sessions = Sessions(pinned: [], rows: [], personas: [])
         settingsModel = SettingsModel(service: nil)
         terminalModel = TerminalModel(service: nil)
         panelModels.removeAll()
         onCredentialsChange?(nil, nil)
+    }
+
+    /// Closes the open, queued and new chats: they belong to the server being left.
+    private func closeChats() {
+        chat?.close()
+        chat = nil
+        pendingChat?.close()
+        pendingChat = nil
+        newChat = nil
+        showPanel = false
     }
 
     public func openSettings(_ section: SettingsSection = .look) {
@@ -214,6 +161,19 @@ public final class AppModel {
         }
     }
 
+    internal var hasHomeSubscription: Bool { subscription != nil }
+
+    internal func makeChat(id: String, title: String, persona: PersonaCard?, service: ChatService?) -> ChatModel {
+        let model = ChatModel(id: id, title: title, persona: persona, service: service)
+        let generation = serviceGeneration
+        // A late 401 from a chat on a server since replaced (re-paired or unpaired) must not clear the new pairing.
+        model.onUnauthorized = { [weak self] in
+            guard let self, self.serviceGeneration == generation else { return }
+            self.unpair()
+        }
+        return model
+    }
+
     /// Loads Sessions and Settings, then reloads Sessions whenever the home stream reports a change.
     public func start() async {
         guard let captured = service else { return }
@@ -225,13 +185,18 @@ public final class AppModel {
         do {
             let ear = Ear()
             subscription = try captured.homeChanges(listener: ear)
+            connection = .live
             listening = Task { [weak self] in
-                for await heard in ear.stream { await self?.hear(heard) }
+                for await heard in ear.stream {
+                    guard !Task.isCancelled else { break }
+                    await self?.hear(heard, generation: generation)
+                }
             }
         } catch {
             if Self.isUnauthorized(error) {
                 unpair()
             } else {
+                connection = .offline
                 problem = error.localizedDescription
             }
         }
@@ -244,11 +209,23 @@ public final class AppModel {
         listening = nil
     }
 
-    private func hear(_ heard: Heard) async {
+    internal func hear(_ heard: Heard) async {
+        await hear(heard, generation: serviceGeneration)
+    }
+
+    private func hear(_ heard: Heard, generation: UInt64) async {
+        guard serviceGeneration == generation else { return }
         switch heard {
         case .event: await refresh()
         case .connection(let state): connection = state
-        case .end: break
+        case .end(let error):
+            stopHomeStream()
+            if let error, Self.isUnauthorized(error) {
+                unpair()
+            } else {
+                connection = .offline
+                if let error { problem = error.localizedDescription }
+            }
         }
     }
 
@@ -275,7 +252,7 @@ public final class AppModel {
     public func open(_ row: SessionRow) {
         chat?.close()
         let persona = sessions.personas.first { $0.id == row.persona }
-        chat = ChatModel(id: row.id, title: row.title, persona: persona, service: service)
+        chat = makeChat(id: row.id, title: row.title, persona: persona, service: service)
     }
 
     /// Opens a pinned bird's newest chat, or a new one with it.
@@ -312,7 +289,7 @@ public final class AppModel {
             let id = try await captured.start(
                 persona: persona.id, agent: persona.agent, text: trimmed, randomId: key, files: [])
             guard serviceGeneration == generation, service === captured else { return false }
-            let next = ChatModel(id: id, title: persona.name, persona: persona, service: captured)
+            let next = makeChat(id: id, title: persona.name, persona: persona, service: captured)
             problem = nil
             if deferOpen {
                 pendingChat = next

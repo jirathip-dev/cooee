@@ -227,3 +227,28 @@ private final class StubPairingTransport: PairingTransport, @unchecked Sendable 
     await term.sendText("ls")
     #expect(term.locked)
 }
+
+@MainActor @Test func aSupersededTerminalWatchCannotLockOrDrawOverTheCurrentShell() async {
+    let service = FixtureService()
+    let term = TerminalModel(service: service)
+    await term.load()
+    let stale = term.watch
+    await term.select("coder · cooee")
+    #expect(term.watch != stale)
+    let shown = term.screen
+
+    // Late events from the replaced watch are dropped: no redraw, no lock, no detach.
+    let frame = TerminalUpdateInfo(
+        full: true, rows: 2, cols: 10, cursorRow: 0, cursorCol: 0,
+        lines: [TerminalLineInfo(row: 0, text: "stale")])
+    #expect(!term.hear(.update(frame), watch: stale))
+    #expect(!term.hear(.closed(FfiError.Http(status: 401, text: "")), watch: stale))
+    #expect(term.screen == shown && !term.locked && term.problem == nil)
+
+    // The current watch's 401 still locks the terminal.
+    let current = term.watch
+    #expect(term.hear(.update(frame), watch: current))
+    #expect(term.screen.lines.first == "stale")
+    #expect(!term.hear(.closed(FfiError.Http(status: 401, text: "")), watch: current))
+    #expect(term.locked)
+}

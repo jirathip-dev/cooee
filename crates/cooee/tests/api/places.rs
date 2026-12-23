@@ -68,9 +68,8 @@ fn folders_list_roots_and_make_a_new_folder() {
     assert_eq!(listing.roots.len(), 1);
     let made: PathBuf = cooee.post("/folders/new", &json!({ "parent": root, "name": "fresh" }));
     assert!(made.ends_with("fresh") && made.is_dir());
-    let extra = cooee.config.with_file_name("extra");
-    fs::create_dir_all(&extra).unwrap();
-    let r = cooee.send("POST", "/roots", &[], &json!({ "path": extra }));
+    // Not a scratch folder: `TMPDIR` may itself be inside the home folder.
+    let r = cooee.send("POST", "/roots", &[], &json!({ "path": "/" }));
     assert_eq!(
         r.status,
         400,

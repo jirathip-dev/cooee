@@ -120,6 +120,11 @@ public final class FixtureService: ChatService, @unchecked Sendable {
     public func registerPasskey(passkey: NewPasskey) async throws {}
     public func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {}
     public func markRead(thread: String, item: UInt64) async throws {}
+    public func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {
+        let m = model.isEmpty ? "default" : model
+        let e = effort.map { $0.isEmpty ? "default" : $0 } ?? "kept"
+        return Fixtures.item(100, .note(text: "model \(m) · effort \(e) from the next start"))
+    }
     public func events(threadId: String, since: String, listener: EventListener) throws -> Subscription {
         throw Unavailable()
     }

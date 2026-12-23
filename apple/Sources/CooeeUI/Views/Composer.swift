@@ -205,6 +205,12 @@ public struct Composer: View {
     }
 
     private func send() {
+        let text = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if chat.attached.isEmpty, text.lowercased() == "/new" {
+            chat.draft = ""
+            newChat()
+            return
+        }
         Task { await chat.submit() }
     }
 

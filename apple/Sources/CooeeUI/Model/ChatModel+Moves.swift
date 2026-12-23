@@ -3,15 +3,48 @@ import CooeeFFI
 import Foundation
 
 extension ChatModel {
-    /// Sends the draft, or queues it behind the turn while the agent works; a failure keeps it as the unsent
-    /// bubble.
+    /// Sends the draft, runs a slash command (`/model <model>`, `/stop`), or queues behind the turn while the agent
+    /// works; a send failure keeps the message as the unsent bubble.
     public func submit() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attached.isEmpty else { return }
+        if attached.isEmpty, let command = Commands.parse(text) {
+            await runParsed(command, rawDraft: draft)
+            return
+        }
         let message = KeptMessage(text: text, files: attached, randomId: randomID())
         draft = ""
         attached = []
         await deliver(message)
+    }
+
+    private func runParsed(_ command: ParsedCommand, rawDraft: String) async {
+        switch command {
+        case .stop:
+            draft = ""
+            await stop()
+        case .model(let model?):
+            draft = ""
+            if await !pickModel(model), draft.isEmpty {
+                draft = rawDraft
+            }
+        case .model(nil):
+            problem = "Enter a model name after /model (or /model default)."
+        }
+    }
+
+    /// Switches this thread's model (`POST /threads/{id}/model`; empty resets to the agent default). A `nil` effort
+    /// keeps the thread's saved effort; `""` resets it to the agent default.
+    @discardableResult
+    public func pickModel(_ model: String, effort: String? = nil) async -> Bool {
+        await attempt { service in
+            let item = try await service.pickModel(thread: self.id, model: model, effort: effort)
+            self.apply(.item(item: item))
+            if var current = self.persona {
+                current.model = model
+                self.persona = current
+            }
+        }
     }
 
     /// Sends the kept message again with its original attachments and key.
@@ -95,7 +128,8 @@ extension ChatModel {
         }
     }
 
-    /// Runs a picked command: `/stop` stops the turn; `/new` and `/model` are the app's.
+    /// Runs a picked no-argument command: `/stop` stops the turn; `/new` is handled by `Composer`; `/model <model>`
+    /// runs via `submit()` once its argument is typed.
     public func run(_ command: SlashCommand) async {
         draft = ""
         if command.name == "/stop" { await stop() }

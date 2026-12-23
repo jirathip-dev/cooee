@@ -70,7 +70,7 @@ extension AppModel {
             open(row)
         } else {
             chat?.close()
-            chat = ChatModel(id: id, title: "Chat", persona: nil, service: service)
+            chat = makeChat(id: id, title: "Chat", persona: nil, service: service)
         }
     }
 

@@ -156,20 +156,24 @@ impl Hub {
     }
 
     /// The owner's model and effort for thread `id` (#553 row 34): kept on the thread and said in it; they apply from the agent's next start.
-    pub fn pick(&self, id: &str, model: &str, effort: &str) -> Result<Item, HubError> {
+    /// `effort: None` keeps the thread's saved effort.
+    pub fn pick(&self, id: &str, model: &str, effort: Option<&str>) -> Result<Item, HubError> {
         let live = self.live(id)?;
         let mut live = lock(&live);
         self.offers(&live.meta.agent, &live.meta.account, model)?;
         model.clone_into(&mut live.meta.model);
-        effort.clone_into(&mut live.meta.effort);
+        if let Some(effort) = effort {
+            effort.clone_into(&mut live.meta.effort);
+        }
         self.save(&live)?;
+        let effort = live.meta.effort.clone();
         let say = |what: &str, pick: &str| {
             format!("{what} {}", if pick.is_empty() { "default" } else { pick })
         };
         let text = format!(
             "{} · {} from the next start",
             say("model", model),
-            say("effort", effort)
+            say("effort", &effort)
         );
         let item = live.chat.push(now(), 0, Body::Note { text });
         live.publish(self, vec![Change::Item(item.clone())])?;
@@ -234,5 +238,43 @@ impl Hub {
             live.publish(self, vec![Change::State(turn)])?;
         }
         Ok(applied)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{hub, scratch, seed};
+    use cooee_core::Body;
+
+    fn note(item: &cooee_core::Item) -> &str {
+        match &item.body {
+            Body::Note { text } => text,
+            other => panic!("not a note: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_model_pick_without_an_effort_keeps_the_threads_effort() {
+        let dir = scratch("pick-keeps-effort");
+        seed(&dir, "t", "");
+        let hub = hub(&dir);
+        let set = hub.pick("t", "gpt-5.5", Some("high")).unwrap();
+        assert_eq!(
+            note(&set),
+            "model gpt-5.5 · effort high from the next start"
+        );
+        let kept = hub.pick("t", "claude-sonnet-5-5", None).unwrap();
+        assert_eq!(
+            note(&kept),
+            "model claude-sonnet-5-5 · effort high from the next start"
+        );
+        let (meta, _) = hub.thread("t").unwrap();
+        assert_eq!(
+            (meta.model.as_str(), meta.effort.as_str()),
+            ("claude-sonnet-5-5", "high")
+        );
+        hub.pick("t", "", Some("")).unwrap();
+        let (meta, _) = hub.thread("t").unwrap();
+        assert_eq!((meta.model.as_str(), meta.effort.as_str()), ("", ""));
     }
 }

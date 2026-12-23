@@ -221,7 +221,7 @@ async fn home_attempt(conn: &Conn, l: &dyn EventListener, link: &mut Link) -> Re
 }
 
 /// Sends `request` for a stream, its refusal an error (read from a capped, time-boxed body).
-async fn open(request: reqwest::RequestBuilder) -> Result<reqwest::Response, FfiError> {
+pub(crate) async fn open(request: reqwest::RequestBuilder) -> Result<reqwest::Response, FfiError> {
     let response = request.header("accept", "text/event-stream").send().await?;
     let status = response.status().as_u16();
     if !success(status) {

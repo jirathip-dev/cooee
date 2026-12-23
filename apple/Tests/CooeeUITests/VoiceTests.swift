@@ -296,7 +296,7 @@ private final class FakeDictationService: DictationService, @unchecked Sendable 
 }
 
 @MainActor
-private func waitUntil(_ condition: () -> Bool, maxYields: Int = 500) async {
+func waitUntil(_ condition: () -> Bool, maxYields: Int = 500) async {
     for _ in 0..<maxYields where !condition() {
         await Task.yield()
     }

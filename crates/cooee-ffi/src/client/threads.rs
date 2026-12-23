@@ -4,7 +4,8 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use cooee_core::api::{
-    Approve, Challenge, Created, Empty, File, Home, Message, QueuedRef, ReadMark, Slice, Start, Tag,
+    Approve, Challenge, Created, Empty, File, Home, Message, ModelPick, QueuedRef, ReadMark, Slice,
+    Start, Tag,
 };
 use cooee_core::pairing::{Assertion, NewPasskey};
 use cooee_core::{Item, Queued};
@@ -236,6 +237,24 @@ impl CooeeClient {
     pub async fn mark_read(&self, thread: String, item: u64) -> Result<(), FfiError> {
         let path = thread_path(&thread, "/read")?;
         unit_call(self.conn.clone(), path, ReadMark { item }).await
+    }
+
+    /// `POST /threads/{id}/model`: switches the thread's model and, when given, its effort (empty: default; `None`
+    /// keeps the thread's saved effort); answers the note item.
+    pub async fn pick_model(
+        &self,
+        thread: String,
+        model: String,
+        effort: Option<String>,
+    ) -> Result<ChatItem, FfiError> {
+        let conn = self.conn.clone();
+        let path = thread_path(&thread, "/model")?;
+        let body = ModelPick { model, effort };
+        runtime::run(async move {
+            let item: Item = conn.post(&path, &body).await?.ok()?.decode()?;
+            ChatItem::new(&item)
+        })
+        .await
     }
 }
 

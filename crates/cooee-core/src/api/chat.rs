@@ -98,15 +98,15 @@ pub struct Find {
     pub q: String,
 }
 
-/// `POST /threads/{id}/model`: the model and effort (empty: the default).
+/// `POST /threads/{id}/model`: the model (empty: the default) and, when given, the effort (empty: the default).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelPick {
     /// The model.
     #[serde(default)]
     pub model: String,
-    /// The effort.
-    #[serde(default)]
-    pub effort: String,
+    /// The effort; `None` keeps the thread's saved effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 /// `POST /threads/{id}/set`: the session's effort and approval mode (`policy` is the older name), `confirm`ing a

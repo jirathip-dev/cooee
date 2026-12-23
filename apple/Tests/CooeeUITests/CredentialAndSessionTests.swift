@@ -35,12 +35,23 @@ private final class InMemoryCredentialStore: CredentialStore, @unchecked Sendabl
     }
 }
 
+private final class DummyListener: EventListener, @unchecked Sendable {
+    func onEvent(event: StreamEvent) {}
+    func onConnection(state: ConnectionState) {}
+    func onEnd(error: FfiError?) {}
+}
+
 private final class ControlledService: ChatService, @unchecked Sendable {
     var serverURL: URL? { nil }
     var sessionsError: Error?
     var pauseSessions: (@Sendable () async throws -> Void)?
     var startFails = false
     var startRandomIds: [String] = []
+    var provideStreams = false
+    var eventsError: Error?
+    var homeChangesCalls = 0
+    var lastHomeListener: EventListener?
+    var lastThreadListener: EventListener?
 
     func sessions() async throws -> Sessions {
         if let pauseSessions { try await pauseSessions() }
@@ -71,11 +82,24 @@ private final class ControlledService: ChatService, @unchecked Sendable {
     func registerPasskey(passkey: NewPasskey) async throws {}
     func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {}
     func markRead(thread: String, item: UInt64) async throws {}
+    func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {
+        try await FixtureService().pickModel(thread: thread, model: model, effort: effort)
+    }
+    private func dummySubscription() throws -> Subscription {
+        let client = try CooeeClient(server: Server(url: "http://127.0.0.1:1", token: "tok"), device: "Test", retryMs: 60_000)
+        return try client.homeChanges(listener: DummyListener())
+    }
     func events(threadId: String, since: String, listener: EventListener) throws -> Subscription {
-        throw FfiError.Local(why: "unused")
+        if let eventsError { throw eventsError }
+        guard provideStreams else { throw FfiError.Local(why: "unused") }
+        lastThreadListener = listener
+        return try dummySubscription()
     }
     func homeChanges(listener: EventListener) throws -> Subscription {
-        throw FfiError.Local(why: "unused")
+        guard provideStreams else { throw FfiError.Local(why: "unused") }
+        homeChangesCalls += 1
+        lastHomeListener = listener
+        return try dummySubscription()
     }
 }
 
@@ -189,4 +213,111 @@ private final class ControlledService: ChatService, @unchecked Sendable {
 
     app.openPendingChat()
     #expect(app.chat?.id == "t-deferred")
+}
+
+@MainActor @Test func homeStreamEndClearsSubscriptionSurfacesErrorAllowsReconnectAndUnpairsOn401() async {
+    let service = ControlledService()
+    service.provideStreams = true
+    var cleared = false
+    let app = AppModel(service: service)
+    app.onCredentialsChange = { url, token in
+        if url == nil && token == nil { cleared = true }
+    }
+
+    await app.start()
+    #expect(service.homeChangesCalls == 1)
+    #expect(app.hasHomeSubscription && app.connection == .live)
+
+    // Non-401 terminal error clears subscription, marks offline, surfaces problem, and allows reconnect.
+    service.lastHomeListener?.onEnd(error: FfiError.Http(status: 404, text: "Not found"))
+    await waitUntil { !app.hasHomeSubscription }
+    #expect(!app.hasHomeSubscription)
+    #expect(app.connection == .offline)
+    #expect(app.problem != nil)
+    #expect(app.isPaired)
+
+    await app.start()
+    #expect(service.homeChangesCalls == 2)
+    #expect(app.hasHomeSubscription && app.connection == .live && app.problem == nil)
+
+    // 401 terminal error unpairs and clears credentials and subscription.
+    service.lastHomeListener?.onEnd(error: FfiError.Http(status: 401, text: "revoked"))
+    await waitUntil { !app.isPaired }
+    #expect(!app.isPaired)
+    #expect(!app.hasHomeSubscription)
+    #expect(cleared)
+}
+
+@MainActor @Test func chatStreamEndUpdatesConnectionSurfacesErrorAndUnpairsAppOn401() async {
+    let service = ControlledService()
+    service.provideStreams = true
+    var cleared = false
+    let app = AppModel(service: service)
+    app.onCredentialsChange = { url, token in
+        if url == nil && token == nil { cleared = true }
+    }
+    await app.refresh()
+    app.open(app.sessions.rows[0])
+    let chat = try! #require(app.chat)
+    await chat.open()
+    #expect(chat.hasStreamSubscription && chat.connection == .live)
+
+    // Non-401 refusal updates connection and problem without unpairing.
+    service.lastThreadListener?.onEnd(error: FfiError.Http(status: 403, text: "Forbidden"))
+    await waitUntil { !chat.hasStreamSubscription }
+    #expect(!chat.hasStreamSubscription)
+    #expect(chat.connection == .offline)
+    #expect(chat.problem != nil)
+    #expect(app.isPaired)
+
+    // Reopen and deliver 401 on the thread stream -> unpairs the app.
+    await chat.open()
+    #expect(chat.hasStreamSubscription && chat.connection == .live)
+    service.lastThreadListener?.onEnd(error: FfiError.Http(status: 401, text: "revoked"))
+    await waitUntil { !app.isPaired }
+    #expect(!app.isPaired && app.chat == nil && cleared)
+}
+
+@MainActor @Test func aChatWhoseStreamFailsToSubscribeIsOfflineAndA401Unpairs() async {
+    let service = ControlledService()
+    service.provideStreams = true
+    service.eventsError = FfiError.Network(why: "refused", offline: true)
+    let app = AppModel(service: service)
+    await app.refresh()
+    app.open(app.sessions.rows[0])
+    let chat = try! #require(app.chat)
+
+    // The page loads but the stream never subscribes: offline with the error shown, never a false `.live`.
+    await chat.open()
+    #expect(!chat.hasStreamSubscription)
+    #expect(chat.connection == .offline && chat.problem != nil)
+    #expect(app.isPaired)
+
+    // A 401 while subscribing unpairs the app.
+    service.eventsError = FfiError.Http(status: 401, text: "revoked")
+    await chat.open()
+    #expect(chat.connection == .offline)
+    #expect(!app.isPaired && app.chat == nil)
+}
+
+@MainActor @Test func aLate401FromAChatOnTheOldServerKeepsTheNewPairing() async {
+    let store = InMemoryCredentialStore()
+    let app = AppModel.launch(arguments: [], environment: [:], credentials: store, device: "Mac")
+    app.pair(url: "http://127.0.0.1:1", token: "old")
+    let old = app.makeChat(id: "t-old", title: "Old", persona: nil, service: app.service)
+    app.chat = old
+
+    // Pairing another server closes the old server's chat ...
+    app.pair(url: "http://127.0.0.1:2", token: "new")
+    #expect(app.chat == nil)
+
+    // ... and its delayed 401 no longer reaches `unpair()`.
+    old.onUnauthorized?()
+    #expect(app.isPaired)
+    #expect(store.current == StoredServer(url: "http://127.0.0.1:2", token: "new"))
+
+    // A chat made for the current server still unpairs on 401.
+    let current = app.makeChat(id: "t-new", title: "New", persona: nil, service: app.service)
+    current.onUnauthorized?()
+    #expect(!app.isPaired && store.current == nil)
 }

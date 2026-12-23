@@ -2,6 +2,11 @@
 import CooeeFFI
 import Foundation
 import Testing
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 @testable import CooeeUI
 
@@ -113,9 +118,13 @@ final class FakeService: ChatService, @unchecked Sendable {
     }
     var serverURL: URL? { nil }
 
+    var stopCount = 0
+    var pickedModels: [(thread: String, model: String, effort: String?)] = []
+    var pickModelFails = false
+
     func unqueue(thread: String, randomId: String) async throws -> [QueuedMessage] { [] }
     func sendNow(thread: String, randomId: String) async throws -> [QueuedMessage] { [] }
-    func stop(thread: String) async throws {}
+    func stop(thread: String) async throws { stopCount += 1 }
     func passkeyChallenge() async throws -> Challenge { Challenge(challenge: "", ids: []) }
     func registerPasskey(passkey: NewPasskey) async throws {}
     func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {
@@ -123,6 +132,13 @@ final class FakeService: ChatService, @unchecked Sendable {
     }
     func markRead(thread: String, item: UInt64) async throws {
         read.append((thread, item))
+    }
+    func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {
+        if pickModelFails { throw FfiError.Http(status: 400, text: "unknown model \(model)") }
+        pickedModels.append((thread, model, effort))
+        let m = model.isEmpty ? "default" : model
+        let e = effort.map { $0.isEmpty ? "default" : $0 } ?? "kept"
+        return Fixtures.item(60, .note(text: "model \(m) · effort \(e) from the next start"))
     }
     func events(threadId: String, since: String, listener: EventListener) throws -> Subscription {
         eventsCalls += 1
@@ -283,4 +299,123 @@ final class FakeService: ChatService, @unchecked Sendable {
         arguments: ["-look", "terminal"], environment: ["COOEE_SERVER": "http://127.0.0.1:4747"],
         savedURL: nil, savedToken: nil, device: "Mac")
     #expect(live.isPaired && live.problem == nil && live.mode == .terminal)
+}
+
+@Test func slashCommandParserRecognisesModelAndStopWithoutHijackingOrdinaryText() {
+    #expect(Commands.parse("/model gpt-5.5") == .model("gpt-5.5"))
+    #expect(Commands.parse("  /MODEL   claude-sonnet  ") == .model("claude-sonnet"))
+    #expect(Commands.parse("/model default") == .model(""))
+    #expect(Commands.parse("/model DEFAULT") == .model(""))
+    #expect(Commands.parse("/model") == .model(nil))
+    #expect(Commands.parse("/model   ") == .model(nil))
+    #expect(Commands.parse("/stop") == .stop)
+    #expect(Commands.parse("/STOP") == .stop)
+    #expect(Commands.parse("/modelsomething") == nil)
+    #expect(Commands.parse("/model gpt-5.5\nsecond line") == nil)
+    // Pasted multi-line text never runs a command, whatever its line breaks.
+    #expect(Commands.parse("/model gpt-5.5\r\nsecond line") == nil)
+    #expect(Commands.parse("/model gpt-5.5\rsecond line") == nil)
+    #expect(Commands.parse("/model gpt-5.5\u{2028}second line") == nil)
+    #expect(Commands.parse("/model gpt-5.5\u{2029}second line") == nil)
+    #expect(Commands.parse("/model gpt-5.5\u{85}second line") == nil)
+    #expect(Commands.parse("/stop\r\n") == .stop)
+    #expect(Commands.matching("/mo\r\nx", in: Commands.cooee(model: "")).isEmpty)
+    #expect(Commands.parse("hello /model gpt-5.5") == nil)
+}
+
+@MainActor @Test func submittingSlashModelSwitchesThreadModelInsteadOfSendingText() async {
+    let service = FakeService()
+    let chat = ChatModel(id: "t-analyst", title: "Kestrel", persona: Fixtures.analyst, service: service)
+    await chat.open()
+    #expect(chat.turn.working)
+
+    // Works even while a turn is running — never queued or sent as literal chat text.
+    chat.draft = "/model claude-sonnet-4"
+    await chat.submit()
+    #expect(service.sent.isEmpty && service.queued.isEmpty)
+    #expect(service.pickedModels.count == 1)
+    #expect(service.pickedModels[0].thread == "t-analyst")
+    #expect(service.pickedModels[0].model == "claude-sonnet-4")
+    // The thread's saved effort is kept: `/model` sends no effort rather than resetting it.
+    #expect(service.pickedModels[0].effort == nil)
+    #expect(chat.draft.isEmpty && chat.problem == nil && chat.kept == nil)
+    #expect(chat.persona?.model == "claude-sonnet-4")
+    #expect(chat.commands[2].detail == "Switch the model · claude-sonnet-4")
+    #expect(chat.items.contains { $0.id == 60 })
+
+    // An explicit effort is passed through unchanged.
+    #expect(await chat.pickModel("gpt-5.5", effort: "high"))
+    #expect(service.pickedModels.last?.effort == "high")
+    #expect(chat.items.last?.body == .note(text: "model gpt-5.5 · effort high from the next start"))
+
+    // `/model default` resets to empty string.
+    chat.draft = "/model default"
+    await chat.submit()
+    #expect(service.pickedModels.last?.model == "")
+    #expect(chat.persona?.model == "")
+
+    // Bare `/model` surfaces a usage hint and does not send literal text.
+    chat.draft = "/model"
+    await chat.submit()
+    #expect(service.sent.isEmpty && service.queued.isEmpty && service.pickedModels.count == 3)
+    #expect(chat.problem != nil)
+
+    // A rejected model restores the draft so the owner can fix it without creating an unsent bubble.
+    service.pickModelFails = true
+    chat.draft = "/model bogus"
+    await chat.submit()
+    #expect(chat.draft == "/model bogus" && chat.kept == nil && chat.problem != nil)
+
+    // `/stop` invokes stop() without sending literal text.
+    service.pickModelFails = false
+    chat.draft = "/stop"
+    await chat.submit()
+    #expect(service.stopCount == 1 && service.sent.isEmpty && chat.draft.isEmpty)
+}
+
+@MainActor @Test func birdDriverDisplayLinkProxyBreaksRetainCycleAndStopsOffWindow() {
+    let frame = StageFrame(
+        species: .galah, colorway: 0, mood: .idle, elapsedSecs: 0, audioLevel: 0, dark: true)
+    weak var weakDriver: BirdDriver?
+    var proxyRef: DisplayLinkProxy?
+    #if os(macOS)
+        do {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 120, height: 120),
+                styleMask: [.borderless], backing: .buffered, defer: false)
+            let view = BirdLayerView(frame: NSRect(x: 0, y: 0, width: 88, height: 88))
+            let driver = BirdDriver(frame: frame)
+            weakDriver = driver
+            view.driver = driver
+            window.contentView?.addSubview(view)
+            #expect(driver.isRunning)
+            view.removeFromSuperview()
+            #expect(!driver.isRunning)
+
+            // Reattach to window, drop strong references without calling stop() -> no retain cycle.
+            window.contentView?.addSubview(view)
+            #expect(driver.isRunning)
+            proxyRef = driver.makeProxy()
+            view.driver = nil
+        }
+    #elseif os(iOS)
+        do {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 120, height: 120))
+            let view = BirdLayerView(frame: CGRect(x: 0, y: 0, width: 88, height: 88))
+            let driver = BirdDriver(frame: frame)
+            weakDriver = driver
+            view.driver = driver
+            window.addSubview(view)
+            #expect(driver.isRunning)
+            view.removeFromSuperview()
+            #expect(!driver.isRunning)
+
+            window.addSubview(view)
+            #expect(driver.isRunning)
+            proxyRef = driver.makeProxy()
+            view.driver = nil
+        }
+    #endif
+    #expect(weakDriver == nil)
+    #expect(proxyRef?.target == nil)
 }

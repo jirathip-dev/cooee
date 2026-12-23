@@ -77,8 +77,10 @@ async fn model(
     let logins = Arc::clone(&app.logins);
     let done = blocking(&app.hub, move |hub| {
         let agent = hub.thread(&id)?.0.agent;
-        logins.effort(&agent, &p.effort)?;
-        hub.pick(&id, &p.model, &p.effort)
+        if let Some(effort) = &p.effort {
+            logins.effort(&agent, effort)?;
+        }
+        hub.pick(&id, &p.model, p.effort.as_deref())
     });
     Ok(Answer(done.await))
 }
