@@ -1,14 +1,14 @@
 //! Typed Settings v2 models for Swift: Sign-ins, Devices, Pairing approvals, Passkeys and Connectors.
 
-use cooee_core::Asking;
-use cooee_core::api::{
+use cooee_proto::Asking;
+use cooee_proto::api::{
     AccountRow, ConnectorRow, ConnectorsSheet, DeviceRow, FlowState, PasskeyRow, SignIn,
     SignInStart, ToolsRow,
 };
-use cooee_core::logins::View;
-use cooee_core::pairing::Code;
-use cooee_core::provider::AccountSignIn;
-use cooee_core::shed_proto::Window;
+use cooee_proto::logins::View;
+use cooee_proto::pairing::Code;
+use cooee_proto::provider::AccountSignIn;
+use cooee_proto::shed_proto::Window;
 
 /// A provider account's sign-in state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

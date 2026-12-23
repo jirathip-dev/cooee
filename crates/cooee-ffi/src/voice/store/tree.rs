@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use cooee_core::voice::store::{OPTIONAL_TOKENIZER_FILES, REQUIRED_TOKENIZER_FILES};
-use cooee_core::voice::{self, SpeechStore};
+use cooee_voice::store::{OPTIONAL_TOKENIZER_FILES, REQUIRED_TOKENIZER_FILES};
+use cooee_voice::{self, SpeechStore};
 use serde::Deserialize;
 
 use crate::FfiError;
@@ -28,7 +28,7 @@ struct HfTreeEntry {
 pub(super) async fn fetch_model_files(
     http: &reqwest::Client,
     store: &SpeechStore,
-    variant: &voice::SpeechVariant,
+    variant: &cooee_voice::SpeechVariant,
     base: &str,
     repo: &str,
     name: &str,

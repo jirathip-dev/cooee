@@ -204,7 +204,7 @@ impl Calm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooee_core::BirdSpecies;
+    use cooee_proto::BirdSpecies;
 
     #[test]
     fn reduce_motion_keeps_only_the_blink_and_the_mood_face() {

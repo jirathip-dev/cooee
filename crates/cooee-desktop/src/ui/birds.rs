@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use cooee_birds::{
     BirdLook, BirdRenderer, BirdStageState, Gpu, Image, OFFSCREEN_FORMAT, Offscreen,
 };
-use cooee_core::BirdMood;
+use cooee_proto::BirdMood;
 use gpui::{RenderImage, Window};
 use image::{Frame, RgbaImage};
 
@@ -149,7 +149,7 @@ fn render_image(image: Image) -> RenderImage {
 mod tests {
     use std::time::Duration;
 
-    use cooee_core::BirdSpecies;
+    use cooee_proto::BirdSpecies;
 
     use super::*;
 

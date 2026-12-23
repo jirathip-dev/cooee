@@ -1,6 +1,6 @@
 //! A thread's state as the rows and birds read it (legacy `LaneState(api:)`), and the rows' short times.
 
-use cooee_core::BirdMood;
+use cooee_proto::BirdMood;
 
 /// What a thread is doing, for its row's tone and its bird's mood.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,0 +1,18 @@
+[package]
+name = "cooee-voice"
+description = "cooee's voice reducer: dictation, calls, turns, spoken lines and the speech model's files, without audio."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+cooee-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

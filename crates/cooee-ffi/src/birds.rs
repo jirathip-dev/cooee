@@ -13,7 +13,7 @@ use cooee_birds::{
     BirdLook, BirdRenderer, BirdStageState, BirdSurface, BirdTouchState, Effect, Gpu,
     OFFSCREEN_FORMAT,
 };
-use cooee_core::{BirdMood, BirdSpecies};
+use cooee_proto::{BirdMood, BirdSpecies};
 
 use crate::voice::BirdTouchKind;
 use crate::{FfiError, runtime};

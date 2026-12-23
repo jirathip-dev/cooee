@@ -9,7 +9,7 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
-cooee-core.workspace = true
+cooee-proto.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 wgpu.workspace = true

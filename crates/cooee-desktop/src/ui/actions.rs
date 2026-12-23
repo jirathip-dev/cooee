@@ -4,8 +4,8 @@
 pub(super) mod approve;
 mod turns;
 
-use cooee_core::api::{Home, Slice};
 use cooee_ffi::models::Server;
+use cooee_proto::api::{Home, Slice};
 use gpui::Context;
 use serde::de::IgnoredAny;
 
@@ -246,7 +246,7 @@ impl Desk {
     pub(super) fn mark_read(&self, id: &str, item: u64, cx: &mut Context<Self>) {
         let thread = id.to_owned();
         let path = format!("/threads/{}/read", segment(id));
-        let body = cooee_core::api::ReadMark { item };
+        let body = cooee_proto::api::ReadMark { item };
         let retry_thread = thread.clone();
         self.call_handled(
             cx,

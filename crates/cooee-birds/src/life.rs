@@ -6,7 +6,7 @@ pub use ambient::{Ambient, WINDOW};
 
 use crate::curve::bird_curve::{bump, hold};
 use crate::frame::BirdFrame;
-use cooee_core::BirdSpecies;
+use cooee_proto::BirdSpecies;
 
 /// An ambient move a resting bird makes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

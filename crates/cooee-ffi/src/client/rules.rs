@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use cooee_core::action::Kind;
-use cooee_core::api::{AsksMode, NewRule, RuleRow};
+use cooee_proto::action::Kind;
+use cooee_proto::api::{AsksMode, NewRule, RuleRow};
 
 use super::{CooeeClient, safe_path};
 use crate::models::{AsksModeKind, NewRuleInput, RuleItem};

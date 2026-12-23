@@ -1,8 +1,8 @@
 //! Turn actions: sending or queueing messages with attachments, starting new chats, stopping turns,
 //! picking models (`/model`), and queue actions (`send now` / `remove`).
 
-use cooee_core::Via;
-use cooee_core::api::{Created, File, Message, ModelPick, QueuedRef, Start, Tag};
+use cooee_proto::Via;
+use cooee_proto::api::{Created, File, Message, ModelPick, QueuedRef, Start, Tag};
 use gpui::Context;
 use serde::de::IgnoredAny;
 

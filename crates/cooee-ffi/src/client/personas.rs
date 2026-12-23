@@ -1,10 +1,10 @@
 //! Persona, Panel, Agent Picker, Memory, Skills and Routines calls on [`CooeeClient`].
 
-use cooee_core::agents::Agent;
-use cooee_core::api::{AgentRow, ModelList, NoteText, PersonaPanel, SkillName, TeachAsk};
-use cooee_core::mcp::Pick;
-use cooee_core::memory::Note;
-use cooee_core::routines::Edit as RoutineEdit;
+use cooee_proto::agents::Agent;
+use cooee_proto::api::{AgentRow, ModelList, NoteText, PersonaPanel, SkillName, TeachAsk};
+use cooee_proto::mcp::Pick;
+use cooee_proto::memory::Note;
+use cooee_proto::routines::Edit as RoutineEdit;
 
 use super::{CooeeClient, safe_path};
 use crate::models::{

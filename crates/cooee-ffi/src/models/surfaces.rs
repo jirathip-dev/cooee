@@ -1,8 +1,8 @@
 //! Typed Apple Native Surface & Push models (`GET /glance`, `POST/DELETE /island`, `/push/apns`, `/push/activity`).
 
-use cooee_core::ApnsEnv;
-use cooee_core::activity::{Glanced, Overview, Pending};
-use cooee_core::shed_proto::ApprovalOption;
+use cooee_proto::ApnsEnv;
+use cooee_proto::activity::{Glanced, Overview, Pending};
+use cooee_proto::shed_proto::ApprovalOption;
 
 /// Which APNs gateway issued a device or Live Activity token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

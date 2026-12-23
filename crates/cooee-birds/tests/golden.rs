@@ -6,7 +6,7 @@ use cooee_birds::{
     BirdFrame, BirdLook, BirdPose, BirdRenderer, BirdStageState, BirdsError, Effect, Gpu, Hatch,
     OFFSCREEN_FORMAT, Offscreen, SHADER_SPECIES,
 };
-use cooee_core::{BirdMood, BirdSpecies};
+use cooee_proto::{BirdMood, BirdSpecies};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use support::{Sheet, check_golden, covered};
 

@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use cooee_core::voice::{self, SentenceStream};
+use cooee_voice::{self, SentenceStream};
 
 /// Which TTS engine renders a spoken line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -11,16 +11,16 @@ pub enum VoiceEngine {
     Kokoro,
 }
 
-impl From<voice::VoiceEngine> for VoiceEngine {
-    fn from(e: voice::VoiceEngine) -> Self {
+impl From<cooee_voice::VoiceEngine> for VoiceEngine {
+    fn from(e: cooee_voice::VoiceEngine) -> Self {
         match e {
-            voice::VoiceEngine::System => Self::System,
-            voice::VoiceEngine::Kokoro => Self::Kokoro,
+            cooee_voice::VoiceEngine::System => Self::System,
+            cooee_voice::VoiceEngine::Kokoro => Self::Kokoro,
         }
     }
 }
 
-impl From<VoiceEngine> for voice::VoiceEngine {
+impl From<VoiceEngine> for cooee_voice::VoiceEngine {
     fn from(e: VoiceEngine) -> Self {
         match e {
             VoiceEngine::System => Self::System,
@@ -38,8 +38,8 @@ pub struct SpokenLine {
     pub voice: Option<String>,
 }
 
-impl From<voice::SpokenLine> for SpokenLine {
-    fn from(l: voice::SpokenLine) -> Self {
+impl From<cooee_voice::SpokenLine> for SpokenLine {
+    fn from(l: cooee_voice::SpokenLine) -> Self {
         Self {
             text: l.text,
             language: l.language,
@@ -59,7 +59,7 @@ pub fn spoken_line(
     engine: VoiceEngine,
     voice: Option<String>,
 ) -> Option<SpokenLine> {
-    voice::spoken_line(&markdown, &languages, engine.into(), voice).map(Into::into)
+    cooee_voice::spoken_line(&markdown, &languages, engine.into(), voice).map(Into::into)
 }
 
 /// Incremental sentence chunker for low-latency streaming TTS during a call.

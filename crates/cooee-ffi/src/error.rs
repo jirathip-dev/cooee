@@ -60,8 +60,8 @@ impl From<reqwest::Error> for FfiError {
     }
 }
 
-impl From<cooee_core::api::CodecError> for FfiError {
-    fn from(e: cooee_core::api::CodecError) -> Self {
+impl From<cooee_proto::api::CodecError> for FfiError {
+    fn from(e: cooee_proto::api::CodecError) -> Self {
         Self::Decode { why: e.to_string() }
     }
 }

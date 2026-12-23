@@ -6,7 +6,7 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use cooee_core::api::{Home, Said, codec};
+use cooee_proto::api::{Home, Said, codec};
 
 use crate::common::{client, refused, serve};
 

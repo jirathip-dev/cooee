@@ -11,8 +11,7 @@ use crate::{
     disk, mcp, skills,
 };
 
-/// Chief's folder name and id.
-pub const ID: &str = "chief";
+pub use crate::agents::CHIEF as ID;
 
 const CHARACTER: &str = include_str!("chief/CHARACTER.md");
 const INSTRUCTIONS: &str = include_str!("chief/INSTRUCTIONS.md");

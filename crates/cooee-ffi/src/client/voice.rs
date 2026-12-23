@@ -1,8 +1,9 @@
 //! Voice and attachment calls on [`CooeeClient`]: `POST /threads/{id}/send|queue` with `via: voice`,
 //! `GET /threads/{id}/files/{name}` for voice note playback, and `GET /speech` for the model/voice catalog.
 
-use cooee_core::api::{Message, Tag};
-use cooee_core::{Via, voice};
+use cooee_proto::Via;
+use cooee_proto::api::{Message, Tag};
+use cooee_voice;
 
 use super::CooeeClient;
 use super::threads::thread_path;
@@ -66,7 +67,7 @@ impl CooeeClient {
     pub async fn speech_catalog(&self) -> Result<SpeechCatalog, FfiError> {
         let conn = self.conn.clone();
         runtime::run(async move {
-            let catalog: voice::SpeechCatalog = conn.get("/speech").await?.ok()?.decode()?;
+            let catalog: cooee_voice::SpeechCatalog = conn.get("/speech").await?.ok()?.decode()?;
             Ok(catalog.into())
         })
         .await

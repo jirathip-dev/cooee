@@ -1,17 +1,17 @@
 //! One open chat: core's [`Slice`] and then its stream's events, folded into what the chat pane draws ([`rows`]).
 //!
 //! The stream is `cooee-ffi`'s (the Swift apps' own); its item events carry core's item encoded, decoded back here
-//! into core's [`Item`], so every card is core's own [`ChatCard`](cooee_core::ChatCard).
+//! into core's [`Item`], so every card is core's own [`ChatCard`](cooee_proto::ChatCard).
 
 mod rows;
 
 pub use rows::{Row, ToolStatus};
 
 use cooee_birds::BirdLook;
-use cooee_core::api::{Pending, RoomAsk, Slice, codec};
-use cooee_core::{BirdMood, Body, Item};
 use cooee_ffi::StreamEvent;
 use cooee_ffi::models::QueuedMessage;
+use cooee_proto::api::{Pending, RoomAsk, Slice, codec};
+use cooee_proto::{BirdMood, Body, Item};
 
 use super::lane::Lane;
 

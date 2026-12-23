@@ -14,9 +14,9 @@ use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use cooee_core::api::{ClaimRef, ClaimState, PairAsked, PairCode, PairOutcome, Said, codec};
 use cooee_ffi::FfiError;
 use cooee_ffi::models::ClaimResult;
+use cooee_proto::api::{ClaimRef, ClaimState, PairAsked, PairCode, PairOutcome, Said, codec};
 use tokio::sync::Notify;
 
 const COOKIE: (header::HeaderName, &str) = (header::SET_COOKIE, "cooee=tok; Path=/; HttpOnly");

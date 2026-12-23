@@ -28,7 +28,7 @@ pub use pose::{BirdPose, LaneState};
 pub use render::{BirdRenderer, BirdSurface};
 pub use scene::{BirdArrival, BirdTouch, StageScene, StagedBird};
 
-use cooee_core::{BirdMood, BirdSpecies};
+use cooee_proto::{BirdMood, BirdSpecies};
 use serde::{Deserialize, Serialize};
 
 /// Deterministic stage pose state shared across iOS/macOS (`CAMetalLayer`) and GPUI desktop.

@@ -1,6 +1,6 @@
 //! Shader poses and the states that pick them (port of `BirdPose.swift`'s `BirdPose`).
 
-use cooee_core::BirdMood;
+use cooee_proto::BirdMood;
 use serde::{Deserialize, Serialize};
 
 /// The pose the shader animates (`beakAndPose.w`).

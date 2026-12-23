@@ -4,7 +4,7 @@
 )]
 
 use super::*;
-use cooee_core::BirdSpecies;
+use cooee_proto::BirdSpecies;
 
 fn budgie() -> BirdLook {
     BirdLook::new(BirdSpecies::Budgie, 1)

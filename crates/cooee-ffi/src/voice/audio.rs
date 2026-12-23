@@ -1,7 +1,7 @@
 //! `UniFFI` exports for procedural bird audio synthesis and Core Haptics cues.
 
-use cooee_core::BirdSpecies;
-use cooee_core::voice::{self, BirdTouch, HatchBeat};
+use cooee_proto::BirdSpecies;
+use cooee_voice::{self, BirdTouch, HatchBeat};
 
 /// Touch interaction on a live 3D bird.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
@@ -73,7 +73,7 @@ pub fn synthesize_bird_sound(
     colorway: u8,
     touch: BirdTouchKind,
 ) -> Option<BirdSound> {
-    let sound = voice::synthesize_bird_sound(species, colorway, touch.into())?;
+    let sound = cooee_voice::synthesize_bird_sound(species, colorway, touch.into())?;
     Some(BirdSound {
         sample_rate: sound.sample_rate,
         samples: sound.samples,
@@ -84,13 +84,13 @@ pub fn synthesize_bird_sound(
 #[uniffi::export]
 #[must_use]
 pub fn bird_haptic_cue(touch: BirdTouchKind) -> HapticCue {
-    match voice::bird_haptic_cue(touch.into()) {
-        voice::HapticCue::None => HapticCue::None,
-        voice::HapticCue::PokeAhap => HapticCue::PokeAhap,
-        voice::HapticCue::PetStartAhap => HapticCue::PetStartAhap,
-        voice::HapticCue::PetIntensity(value) => HapticCue::PetIntensity { value },
-        voice::HapticCue::PetStop => HapticCue::PetStop,
-        voice::HapticCue::Transient {
+    match cooee_voice::bird_haptic_cue(touch.into()) {
+        cooee_voice::HapticCue::None => HapticCue::None,
+        cooee_voice::HapticCue::PokeAhap => HapticCue::PokeAhap,
+        cooee_voice::HapticCue::PetStartAhap => HapticCue::PetStartAhap,
+        cooee_voice::HapticCue::PetIntensity(value) => HapticCue::PetIntensity { value },
+        cooee_voice::HapticCue::PetStop => HapticCue::PetStop,
+        cooee_voice::HapticCue::Transient {
             intensity,
             sharpness,
         } => HapticCue::Transient {

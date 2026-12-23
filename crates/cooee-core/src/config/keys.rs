@@ -5,7 +5,8 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{Apns, Fresh, History, Perf, Retired};
+use super::{Apns, Fresh, History, Perf};
+use crate::Retired;
 
 /// cooee's settings, read from `config.toml`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]

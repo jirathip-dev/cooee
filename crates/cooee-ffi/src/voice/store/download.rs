@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use cooee_core::voice::{self, SpeechStore};
+use cooee_voice::{self, SpeechStore};
 use tokio::io::AsyncWriteExt;
 
 use super::SpeechDownloadListener;
@@ -74,7 +74,7 @@ pub(super) fn parse_endpoint(raw: Option<&str>) -> Result<String, FfiError> {
 pub(super) async fn download_all(
     http: &reqwest::Client,
     store: &SpeechStore,
-    variant: &voice::SpeechVariant,
+    variant: &cooee_voice::SpeechVariant,
     base: &str,
     listener: Option<&dyn SpeechDownloadListener>,
 ) -> Result<PathBuf, FfiError> {
@@ -120,7 +120,7 @@ pub(super) async fn download_all(
 async fn provision_tokenizer(
     http: &reqwest::Client,
     store: &SpeechStore,
-    variant: &voice::SpeechVariant,
+    variant: &cooee_voice::SpeechVariant,
     model_dir: &Path,
     base: &str,
 ) -> Result<Option<&'static str>, FfiError> {

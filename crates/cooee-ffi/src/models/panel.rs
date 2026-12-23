@@ -1,11 +1,11 @@
 //! Typed Persona Panel, Persona Edit, Agent Picker, Routines, Skills and Memory models for Swift.
 
-use cooee_core::PersonaBird;
-use cooee_core::action::Kind;
-use cooee_core::agents::{Agent, Role};
-use cooee_core::api::{AgentRow, GapRow, ModelList, PersonaPanel, RoutineRow, SkillRow, Teach};
-use cooee_core::mcp::Pick;
-use cooee_core::memory::Note;
+use cooee_proto::PersonaBird;
+use cooee_proto::action::Kind;
+use cooee_proto::agents::{Agent, Role};
+use cooee_proto::api::{AgentRow, GapRow, ModelList, PersonaPanel, RoutineRow, SkillRow, Teach};
+use cooee_proto::mcp::Pick;
+use cooee_proto::memory::Note;
 
 use super::settings::AccountState;
 

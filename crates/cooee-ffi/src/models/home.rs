@@ -2,9 +2,9 @@
 //! with Chief's star and their unread counts, then one row per open chat with its bird, its last line toned by
 //! state, its time and its unread dot.
 
-use cooee_core::agents::{Agent, Role};
-use cooee_core::api::Home;
-use cooee_core::{BirdMood, PersonaBird, Summary};
+use cooee_proto::agents::{Agent, Role};
+use cooee_proto::api::Home;
+use cooee_proto::{BirdMood, PersonaBird, Summary};
 
 /// How a row's last line is toned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -176,7 +176,7 @@ fn row(t: &Summary, agents: &[&Agent]) -> SessionRow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooee_core::api::codec;
+    use cooee_proto::api::codec;
 
     const HOME: &str = r#"{"threads":[
         {"id":"t1","title":"Kestrel","persona":"analyst","state":"working","last":"Adding up","at":5,"unseen":2},

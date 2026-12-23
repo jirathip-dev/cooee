@@ -1,4 +1,4 @@
-use cooee_core::BirdSpecies;
+use cooee_proto::BirdSpecies;
 use serde_json::json;
 
 use super::*;

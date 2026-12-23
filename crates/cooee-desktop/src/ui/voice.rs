@@ -1,11 +1,11 @@
-//! Voice dictation (`mic`) and live persona call (`call`) driven by `cooee_core::voice::Voice` and macOS
+//! Voice dictation (`mic`) and live persona call (`call`) driven by `cooee_voice::Voice` and macOS
 //! speech synthesis (`/usr/bin/say`) for spoken call replies.
 
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
-use cooee_core::voice::{Effect as VoiceEffect, Event as VoiceEvent, Heard as VoiceHeard, Voice};
-use cooee_core::{Item, Via};
+use cooee_proto::{Item, Via};
+use cooee_voice::{Effect as VoiceEffect, Event as VoiceEvent, Heard as VoiceHeard, Voice};
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,

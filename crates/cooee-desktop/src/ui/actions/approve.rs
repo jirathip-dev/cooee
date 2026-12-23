@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
-use cooee_core::api::Approve;
-use cooee_core::pairing::{Assertion, DeviceKey};
+use cooee_auth::pairing::DeviceKey;
 use cooee_ffi::FfiError;
 use cooee_ffi::client::CooeeClient;
+use cooee_proto::api::Approve;
+use cooee_proto::pairing::Assertion;
 use gpui::Context;
 use serde::de::IgnoredAny;
 

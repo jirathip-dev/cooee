@@ -61,14 +61,12 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// Checks its name, then what [`Agent::check`] checks; an error names the key, never the value.
+    /// Checks its name, then what [`agents::check`] checks; an error names the key, never the value.
     pub fn check(&self) -> Result<(), String> {
         if !agents::is_id(&self.name) {
             return Err("profile: `name` must be lowercase letters, digits and -".to_owned());
         }
-        self.clone()
-            .into_agent(String::new())
-            .check()
+        agents::check(&self.clone().into_agent(String::new()))
             .map_err(|e| format!("profile {}: {e}", self.name))
     }
 
@@ -159,13 +157,14 @@ mod tests {
         fs::create_dir_all(data.join("secrets")).unwrap();
         crate::write_private(&data.join("secrets/S"), b"s3cret\n").unwrap();
         let p = profile("env = { A = \"x\", B = \"secret:S\" }");
-        let (plain, secret) = p.into_agent(String::new()).env(&data).unwrap();
+        let (plain, secret) = crate::agents::env(&p.into_agent(String::new()), &data).unwrap();
         assert_eq!(plain, [("A".to_owned(), "x".to_owned())]);
         assert_eq!(secret, [("B".to_owned(), "s3cret".to_owned())]);
-        let e = profile("env = { B = \"secret:NONE\" }")
-            .into_agent(String::new())
-            .env(&data)
-            .unwrap_err();
+        let e = crate::agents::env(
+            &profile("env = { B = \"secret:NONE\" }").into_agent(String::new()),
+            &data,
+        )
+        .unwrap_err();
         assert!(e.contains("secret NONE"), "{e}");
         fs::remove_dir_all(&data).unwrap();
     }

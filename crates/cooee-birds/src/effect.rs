@@ -47,7 +47,7 @@ impl Effect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooee_core::BirdSpecies;
+    use cooee_proto::BirdSpecies;
 
     #[test]
     fn the_waveform_takes_the_birds_colours_and_clamps_the_level() {

@@ -3,8 +3,8 @@
 //! dot), made from core's [`Home`].
 
 use cooee_birds::BirdLook;
-use cooee_core::agents::Role;
-use cooee_core::api::Home;
+use cooee_proto::agents::Role;
+use cooee_proto::api::Home;
 
 use super::lane::{Lane, ago};
 

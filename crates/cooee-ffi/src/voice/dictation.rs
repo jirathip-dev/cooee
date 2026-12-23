@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use cooee_core::voice::{Effect, Event, Heard, Level, Voice};
+use cooee_voice::{Effect, Event, Heard, Level, Voice};
 
 /// Snapshot of active composer dictation.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -25,7 +25,7 @@ struct State {
     level: Level,
 }
 
-/// Composer dictation reducer backed by `cooee_core::voice::Voice` (`Mic`, `Heard`, `Level`).
+/// Composer dictation reducer backed by `cooee_voice::Voice` (`Mic`, `Heard`, `Level`).
 #[derive(uniffi::Object)]
 pub struct DictationHandle(Mutex<State>);
 
@@ -67,7 +67,7 @@ impl DictationHandle {
         snapshot_of(&guard.voice)
     }
 
-    /// Feeds raw buffer RMS into `cooee_core::voice::Level` and updates dictation level.
+    /// Feeds raw buffer RMS into `cooee_voice::Level` and updates dictation level.
     pub fn feed_rms(&self, rms: f32) -> f32 {
         let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let lvl = guard.level.heard(rms);

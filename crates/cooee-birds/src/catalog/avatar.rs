@@ -2,7 +2,7 @@
 //! the bird `avatar` names (`bird-<species>-<colourway>`, or `bird-<species>` with the id's colourway), else the one
 //! the id always gets; Chief is a galah whatever it names.
 
-use cooee_core::BirdSpecies;
+use cooee_proto::BirdSpecies;
 
 use super::{BirdLook, SHADER_SPECIES};
 

@@ -1,0 +1,27 @@
+[package]
+name = "cooee-connectors"
+description = "cooee's connectors and MCP: the reviewed catalogue, sign-ins, the registry, cooee's own server and the proxy."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+base64.workspace = true
+cooee-auth.workspace = true
+cooee-base.workspace = true
+cooee-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+cooee-base = { workspace = true, features = ["unsynced"] }
+
+[lints]
+workspace = true

@@ -10,10 +10,10 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use cooee_core::activity::{Glanced, Overview, Pending};
-use cooee_core::api::{ActivityToken, ApnsToken, Said};
-use cooee_core::shed_proto::ApprovalOption;
 use cooee_ffi::models::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
+use cooee_proto::activity::{Glanced, Overview, Pending};
+use cooee_proto::api::{ActivityToken, ApnsToken, Said};
+use cooee_proto::shed_proto::ApprovalOption;
 
 #[derive(Default)]
 struct SurfaceLog {

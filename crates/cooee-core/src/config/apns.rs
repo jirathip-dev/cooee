@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::ApnsEnv;
+
 /// `[apns]`: the owner's APNs key's ids and the app it pushes to; none of it is secret.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -14,12 +16,4 @@ pub struct Apns {
     pub env: ApnsEnv,
     /// The APNs server; default Apple's for each token's `env`.
     pub url: Option<String>,
-}
-
-/// Which APNs server a device token belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ApnsEnv {
-    Sandbox,
-    Production,
 }

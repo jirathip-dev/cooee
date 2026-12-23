@@ -1,7 +1,5 @@
 //! `UniFFI` exports for `GET /api/v1/speech` catalog types, pick reconciliation, and voice note helpers.
 
-use cooee_core::voice;
-
 use super::VoiceEngine;
 
 /// One `WhisperKit` STT model offered by the server.
@@ -14,8 +12,8 @@ pub struct SpeechVariant {
     pub note: Option<String>,
 }
 
-impl From<voice::SpeechVariant> for SpeechVariant {
-    fn from(v: voice::SpeechVariant) -> Self {
+impl From<cooee_voice::SpeechVariant> for SpeechVariant {
+    fn from(v: cooee_voice::SpeechVariant) -> Self {
         let repo = v.effective_repo().to_owned();
         Self {
             name: v.name,
@@ -27,9 +25,9 @@ impl From<voice::SpeechVariant> for SpeechVariant {
     }
 }
 
-impl From<SpeechVariant> for voice::SpeechVariant {
+impl From<SpeechVariant> for cooee_voice::SpeechVariant {
     fn from(v: SpeechVariant) -> Self {
-        let repo = (v.repo != voice::DEFAULT_SPEECH_REPO).then_some(v.repo);
+        let repo = (v.repo != cooee_voice::DEFAULT_SPEECH_REPO).then_some(v.repo);
         Self {
             name: v.name,
             repo,
@@ -51,8 +49,8 @@ pub struct TtsVoice {
     pub note: Option<String>,
 }
 
-impl From<voice::TtsVoice> for TtsVoice {
-    fn from(v: voice::TtsVoice) -> Self {
+impl From<cooee_voice::TtsVoice> for TtsVoice {
+    fn from(v: cooee_voice::TtsVoice) -> Self {
         Self {
             id: v.id,
             engine: v.engine.into(),
@@ -64,7 +62,7 @@ impl From<voice::TtsVoice> for TtsVoice {
     }
 }
 
-impl From<TtsVoice> for voice::TtsVoice {
+impl From<TtsVoice> for cooee_voice::TtsVoice {
     fn from(v: TtsVoice) -> Self {
         Self {
             id: v.id,
@@ -88,8 +86,8 @@ pub struct SpeechCatalog {
     pub broken: Option<String>,
 }
 
-impl From<voice::SpeechCatalog> for SpeechCatalog {
-    fn from(c: voice::SpeechCatalog) -> Self {
+impl From<cooee_voice::SpeechCatalog> for SpeechCatalog {
+    fn from(c: cooee_voice::SpeechCatalog) -> Self {
         Self {
             default_model: c.default,
             pause_ms: c.pause.and_then(|p| u32::try_from(p).ok()),
@@ -101,7 +99,7 @@ impl From<voice::SpeechCatalog> for SpeechCatalog {
     }
 }
 
-impl From<SpeechCatalog> for voice::SpeechCatalog {
+impl From<SpeechCatalog> for cooee_voice::SpeechCatalog {
     fn from(c: SpeechCatalog) -> Self {
         Self {
             default: c.default_model,
@@ -132,11 +130,11 @@ pub struct ReconciledPick {
 #[uniffi::export]
 #[must_use]
 pub fn reconcile_speech_pick(pick: SpeechPick, catalog: SpeechCatalog) -> ReconciledPick {
-    let mut core_pick = voice::SpeechPick {
+    let mut core_pick = cooee_voice::SpeechPick {
         name: pick.name,
         kept: pick.kept.map(Into::into),
     };
-    let core_catalog: voice::SpeechCatalog = catalog.into();
+    let core_catalog: cooee_voice::SpeechCatalog = catalog.into();
     let notice = core_pick.reconcile(&core_catalog);
     ReconciledPick {
         pick: SpeechPick {
@@ -166,7 +164,7 @@ pub enum SlideAction {
 #[allow(clippy::needless_pass_by_value, reason = "UniFFI passes owned String")]
 #[must_use]
 pub fn parse_voice_note(filename: String) -> Option<VoiceNoteMeta> {
-    voice::parse_voice_note(&filename).map(|m| VoiceNoteMeta {
+    cooee_voice::parse_voice_note(&filename).map(|m| VoiceNoteMeta {
         filename: m.filename,
         seconds: m.seconds,
     })
@@ -175,27 +173,27 @@ pub fn parse_voice_note(filename: String) -> Option<VoiceNoteMeta> {
 #[uniffi::export]
 #[must_use]
 pub fn voice_note_filename(seconds: u32) -> String {
-    voice::voice_note_filename(seconds)
+    cooee_voice::voice_note_filename(seconds)
 }
 
 #[uniffi::export]
 #[must_use]
 pub fn voice_note_clock(tenths: u32) -> String {
-    voice::voice_note_clock(tenths)
+    cooee_voice::voice_note_clock(tenths)
 }
 
 #[uniffi::export]
 #[must_use]
 pub fn voice_mm_ss(seconds: u32) -> String {
-    voice::voice_mm_ss(seconds)
+    cooee_voice::voice_mm_ss(seconds)
 }
 
 #[uniffi::export]
 #[must_use]
 pub fn voice_note_slide(dx: f32, dy: f32) -> SlideAction {
-    match voice::voice_note_slide(dx, dy) {
-        voice::SlideAction::None => SlideAction::None,
-        voice::SlideAction::Cancel => SlideAction::Cancel,
-        voice::SlideAction::Lock => SlideAction::Lock,
+    match cooee_voice::voice_note_slide(dx, dy) {
+        cooee_voice::SlideAction::None => SlideAction::None,
+        cooee_voice::SlideAction::Cancel => SlideAction::Cancel,
+        cooee_voice::SlideAction::Lock => SlideAction::Lock,
     }
 }

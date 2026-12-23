@@ -1,8 +1,8 @@
 //! What a chat row holds, typed for its view ([`ItemBody`]): the owner's message, the agent's reply, a tool row by
 //! kind of action and state, a card, or a one-line note. Swift draws it and never re-reads the item's JSON.
 
-use cooee_core::action::Kind;
-use cooee_core::{Body, ChatCard, Item};
+use cooee_proto::action::Kind;
+use cooee_proto::{Body, ChatCard, Item};
 
 use super::card::CardView;
 
@@ -103,7 +103,7 @@ impl ItemBody {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooee_core::api::codec;
+    use cooee_proto::api::codec;
 
     fn body(json: &str) -> ItemBody {
         ItemBody::new(&codec::decode::<Item>(json.as_bytes()).unwrap())

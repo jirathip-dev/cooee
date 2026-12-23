@@ -1,51 +1,45 @@
-//! Core domain types and runtime for Cooee (Ardia architecture): threads and their SQLite store, personas, Chief,
-//! memory, history search, rooms and the typed [`ChatCard`]s; no HTTP.
+//! cooee's runtime, whole: the settings file, Chief, a persona asking another, profiles, the log files and the
+//! folder's migrations, and every runtime crate under it (`cooee-store`, `-auth`, `-connectors`, `-agents`,
+//! `-routines`) re-exported with the wire types of `cooee-proto`; no HTTP.
 
 #![forbid(unsafe_code)]
 
-pub mod action;
 pub mod activity;
-pub mod agents;
-pub mod api;
 pub mod ask;
-mod birds;
-mod bytes;
-mod chat;
 pub mod chief;
-pub mod clock;
 mod config;
-pub mod connectors;
-pub mod devices;
-pub mod disk;
-pub mod gitignore;
-pub mod group;
-pub mod history;
-mod login;
-pub mod logins;
 pub mod logs;
-pub mod mail;
 pub mod mcp;
-pub mod memory;
 pub mod migrate;
-pub mod models;
-pub mod ops;
-pub mod out;
-pub mod pairing;
-pub mod perf;
 pub mod profiles;
-pub mod provider;
-mod providers;
-mod root;
-pub mod routines;
-pub mod rules;
-pub mod runner;
 #[cfg(test)]
+#[path = "../../cooee-base/src/scratch.rs"]
 mod scratch;
-pub mod secrets;
-mod shed;
-pub mod skills;
-pub mod storage;
-mod store;
-pub mod voice;
+#[cfg(test)]
+mod tests;
 
-pub use root::*;
+use cooee_base::{note_retired, toml_text};
+use cooee_proto::Retired;
+
+pub use config::{Apns, Config, ConfigError, Fresh, Perf, save_roots};
+pub use cooee_agents::{
+    Agent, Calls, Entry, Launch, Plain, Provider, Providers, SHED_MIN_PROTOCOL, Shed, ShedError,
+    Spec, Streamed, agents, agents_fix, logins, mail, memory, models, provider, rules, shed_fix,
+    skills,
+};
+pub use cooee_auth::{Claim, Credential, Device, Devices, devices, label, pairing, secrets};
+pub use cooee_base::{
+    clock, disk, gitignore, group, links, note, out, random, redact, runner, say, say_open, sha256,
+    write_private,
+};
+pub use cooee_connectors::connectors;
+pub use cooee_proto::{
+    Answer, ApnsEnv, Asked, Asking, BirdMood, BirdSpecies, Body, Card, CardKind, Chart, ChartKind,
+    ChatCard, Choice, ChoiceOption, Field, Form, Input, Item, Member, Peek, Persona, PersonaBird,
+    Queued, Reason, RoomTurn, Series, Summary, Table, Turn, Via, action, env_var, shed_proto,
+    storage,
+};
+pub use cooee_routines::{api, history, ops, routines};
+pub use cooee_store::{Change, Chat, Kind, Message, Role, Store, StoreError, Thread, perf};
+pub use cooee_voice as voice;
+pub use profiles::Profile;

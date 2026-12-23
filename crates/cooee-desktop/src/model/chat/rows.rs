@@ -2,8 +2,8 @@
 //! messages, the persona's name over each of its runs, its markdown, its tool rows, its cards, the reply still
 //! streaming, the working line with its time, the queued messages and any message not yet sent.
 
-use cooee_core::action::Kind;
-use cooee_core::{Body, ChatCard};
+use cooee_proto::action::Kind;
+use cooee_proto::{Body, ChatCard};
 
 use super::Chat;
 use crate::model::lane::{Lane, elapsed};
@@ -80,7 +80,7 @@ fn verb(kind: Kind) -> &'static str {
 }
 
 /// The row an item is: `None` for one the pane doesn't draw (a plan).
-fn row(thread: &str, body: &Body, item: &cooee_core::Item) -> Option<Row> {
+fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
     Some(match body {
         Body::You { text, files, .. } => Row::You {
             text: text.clone(),

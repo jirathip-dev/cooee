@@ -23,7 +23,7 @@ pub use turns::{TurnCommand, TurnEngineHandle, TurnEvent, TurnSnapshot};
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use cooee_core::voice::{self, Turns, VoiceGate, VoiceMeter};
+use cooee_voice::{self, Turns, VoiceGate, VoiceMeter};
 
 /// Turn-taking timings for a voice call (ms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -101,8 +101,8 @@ impl VoiceGateHandle {
             playing,
         )?;
         Some(match edge {
-            voice::VadEdge::Speech => VadEdge::Speech,
-            voice::VadEdge::Silence => VadEdge::Silence,
+            cooee_voice::VadEdge::Speech => VadEdge::Speech,
+            cooee_voice::VadEdge::Silence => VadEdge::Silence,
         })
     }
 

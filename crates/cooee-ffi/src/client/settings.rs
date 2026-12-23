@@ -1,12 +1,12 @@
 //! Settings v2 calls on [`CooeeClient`]: Sign-ins, inline shed CLI login, Devices, Pairing approvals and Passkeys.
 
-use cooee_core::Asking;
-use cooee_core::api::{
+use cooee_proto::Asking;
+use cooee_proto::api::{
     AccountRef, DeviceRef, DeviceRename, DeviceRow, Empty, LoginCode, LoginStart, PairAnswer,
     PasskeyRef, PasskeyRow, Said, SignIn,
 };
-use cooee_core::logins::View;
-use cooee_core::pairing::{Assertion, Code};
+use cooee_proto::logins::View;
+use cooee_proto::pairing::{Assertion, Code};
 
 use super::{CooeeClient, safe_path};
 use crate::models::{DeviceInfo, LoginScreen, PairAskInfo, PairCodeInfo, PasskeyInfo, SignInRow};

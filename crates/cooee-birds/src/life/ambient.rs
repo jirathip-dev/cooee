@@ -164,7 +164,7 @@ fn stage(chosen: BirdMove, kind: &Personality, rng: &mut Seeded, time: f32, pace
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooee_core::BirdSpecies;
+    use cooee_proto::BirdSpecies;
 
     fn ten_minutes(species: BirdSpecies, seed: u64) -> Vec<BirdAct> {
         let kind = Personality::of(species);

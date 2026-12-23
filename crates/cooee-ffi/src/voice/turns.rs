@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use cooee_core::voice::{self, TurnMachine};
+use cooee_voice::{self, TurnMachine};
 
 use super::spoken::{SpokenLine, VoiceEngine};
 
@@ -126,51 +126,55 @@ impl TurnEngineHandle {
     }
 }
 
-fn convert_event(event: TurnEvent) -> voice::TurnEvent {
+fn convert_event(event: TurnEvent) -> cooee_voice::TurnEvent {
     match event {
-        TurnEvent::Speech => voice::TurnEvent::Speech,
-        TurnEvent::Silence => voice::TurnEvent::Silence,
-        TurnEvent::Elapsed { generation } => voice::TurnEvent::Elapsed(generation),
-        TurnEvent::SegmentReady => voice::TurnEvent::SegmentReady,
-        TurnEvent::TakeFinished { spoke_text } => voice::TurnEvent::TakeFinished { spoke_text },
-        TurnEvent::Delta { text } => voice::TurnEvent::Delta(text),
-        TurnEvent::AgentReply { markdown } => voice::TurnEvent::AgentReply(markdown),
-        TurnEvent::TurnIdle => voice::TurnEvent::TurnIdle,
-        TurnEvent::PlaybackDrained => voice::TurnEvent::PlaybackDrained,
-        TurnEvent::Interrupted => voice::TurnEvent::Interrupted,
+        TurnEvent::Speech => cooee_voice::TurnEvent::Speech,
+        TurnEvent::Silence => cooee_voice::TurnEvent::Silence,
+        TurnEvent::Elapsed { generation } => cooee_voice::TurnEvent::Elapsed(generation),
+        TurnEvent::SegmentReady => cooee_voice::TurnEvent::SegmentReady,
+        TurnEvent::TakeFinished { spoke_text } => {
+            cooee_voice::TurnEvent::TakeFinished { spoke_text }
+        }
+        TurnEvent::Delta { text } => cooee_voice::TurnEvent::Delta(text),
+        TurnEvent::AgentReply { markdown } => cooee_voice::TurnEvent::AgentReply(markdown),
+        TurnEvent::TurnIdle => cooee_voice::TurnEvent::TurnIdle,
+        TurnEvent::PlaybackDrained => cooee_voice::TurnEvent::PlaybackDrained,
+        TurnEvent::Interrupted => cooee_voice::TurnEvent::Interrupted,
         TurnEvent::ConfigureSpeech {
             languages,
             engine,
             voice,
-        } => voice::TurnEvent::ConfigureSpeech {
+        } => cooee_voice::TurnEvent::ConfigureSpeech {
             languages,
             engine: engine.into(),
             voice,
         },
-        TurnEvent::Reply { text } => voice::TurnEvent::Reply(text),
-        TurnEvent::Finished => voice::TurnEvent::Finished,
-        TurnEvent::Ready { ready } => voice::TurnEvent::Ready(ready),
-        TurnEvent::Mute { muted } => voice::TurnEvent::Mute(muted),
-        TurnEvent::Failed { reason } => voice::TurnEvent::Failed(reason),
-        TurnEvent::Stop => voice::TurnEvent::Stop,
+        TurnEvent::Reply { text } => cooee_voice::TurnEvent::Reply(text),
+        TurnEvent::Finished => cooee_voice::TurnEvent::Finished,
+        TurnEvent::Ready { ready } => cooee_voice::TurnEvent::Ready(ready),
+        TurnEvent::Mute { muted } => cooee_voice::TurnEvent::Mute(muted),
+        TurnEvent::Failed { reason } => cooee_voice::TurnEvent::Failed(reason),
+        TurnEvent::Stop => cooee_voice::TurnEvent::Stop,
     }
 }
 
-fn convert_command(cmd: voice::TurnCommand) -> TurnCommand {
+fn convert_command(cmd: cooee_voice::TurnCommand) -> TurnCommand {
     match cmd {
-        voice::TurnCommand::Hush => TurnCommand::Hush,
-        voice::TurnCommand::Play(text) => TurnCommand::Play { text },
-        voice::TurnCommand::Speak(line) => TurnCommand::Speak { line: line.into() },
-        voice::TurnCommand::SchedulePause {
+        cooee_voice::TurnCommand::Hush => TurnCommand::Hush,
+        cooee_voice::TurnCommand::Play(text) => TurnCommand::Play { text },
+        cooee_voice::TurnCommand::Speak(line) => TurnCommand::Speak { line: line.into() },
+        cooee_voice::TurnCommand::SchedulePause {
             delay_ms,
             generation,
         } => TurnCommand::SchedulePause {
             delay_ms,
             generation,
         },
-        voice::TurnCommand::CancelPause => TurnCommand::CancelPause,
-        voice::TurnCommand::Take { use_whisper } => TurnCommand::Take { use_whisper },
-        voice::TurnCommand::TakeSegment { use_whisper } => TurnCommand::TakeSegment { use_whisper },
-        voice::TurnCommand::Discard => TurnCommand::Discard,
+        cooee_voice::TurnCommand::CancelPause => TurnCommand::CancelPause,
+        cooee_voice::TurnCommand::Take { use_whisper } => TurnCommand::Take { use_whisper },
+        cooee_voice::TurnCommand::TakeSegment { use_whisper } => {
+            TurnCommand::TakeSegment { use_whisper }
+        }
+        cooee_voice::TurnCommand::Discard => TurnCommand::Discard,
     }
 }

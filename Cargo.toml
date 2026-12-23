@@ -1,8 +1,19 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/cooee-proto",
+    "crates/cooee-base",
+    "crates/cooee-voice",
+    "crates/cooee-store",
+    "crates/cooee-auth",
+    "crates/cooee-connectors",
+    "crates/cooee-agents",
+    "crates/cooee-routines",
     "crates/cooee-core",
     "crates/cooee-birds",
+    "crates/cooee-push",
+    "crates/cooee-hub",
+    "crates/cooee-http",
     "crates/cooee-server",
     "crates/cooee-ffi",
     "crates/cooee-desktop",
@@ -16,8 +27,19 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+cooee-proto = { path = "crates/cooee-proto" }
+cooee-base = { path = "crates/cooee-base" }
+cooee-voice = { path = "crates/cooee-voice" }
+cooee-store = { path = "crates/cooee-store" }
+cooee-auth = { path = "crates/cooee-auth" }
+cooee-connectors = { path = "crates/cooee-connectors" }
+cooee-agents = { path = "crates/cooee-agents" }
+cooee-routines = { path = "crates/cooee-routines" }
 cooee-core = { path = "crates/cooee-core" }
 cooee-birds = { path = "crates/cooee-birds" }
+cooee-push = { path = "crates/cooee-push" }
+cooee-hub = { path = "crates/cooee-hub" }
+cooee-http = { path = "crates/cooee-http" }
 cooee-server = { path = "crates/cooee-server" }
 cooee-ffi = { path = "crates/cooee-ffi" }
 # Pairing and connectors (#3): base64url passkey fields, PKCE pairs, Gmail bodies, P-256 ES256 passkey signatures and the pairing link's QR code.

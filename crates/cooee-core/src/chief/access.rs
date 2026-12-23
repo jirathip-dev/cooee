@@ -87,7 +87,7 @@ impl Carded {
         if let Some(p) = new.mcp.iter().find(|p| server(servers, &p.server).is_err()) {
             return Err(format!("NO_SERVER: no MCP server {}", p.server));
         }
-        new.check()?;
+        agents::check(&new)?;
         let launch = |a: &'_ Agent| {
             text(&Launch {
                 env: &a.env,

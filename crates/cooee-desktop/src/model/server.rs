@@ -1,5 +1,5 @@
 //! Which cooee this window talks to: its address (a small file in the app's folder) and the token pairing gave it
-//! (a secret: the keychain on macOS, through core's [`secrets`](cooee_core::secrets)). `COOEE_SERVER` and
+//! (a secret: the keychain on macOS, through core's [`secrets`](cooee_auth::secrets)). `COOEE_SERVER` and
 //! `COOEE_TOKEN` override both, for a development server.
 
 use std::io;
@@ -46,7 +46,7 @@ pub fn load(folder: &Path) -> io::Result<Option<Server>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
-    let token = cooee_core::secrets::get(folder, TOKEN)?;
+    let token = cooee_auth::secrets::get(folder, TOKEN)?;
     Ok(token.map(|token| Server {
         url: saved.url,
         token: Some(token),
@@ -60,10 +60,10 @@ pub fn save(folder: &Path, server: &Server) -> io::Result<()> {
         url: server.url.clone(),
     };
     let bytes = serde_json::to_vec_pretty(&saved).map_err(io::Error::other)?;
-    cooee_core::write_private(&folder.join("server.json"), &bytes)?;
+    cooee_base::write_private(&folder.join("server.json"), &bytes)?;
     match &server.token {
-        Some(token) => cooee_core::secrets::set(folder, TOKEN, token),
-        None => cooee_core::secrets::remove(folder, TOKEN),
+        Some(token) => cooee_auth::secrets::set(folder, TOKEN, token),
+        None => cooee_auth::secrets::remove(folder, TOKEN),
     }
 }
 

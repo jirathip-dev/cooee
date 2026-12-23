@@ -1,14 +1,14 @@
 //! A thread's stream events as Swift sees them: [`StreamEvent`], one variant per `cooee-core` event name, each
 //! payload made from the core type.
 
-use cooee_core::api::{self, codec};
-use cooee_core::shed_proto::{Capabilities, Policy};
-use cooee_core::{Body, Item, Queued, RoomTurn, Turn, Via};
+use cooee_proto::api::{self, codec};
+use cooee_proto::shed_proto::{Capabilities, Policy};
+use cooee_proto::{Body, Item, Queued, RoomTurn, Turn, Via};
 use serde::Deserialize;
 
 use crate::FfiError;
 
-/// One event off a stream (`cooee_core::api::StreamEvent`).
+/// One event off a stream (`cooee_proto::api::StreamEvent`).
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum StreamEvent {
     /// An item was added or changed.
@@ -88,7 +88,7 @@ pub fn parse_stream_event(name: String, data: String) -> Result<Option<StreamEve
     StreamEvent::parse(&name, &data)
 }
 
-/// One row of a thread (`cooee_core::Item`): its place, who said it, its `kind` and text, and the whole item
+/// One row of a thread (`cooee_proto::Item`): its place, who said it, its `kind` and text, and the whole item
 /// re-encoded through core's codec.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ChatItem {
@@ -150,7 +150,7 @@ pub struct Reaction {
     pub emoji: String,
 }
 
-/// The turn in progress (`cooee_core::Turn`).
+/// The turn in progress (`cooee_proto::Turn`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct TurnState {
     /// The reply so far.
@@ -193,7 +193,7 @@ impl From<Turn> for TurnState {
     }
 }
 
-/// A message queued behind the turn (`cooee_core::Queued`).
+/// A message queued behind the turn (`cooee_proto::Queued`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct QueuedMessage {
     pub text: String,
@@ -282,7 +282,7 @@ mod tests {
         let t = StreamEvent::parse("room-turn", r#"{"member":"ada","reason":"mention"}"#).unwrap();
         let want = RoomTurn {
             member: "ada".into(),
-            reason: cooee_core::Reason::Mention,
+            reason: cooee_proto::Reason::Mention,
         };
         assert_eq!(t, Some(StreamEvent::RoomTurn { turn: want }));
         assert_eq!(

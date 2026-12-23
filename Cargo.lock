@@ -879,10 +879,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "cooee-agents"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cooee-auth",
+ "cooee-base",
+ "cooee-connectors",
+ "cooee-proto",
+ "cooee-store",
+ "serde",
+ "serde_json",
+ "shed-catalog",
+ "shed-client",
+ "shed-skills",
+ "thiserror",
+ "toml 1.2.1+spec-1.1.0",
+ "toml_edit 0.25.18+spec-1.1.0",
+]
+
+[[package]]
+name = "cooee-auth"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cooee-base",
+ "cooee-proto",
+ "p256",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shed-secrets",
+]
+
+[[package]]
+name = "cooee-base"
+version = "0.1.0"
+dependencies = [
+ "cooee-proto",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "toml 1.2.1+spec-1.1.0",
+ "toml_edit 0.25.18+spec-1.1.0",
+]
+
+[[package]]
 name = "cooee-birds"
 version = "0.1.0"
 dependencies = [
- "cooee-core",
+ "cooee-proto",
  "naga",
  "png",
  "pollster 1.0.3",
@@ -892,26 +939,37 @@ dependencies = [
 ]
 
 [[package]]
-name = "cooee-core"
+name = "cooee-connectors"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "hkdf",
- "p256",
- "qrcode",
- "rusqlite",
- "ruzstd",
+ "cooee-auth",
+ "cooee-base",
+ "cooee-proto",
  "serde",
  "serde_json",
  "sha2",
- "shed-catalog",
- "shed-client",
- "shed-proto",
- "shed-secrets",
- "shed-skills",
- "thiserror",
  "toml 1.2.1+spec-1.1.0",
  "toml_edit 0.25.18+spec-1.1.0",
+]
+
+[[package]]
+name = "cooee-core"
+version = "0.1.0"
+dependencies = [
+ "cooee-agents",
+ "cooee-auth",
+ "cooee-base",
+ "cooee-connectors",
+ "cooee-proto",
+ "cooee-routines",
+ "cooee-store",
+ "cooee-voice",
+ "serde",
+ "serde_json",
+ "shed-catalog",
+ "thiserror",
+ "toml 1.2.1+spec-1.1.0",
 ]
 
 [[package]]
@@ -919,9 +977,12 @@ name = "cooee-desktop"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "cooee-auth",
+ "cooee-base",
  "cooee-birds",
- "cooee-core",
  "cooee-ffi",
+ "cooee-proto",
+ "cooee-voice",
  "gpui",
  "gpui_platform",
  "image",
@@ -939,7 +1000,8 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "cooee-birds",
- "cooee-core",
+ "cooee-proto",
+ "cooee-voice",
  "futures-util",
  "reqwest",
  "serde",
@@ -952,20 +1014,107 @@ dependencies = [
 ]
 
 [[package]]
-name = "cooee-server"
+name = "cooee-http"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "cooee-core",
+ "cooee-hub",
+ "cooee-push",
  "flate2",
  "futures-util",
- "p256",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "cooee-hub"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cooee-core",
+ "cooee-push",
  "serde",
  "serde_json",
  "shed-client",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "cooee-proto"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "shed-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "cooee-push"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cooee-core",
+ "p256",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cooee-routines"
+version = "0.1.0"
+dependencies = [
+ "cooee-agents",
+ "cooee-auth",
+ "cooee-base",
+ "cooee-proto",
+ "cooee-store",
+ "hkdf",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "toml 1.2.1+spec-1.1.0",
+]
+
+[[package]]
+name = "cooee-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cooee-core",
+ "cooee-http",
+ "cooee-hub",
+ "cooee-push",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "cooee-store"
+version = "0.1.0"
+dependencies = [
+ "cooee-base",
+ "cooee-proto",
+ "rusqlite",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml 1.2.1+spec-1.1.0",
+]
+
+[[package]]
+name = "cooee-voice"
+version = "0.1.0"
+dependencies = [
+ "cooee-proto",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

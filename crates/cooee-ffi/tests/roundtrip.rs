@@ -7,11 +7,11 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use cooee_core::api::{Health, PairCode, PairOutcome, codec};
-use cooee_core::{BirdMood, BirdSpecies};
 use cooee_ffi::birds::{BirdOffscreen, StageFrame};
 use cooee_ffi::models::PairResult;
 use cooee_ffi::{FfiError, StreamEvent};
+use cooee_proto::api::{Health, PairCode, PairOutcome, codec};
+use cooee_proto::{BirdMood, BirdSpecies};
 
 const EVENTS: &str =
     "id: 1\nevent: text\ndata: {\"text\":\"hi\"}\n\n: ping\n\nid: 2\nevent: reset\ndata: {}\n\n";

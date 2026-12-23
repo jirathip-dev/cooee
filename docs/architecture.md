@@ -6,16 +6,33 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 
 | Component | Role |
 | --- | --- |
-| `crates/cooee-core` | Pure Rust domain: personas, Chief, chat log & SQLite FTS, typed `ChatCard` (choice, run/Face ID approval, config, secret, chart/form), rooms (`ask_persona`), persona memory, routines/cron/webhooks/heartbeats, pairing & P-256 trust, connectors, MCP proxy, `shed-client` ACP integration, voice turn reducer. |
-| `crates/cooee-server` | Axum HTTP + SSE + APNs server exposing typed JSON/REST endpoints (`/api/v1/*`) and event streams. Never serves generic UI block trees. |
+| `crates/cooee-proto` | The wire types every client and the server share: `/api/v1` payloads and codec, chat `Item`/`Body`/`ChatCard`, `Agent`, `Rule`, `Note`, `BirdSpecies`/`BirdMood`, and the pure logic on them. No disk, network, crypto or SQLite. |
+| `crates/cooee-base` | Small OS helpers: private atomic writes, hashes, the clock, output, child programs, TOML patches. |
+| `crates/cooee-voice` | The voice reducer: dictation, calls, turns, spoken lines and the speech model's files, without audio. |
+| `crates/cooee-store` | A chat's log folded from shed's events, the SQLite store, archives, FTS history search and the timings log. |
+| `crates/cooee-auth` | Secrets (`shed-secrets`), paired devices, pairing codes and P-256 passkeys. |
+| `crates/cooee-connectors` | The connector catalogue and sign-ins, MCP servers, cooee's own MCP server and the proxy. |
+| `crates/cooee-agents` | What runs a persona: its folder, memory, rules, skills and mail; the `shed-client` ACP side, providers, accounts and models. |
+| `crates/cooee-routines` | Routines, cron, webhooks, heartbeats and signed alerts. |
+| `crates/cooee-core` | The runtime whole: config, Chief, `ask_persona`, profiles, logs, migrations, and every crate above re-exported as `cooee_core::…`. |
+| `crates/cooee-push` | Outgoing calls (`curl`) and APNs: device tokens, alerts and Live Activity sends. |
+| `crates/cooee-hub` | The threads as they run on shed: turns, rooms, approvals, Chief's tools. No HTTP. |
+| `crates/cooee-http` | The Axum routes and SSE streams of `/api/v1/*`, their gate, the hooks and the crash log. Handlers are type-erased (`routing.rs`). Never serves generic UI block trees. |
+| `crates/cooee-server` | The server process: opens the hub, listens and drains (`serve`, `serve_until`). |
 | `crates/cooee-birds` | Pure-Rust `wgpu` procedural 3D SDF bird renderer + rig (WGSL port of `assets/birds/shaders/Birds.metal`, `Waveform.metal`, `Fullscreen.metal`, plus `BirdCatalog`, `BirdPose`, `BirdLife`, `BirdMoves`, `BirdHatch`, `StageScene`). Renders onto a `CAMetalLayer` on iOS/macOS and GPU surfaces on desktop. |
-| `crates/cooee-ffi` | Thin UniFFI bindings bridging `cooee-core` + `cooee-birds` to Swift (iOS, iPadOS, macOS). |
+| `crates/cooee-ffi` | Thin UniFFI bindings bridging `cooee-proto` + `cooee-voice` + `cooee-birds` to Swift (iOS, iPadOS, macOS); it links no server runtime. |
 | `crates/cooee` | Server/CLI binary (`cooee setup`, `cooee serve`, `cooee pair`, `cooee perf`, `cooee doctor`) with `farrier-service` launchd/systemd integration. |
 | `apple/` | Thin SwiftUI app (`@Observable`) for iPhone, iPad, and Mac + Menu Bar, Widgets, Live Activities, Share Extension, App Intents, and on-device Voice (`WhisperKit` + `Kokoro` / Apple Speech). |
-| `cooee-desktop` | *(Phase 2)* GPUI desktop client reusing `cooee-core` and `cooee-birds` directly in Rust. |
+| `cooee-desktop` | *(Phase 2)* GPUI desktop client reusing `cooee-proto`, `cooee-voice`, `cooee-ffi`'s client and `cooee-birds` directly in Rust. |
+
+## Build Graph
+
+`cooee-proto` is the one crate both sides stand on. Clients (`cooee-birds` → `cooee-ffi` → `cooee-desktop`) build beside the runtime (`cooee-base` → … → `cooee-core` → `cooee-server`), not behind it, so a change in the runtime doesn't rebuild a client. Put a type a client reads in `cooee-proto`; put anything that touches disk, SQLite, crypto or shed in the runtime crate that owns it.
+
+Debug tests skip `F_FULLFSYNC`: a crate that writes files through `cooee-base` turns on its `unsynced` feature in `[dev-dependencies]` only. A release build always flushes.
 
 ## Hard Bans
 
-- **No `blocks` / `BlocksUI` / `BlocksSnapshot`**: Chat cards are a small typed `ChatCard` enum in `cooee-core`; app screens use typed JSON endpoints + thin native SwiftUI views.
+- **No `blocks` / `BlocksUI` / `BlocksSnapshot`**: Chat cards are a small typed `ChatCard` enum in `cooee-proto`; app screens use typed JSON endpoints + thin native SwiftUI views.
 - **No TCA (`ComposableArchitecture`)**: Apple UI uses standard Swift 6 `@Observable` models backed by Rust core state.
 - **No Swift `plush-kit` / duplicate Metal pipelines**: 3D birds compile once in `crates/cooee-birds` (`wgpu` WGSL) so iOS, macOS, and future GPUI desktop render identically.

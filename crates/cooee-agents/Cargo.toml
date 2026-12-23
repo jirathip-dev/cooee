@@ -1,0 +1,33 @@
+[package]
+name = "cooee-agents"
+description = "What runs a persona: its folder, memory, rules, skills and mail, and shed's agents, providers and accounts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+base64.workspace = true
+cooee-auth.workspace = true
+cooee-base.workspace = true
+cooee-connectors.workspace = true
+cooee-proto.workspace = true
+cooee-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shed-catalog.workspace = true
+shed-client.workspace = true
+shed-skills.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+cooee-base = { workspace = true, features = ["unsynced"] }
+shed-client = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

@@ -87,11 +87,11 @@ impl Config {
             path: path.to_owned(),
             source,
         })?;
-        config.chromium.note("chromium", path);
-        config.container.note("container", path);
-        config.plugins.note("plugins", path);
-        config.plugin_index.note("plugin_index", path);
-        config.theme.note("theme", path);
+        crate::note_retired(config.chromium, "chromium", path);
+        crate::note_retired(config.container, "container", path);
+        crate::note_retired(config.plugins, "plugins", path);
+        crate::note_retired(config.plugin_index, "plugin_index", path);
+        crate::note_retired(config.theme, "theme", path);
         crate::mcp::check(&config.mcp).map_err(|why| ConfigError::Mcp {
             path: path.to_owned(),
             why,

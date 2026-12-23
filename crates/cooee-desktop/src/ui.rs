@@ -18,10 +18,10 @@ mod voice;
 use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cooee_core::Item;
-use cooee_core::api::{Home, codec};
 use cooee_ffi::StreamEvent;
 use cooee_ffi::models::ModelOffer;
+use cooee_proto::Item;
+use cooee_proto::api::{Home, codec};
 use gpui::{
     App, Bounds, Context, FocusHandle, IntoElement, ParentElement, Render, ScrollHandle, Styled,
     TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, prelude::*, px,

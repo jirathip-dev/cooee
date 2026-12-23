@@ -8,10 +8,10 @@ use axum::body::Bytes;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use cooee_core::api::{Approve, Message, ModelPick, QueuedRef, codec};
-use cooee_core::pairing::{Assertion, NewPasskey};
 use cooee_ffi::FfiError;
 use cooee_ffi::models::{ItemBody, Tone, ToolStatus};
+use cooee_proto::api::{Approve, Message, ModelPick, QueuedRef, codec};
+use cooee_proto::pairing::{Assertion, NewPasskey};
 
 const HOME: &str = r#"{"threads":[{"id":"t1","title":"Q3","persona":"analyst","state":"blocked","last":"Allow?","unseen":1}],
   "personas":[{"id":"analyst","name":"Analyst","character":"","instructions":"","folder":"","agent":"codex","model":"","effort":"","unread":1}]}"#;

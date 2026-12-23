@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use cooee_core::voice::{self, SpeechStore};
+use cooee_voice::{self, SpeechStore};
 
 use super::catalog::{ReconciledPick, SpeechCatalog, SpeechPick, SpeechVariant};
 use crate::{FfiError, runtime};
@@ -64,7 +64,7 @@ impl SpeechStoreHandle {
     }
 
     pub fn set_pick(&self, pick: SpeechPick) -> Result<(), FfiError> {
-        let core_pick = voice::SpeechPick {
+        let core_pick = cooee_voice::SpeechPick {
             name: pick.name,
             kept: pick.kept.map(Into::into),
         };
@@ -73,7 +73,7 @@ impl SpeechStoreHandle {
     }
 
     pub fn reconcile(&self, catalog: SpeechCatalog) -> Result<ReconciledPick, FfiError> {
-        let core_catalog: voice::SpeechCatalog = catalog.into();
+        let core_catalog: cooee_voice::SpeechCatalog = catalog.into();
         let (pick, notice) = self
             .with_store(|s| s.reconcile(&core_catalog))
             .map_err(|why| FfiError::Local { why })?;
@@ -87,7 +87,7 @@ impl SpeechStoreHandle {
     }
 
     pub fn folder(&self, variant: SpeechVariant) -> Result<String, FfiError> {
-        let core_variant: voice::SpeechVariant = variant.into();
+        let core_variant: cooee_voice::SpeechVariant = variant.into();
         let dir = self
             .with_store(|s| s.model_dir(&core_variant))
             .map_err(|why| FfiError::Local { why })?;
@@ -96,13 +96,13 @@ impl SpeechStoreHandle {
 
     #[must_use]
     pub fn ready_folder(&self, variant: SpeechVariant) -> Option<String> {
-        let core_variant: voice::SpeechVariant = variant.into();
+        let core_variant: cooee_voice::SpeechVariant = variant.into();
         self.with_store(|s| s.ready_dir(&core_variant))
             .map(|p| p.to_string_lossy().into_owned())
     }
 
     pub fn mark_fetched(&self, variant: SpeechVariant) -> Result<String, FfiError> {
-        let core_variant: voice::SpeechVariant = variant.into();
+        let core_variant: cooee_voice::SpeechVariant = variant.into();
         let dir = self
             .with_store(|s| s.mark_fetched(&core_variant))
             .map_err(|why| FfiError::Local { why })?;
@@ -110,13 +110,13 @@ impl SpeechStoreHandle {
     }
 
     pub fn remove(&self, variant: SpeechVariant) -> Result<(), FfiError> {
-        let core_variant: voice::SpeechVariant = variant.into();
+        let core_variant: cooee_voice::SpeechVariant = variant.into();
         self.with_store(|s| s.remove(&core_variant))
             .map_err(|why| FfiError::Local { why })
     }
 
     pub fn prune_others(&self, keep: SpeechVariant) -> Result<(), FfiError> {
-        let core_variant: voice::SpeechVariant = keep.into();
+        let core_variant: cooee_voice::SpeechVariant = keep.into();
         self.with_store(|s| s.prune_others(&core_variant))
             .map_err(|why| FfiError::Local { why })
     }
@@ -129,7 +129,7 @@ impl SpeechStoreHandle {
         endpoint: Option<String>,
         listener: Option<Arc<dyn SpeechDownloadListener>>,
     ) -> Result<String, FfiError> {
-        let core_variant: voice::SpeechVariant = variant.into();
+        let core_variant: cooee_voice::SpeechVariant = variant.into();
         let store = self.with_store(Clone::clone);
         let http = self.http.clone();
         let base = download::parse_endpoint(endpoint.as_deref())?;

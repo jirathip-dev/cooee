@@ -3,8 +3,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use cooee_core::api::codec;
-use cooee_core::pairing::COOKIE;
+use cooee_proto::api::codec;
+use cooee_proto::pairing::COOKIE;
 use reqwest::header::{CONTENT_TYPE, COOKIE as COOKIE_HEADER, HeaderMap, SET_COOKIE};
 use serde::{Serialize, de::DeserializeOwned};
 

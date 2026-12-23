@@ -1,8 +1,8 @@
 //! Native surface & APNs push endpoints on [`CooeeClient`]: `/glance`, `/island`, `/push/apns`, `/push/activity`,
 //! `/push/endpoints`, and `/push/test`.
 
-use cooee_core::activity::Overview;
-use cooee_core::api::{ActivityToken, ApnsToken, Empty, Said};
+use cooee_proto::activity::Overview;
+use cooee_proto::api::{ActivityToken, ApnsToken, Empty, Said};
 
 use super::CooeeClient;
 use crate::models::{ApnsEnvironment, GlanceOverview};

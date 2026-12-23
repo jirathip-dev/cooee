@@ -34,11 +34,11 @@ pub use settings::{
 };
 pub use surfaces::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 
-use cooee_core::action::Kind;
-use cooee_core::api::{self, Challenge, Health, PairAsked, Status};
-use cooee_core::pairing::{Assertion, NewPasskey};
-use cooee_core::shed_proto::{Capabilities, Policy};
-use cooee_core::{BirdMood, BirdSpecies, ChartKind, PersonaBird, Reason, RoomTurn};
+use cooee_proto::action::Kind;
+use cooee_proto::api::{self, Challenge, Health, PairAsked, Status};
+use cooee_proto::pairing::{Assertion, NewPasskey};
+use cooee_proto::shed_proto::{Capabilities, Policy};
+use cooee_proto::{BirdMood, BirdSpecies, ChartKind, PersonaBird, Reason, RoomTurn};
 
 /// A paired server: where it is and the token its cookie carries (the legacy `Server`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -191,7 +191,7 @@ pub enum BirdMood {
     Sleeping,
 }
 
-/// A persona's bird (`cooee_core::PersonaBird`).
+/// A persona's bird (`cooee_proto::PersonaBird`).
 #[uniffi::remote(Record)]
 pub struct PersonaBird {
     pub species: BirdSpecies,

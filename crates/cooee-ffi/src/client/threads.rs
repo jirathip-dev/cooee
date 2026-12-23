@@ -3,12 +3,12 @@
 //! turn, answering a card, and marking what was read.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
-use cooee_core::api::{
+use cooee_proto::api::{
     Approve, Challenge, Created, Empty, File, Home, Message, ModelPick, QueuedRef, ReadMark, Slice,
     Start, Tag,
 };
-use cooee_core::pairing::{Assertion, NewPasskey};
-use cooee_core::{Item, Queued};
+use cooee_proto::pairing::{Assertion, NewPasskey};
+use cooee_proto::{Item, Queued};
 
 use super::{Conn, CooeeClient};
 use crate::models::{ChatItem, QueuedMessage, Sessions, ThreadPage};

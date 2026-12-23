@@ -13,27 +13,27 @@ doctest = false
 name = "core"
 path = "tests/main.rs"
 
+[features]
+# `cooee-base`'s `unsynced`, for the tests of the crates above this one.
+unsynced = ["cooee-base/unsynced"]
+
 [dependencies]
-base64.workspace = true
-p256.workspace = true
-qrcode = { workspace = true, features = ["svg"] }
-rusqlite.workspace = true
-ruzstd.workspace = true
+cooee-agents.workspace = true
+cooee-auth.workspace = true
+cooee-base.workspace = true
+cooee-connectors.workspace = true
+cooee-proto.workspace = true
+cooee-routines.workspace = true
+cooee-store.workspace = true
+cooee-voice.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
-shed-proto.workspace = true
-shed-secrets.workspace = true
 shed-catalog.workspace = true
-shed-client.workspace = true
-shed-skills.workspace = true
-hkdf.workspace = true
 thiserror.workspace = true
 toml.workspace = true
-toml_edit.workspace = true
 
 [dev-dependencies]
-shed-client = { workspace = true, features = ["fake"] }
+cooee-base = { workspace = true, features = ["unsynced"] }
 
 [lints]
 workspace = true

@@ -4,7 +4,7 @@
 
 mod popovers;
 
-use cooee_core::Via;
+use cooee_proto::Via;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px,

@@ -3,7 +3,7 @@
 //! or the open chat otherwise), attaching a typed secret for secret cards and signing a device passkey assertion
 //! when an option requires Face ID proof.
 
-use cooee_core::{Asked, ChartKind, ChatCard};
+use cooee_proto::{Asked, ChartKind, ChatCard};
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
@@ -234,7 +234,7 @@ fn buttons(options: impl Iterator<Item = (String, bool)>, p: crate::model::theme
 }
 
 /// A chart as bars: each x label's first series value against the largest (a line or pie draws the same here).
-fn chart(c: &cooee_core::Chart, p: crate::model::theme::Palette) -> Div {
+fn chart(c: &cooee_proto::Chart, p: crate::model::theme::Palette) -> Div {
     let values: Vec<f64> = c.series.first().map_or_default(|s| s.values.clone());
     let max = values
         .iter()

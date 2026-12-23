@@ -132,7 +132,7 @@ pub(crate) fn segment(id: &str) -> String {
 /// A fresh key for a send (`random_id`).
 #[must_use]
 pub fn random_id() -> String {
-    let bytes = cooee_core::random(12).unwrap_or_else(|_| {
+    let bytes = cooee_base::random(12).unwrap_or_else(|_| {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default();

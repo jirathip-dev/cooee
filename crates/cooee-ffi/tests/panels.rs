@@ -8,11 +8,11 @@ use axum::Router;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
-use cooee_core::action::Kind;
-use cooee_core::api::codec;
 use cooee_ffi::FfiError;
 use cooee_ffi::client::TerminalListener;
 use cooee_ffi::models::{AsksModeKind, NewRuleInput, RuleEffectKind, TerminalUpdateInfo};
+use cooee_proto::action::Kind;
+use cooee_proto::api::codec;
 
 use crate::common::{client, serve};
 
@@ -157,7 +157,7 @@ async fn settings_connectors_and_terminal_roundtrip() {
     assert_eq!(connectors.connectors[0].label, "Linear");
     assert_eq!(connectors.catalogue[0].label, "Notion");
 
-    c.unlock_terminal(cooee_core::pairing::Assertion {
+    c.unlock_terminal(cooee_proto::pairing::Assertion {
         id: "k1".into(),
         client: "c".into(),
         auth: "a".into(),

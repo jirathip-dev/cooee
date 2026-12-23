@@ -5,11 +5,11 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use cooee_core::api::{
+use cooee_proto::api::{
     Empty, TerminalInput, TerminalKeys, TerminalNamed, TerminalResize, TerminalScreen,
     TerminalShell, TerminalUpdate, codec,
 };
-use cooee_core::pairing::Assertion;
+use cooee_proto::pairing::Assertion;
 use tokio::task::AbortHandle;
 
 use super::{Conn, CooeeClient, safe_path};

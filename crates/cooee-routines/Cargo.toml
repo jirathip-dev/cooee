@@ -1,0 +1,29 @@
+[package]
+name = "cooee-routines"
+description = "cooee's routines and heartbeats: the book, its triggers and guards, the runner and signed alerts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+cooee-agents.workspace = true
+cooee-auth.workspace = true
+cooee-base.workspace = true
+cooee-proto.workspace = true
+cooee-store.workspace = true
+hkdf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+cooee-base = { workspace = true, features = ["unsynced"] }
+
+[lints]
+workspace = true

@@ -1,8 +1,8 @@
 //! Typed Rules and Shed Terminal models for Swift.
 
-use cooee_core::action::Kind;
-use cooee_core::api::{RuleRow, TerminalLine, TerminalScreen, TerminalShell, TerminalUpdate};
-use cooee_core::rules::{Asks, Effect};
+use cooee_proto::action::Kind;
+use cooee_proto::api::{RuleRow, TerminalLine, TerminalScreen, TerminalShell, TerminalUpdate};
+use cooee_proto::rules::{Asks, Effect};
 
 /// A rule's effect: allow, ask first, or deny.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

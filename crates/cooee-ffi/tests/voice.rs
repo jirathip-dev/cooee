@@ -8,14 +8,14 @@ use axum::body::Bytes;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use cooee_core::api::{Message, codec};
-use cooee_core::{BirdSpecies, Via};
 use cooee_ffi::voice::{
     BirdTouchKind, DictationAction, DictationHandle, HapticCue, SentenceChunker, SlideAction,
     SpeechPick, TurnCommand, TurnEngineHandle, TurnEvent, VadEdge, VoiceEngine, VoiceGateHandle,
     VoiceMeterHandle, bird_haptic_cue, default_turns, parse_voice_note, reconcile_speech_pick,
     synthesize_bird_sound, turns_wait_ms, voice_note_clock, voice_note_filename, voice_note_slide,
 };
+use cooee_proto::api::{Message, codec};
+use cooee_proto::{BirdSpecies, Via};
 
 const SPEECH: &str = r#"{
   "default": "fast",

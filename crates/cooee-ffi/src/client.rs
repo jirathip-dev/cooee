@@ -20,7 +20,7 @@ pub(crate) use conn::{Conn, Reply, success};
 
 use std::sync::Arc;
 
-use cooee_core::api::{self, ClaimRef, Health, PairAsked, PairCode, Said, Status};
+use cooee_proto::api::{self, ClaimRef, Health, PairAsked, PairCode, Said, Status};
 
 use crate::models::{ClaimResult, PairResult, Server};
 use crate::{FfiError, runtime};

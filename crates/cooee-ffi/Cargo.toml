@@ -29,7 +29,8 @@ bindgen = ["uniffi/cli"]
 [dependencies]
 base64.workspace = true
 cooee-birds.workspace = true
-cooee-core.workspace = true
+cooee-proto.workspace = true
+cooee-voice.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

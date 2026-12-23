@@ -1,6 +1,6 @@
 use cooee_birds::BirdLook;
-use cooee_core::{BirdMood, BirdSpecies, ChatCard};
 use cooee_ffi::StreamEvent;
+use cooee_proto::{BirdMood, BirdSpecies, ChatCard};
 use serde_json::json;
 
 use super::*;

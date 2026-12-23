@@ -2,7 +2,7 @@
 //! choice, a table, a chart, a form) or one waiting on the owner ([`AskCard`]: an approval, a run card, a secret, a
 //! config change, a proposal, a thread pick), flattened so a view reads one record whatever its kind.
 
-use cooee_core::{Asked, ChartKind, ChatCard, Input};
+use cooee_proto::{Asked, ChartKind, ChatCard, Input};
 
 /// A card in the chat.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -169,7 +169,7 @@ impl CardView {
     }
 }
 
-fn field(f: &cooee_core::Field) -> FormField {
+fn field(f: &cooee_proto::Field) -> FormField {
     let (toggle, options, placeholder) = match &f.input {
         Input::Text { placeholder } => (false, vec![], placeholder.clone()),
         Input::Toggle => (true, vec![], String::new()),
