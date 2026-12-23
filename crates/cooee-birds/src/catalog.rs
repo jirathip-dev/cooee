@@ -1,5 +1,3 @@
-//! Species catalog and plumage colourways (port of `BirdCatalog.swift` and `CooeeCore/Bird.swift`).
-
 use cooee_proto::BirdSpecies;
 use serde::{Deserialize, Serialize};
 

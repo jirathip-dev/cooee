@@ -1,5 +1,3 @@
-//! `UniFFI` exports for procedural bird audio synthesis and Core Haptics cues.
-
 use cooee_proto::BirdSpecies;
 use cooee_voice::{self, BirdTouch, HatchBeat};
 

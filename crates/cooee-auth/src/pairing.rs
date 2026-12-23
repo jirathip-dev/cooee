@@ -1,7 +1,3 @@
-//! Pairing a new device, without HTTP: the request facts it reads, its cookies, a typed code's tries (five wrong a
-//! minute refuse that address), the QR link, the passkey ceremonies (ES256, Face ID or a passcode) and the gate that
-//! lets only paired devices (or the pairing calls) in.
-
 use std::{
     collections::HashMap,
     io,
@@ -118,11 +114,9 @@ impl Headers<'_> {
     }
 }
 
-/// The tailnet's IPv6 range, `fd7a:115c:a1e0::/48`: its addresses are handed out one per device.
 const TAILNET: [u16; 3] = [0xfd7a, 0x115c, 0xa1e0];
 
-/// The address `addr`'s tries are counted under: an IPv6 one by its /64, which one host may hold whole (else each
-/// request from a fresh address in it would get a fresh count), but a tailnet one by itself, as an IPv4 one is.
+/// The address `addr`'s tries are counted under: an IPv6 one by its /64, which one host may hold whole (else each request from a fresh address in it would get a fresh count), but a tailnet one by itself, as an IPv4 one is.
 #[must_use]
 pub fn bucket(addr: &str) -> String {
     match addr.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
@@ -160,8 +154,7 @@ pub enum Tried {
     Limited { wait: u64 },
 }
 
-/// The server's pairing state between requests: each address's recent wrong codes and requests to pair, the open
-/// passkey challenges, and each paired device's in-memory Shed Terminal unlock.
+/// The server's pairing state between requests: each address's recent wrong codes and requests to pair, the open passkey challenges, and each paired device's in-memory Shed Terminal unlock.
 #[derive(Debug, Default)]
 pub struct Pairing {
     misses: Mutex<HashMap<String, Vec<u64>>>,
@@ -171,11 +164,7 @@ pub struct Pairing {
 }
 
 impl Pairing {
-    /// Counts address `who`'s request to pair at `now`, or refuses it (seconds to wait): each address makes only
-    /// [`ASKS_EACH`] while a request holds, so one caller can't notify the owner's devices again and again nor take
-    /// every place a waiting request has (the store refuses a request while those are full). Cancelling or
-    /// declining a request frees its place in the store but gives nothing back here: else asking, cancelling and
-    /// asking again would notify the owner's devices without end.
+    /// Counts address `who`'s request to pair at `now`, or refuses it (seconds to wait): each address makes only [`ASKS_EACH`] while a request holds, so one caller can't notify the owner's devices again and again nor take every place a waiting request has (the store refuses a request while those are full). Cancelling or declining a request frees its place in the store but gives nothing back here: else asking, cancelling and asking again would notify the owner's devices without end.
     pub fn may_ask(&self, who: &str, now: u64) -> Result<(), u64> {
         let mut asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
         asks.retain(|_, a| {

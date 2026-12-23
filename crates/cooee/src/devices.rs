@@ -17,7 +17,6 @@ pub(crate) fn pair(config: &Config) -> Result<(), String> {
     let devices = devices_of(config)?;
     let had = devices.list().map_err(|e| e.to_string())?.len();
     let code = devices.pair(now()).map_err(|e| e.to_string())?;
-    // Not a page the server serves: the app's `pair_target` (cooee-ffi) splits it into the server and the code.
     let url = match config.allowed_hosts.first() {
         Some(host) => format!("https://{host}:{}/pair?code={code}", config.port),
         None => format!("http://127.0.0.1:{}/pair?code={code}", config.port),

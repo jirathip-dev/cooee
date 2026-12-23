@@ -34,7 +34,6 @@ fn a_terminal_shed_cant_close_yet_is_closed_again_on_the_next_reattach() {
     assert!(hub.reattach().is_ok());
     assert!(lock(&hub.discarded).is_empty());
     assert!(super::kept(&dir.join("data")).is_empty());
-    // The hub's own reattach, when it connects, may be the one that closes it.
     assert!(kills(&server, "cooee-gone-1") >= 2);
 }
 
@@ -50,7 +49,6 @@ fn a_terminal_shed_will_never_close_is_dropped_not_retried() {
             RpcError::new(ErrorCode::InvalidParams, "bad name")
         })
     });
-    // A start that failed leaves a terminal that is often already gone.
     hub.discard("cooee-ended-1");
     hub.discard("cooee-bad-1");
     assert!(lock(&hub.discarded).is_empty());
@@ -96,7 +94,6 @@ fn a_model_probes_terminal_shed_cant_close_yet_is_kept_to_close_again() {
         }
         Ok(json!({}))
     });
-    // Even when its agent doesn't start, the probe's terminal is closed, or kept to close.
     server.fail(Method::Run, RpcError::new(ErrorCode::Internal, "no agent"));
     assert!(
         hub.probe("claude", "", &cooee_core::Launch::default())

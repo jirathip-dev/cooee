@@ -1,6 +1,3 @@
-//! Settings › Devices & Passkeys sections: pending pairing requests (with device passkey proof), paired devices,
-//! and registered passkeys.
-
 use cooee_ffi::models::{DeviceInfo, PairAskInfo};
 use gpui::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,

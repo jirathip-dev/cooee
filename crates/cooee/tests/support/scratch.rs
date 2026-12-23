@@ -1,5 +1,3 @@
-//! Scratch folders each test removes when its thread ends (legacy `cooee_core::scratch`, test-only in core now).
-
 use std::{cell::RefCell, env, fs, path::PathBuf};
 
 struct Owned(RefCell<Vec<PathBuf>>);

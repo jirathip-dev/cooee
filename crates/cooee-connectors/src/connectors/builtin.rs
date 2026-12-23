@@ -77,8 +77,6 @@ fn tools(b: Builtin) -> Value {
     }
 }
 
-/// Built-in `b`'s answer to JSON-RPC `msg`, calling its API at `base` with `headers` (the account's bearer): it
-/// lists and runs its read tools only.
 pub(super) fn answer(
     b: Builtin,
     (net, base): (&dyn Net, &HttpsUrl),

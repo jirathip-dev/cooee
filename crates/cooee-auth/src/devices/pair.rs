@@ -1,5 +1,3 @@
-//! Pairing by code and by request: open a code, claim it, ask with a check word, answer, collect, peek and cancel.
-
 use std::io;
 
 use super::{
@@ -45,10 +43,7 @@ impl Devices {
         Ok(self.load()?.code.is_some_and(|(_, at)| at + CODE_TTL > now))
     }
 
-    /// A new device's request to pair, good for 5 minutes: the check word it shows and the claim it collects its token
-    /// with, or, while as many requests as are kept still wait for an answer, the seconds until the oldest runs out (a
-    /// flood never pushes out a waiting request; declining or cancelling one frees its place among those kept, not
-    /// the asking address's own count in [`crate::pairing::Pairing::may_ask`]).
+    /// A new device's request to pair, good for 5 minutes: the check word it shows and the claim it collects its token with, or, while as many requests as are kept still wait for an answer, the seconds until the oldest runs out (a flood never pushes out a waiting request; declining or cancelling one frees its place among those kept, not the asking address's own count in [`crate::pairing::Pairing::may_ask`]).
     pub fn ask(&self, agent: &str, now: u64) -> io::Result<Result<(String, String), u64>> {
         let ([b0, b1], claim) = (random(2)?.try_into().unwrap_or_default(), hex(&random(32)?));
         let [w0, w1] = WORDS;

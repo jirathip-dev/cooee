@@ -1,6 +1,3 @@
-//! Routines (#3): the routine book and its file, schedules, GitHub and webhook triggers, scripts, the daily cap and the
-//! stall guard; [`runtime`] runs them on a host, and [`heartbeat`] reads a heartbeat run's end.
-
 mod end;
 mod file;
 mod github;
@@ -36,8 +33,6 @@ const HOUR: u64 = 3_600_000;
 
 const KEEP: u64 = 96 * HOUR;
 
-/// How long a webhook POST with no `Idempotency-Key` is deduped by its body: long enough for a sender's retry, short
-/// enough that the same alert sent again later (`{"status":"down"}`) runs again.
 const RETRY: u64 = 10 * 60 * 1000;
 
 /// The routines and the deliveries seen.

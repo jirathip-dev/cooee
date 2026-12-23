@@ -1,7 +1,3 @@
-//! Pairing a device: a typed code (`POST /pair`), a new device's request that a paired one approves with a passkey
-//! (`/pair/request`, `/pair/claim`, `/pair/cancel`, `/pair/asks`, `/pair/answer`), a fresh code and its QR
-//! (`/devices/pair`), and the passkeys (`/passkey/*`, `/passkeys`). A token only travels in `Set-Cookie`.
-
 use axum::{
     Router,
     extract::State,
@@ -24,7 +20,6 @@ use crate::{
     routing::{get, post},
 };
 
-/// Runs `f` on the paired devices off the async runtime.
 async fn store<T: Send + 'static>(
     app: &AppState,
     f: impl FnOnce(&Devices) -> std::io::Result<T> + Send + 'static,
@@ -33,7 +28,6 @@ async fn store<T: Send + 'static>(
     Ok(tokio::task::spawn_blocking(move || f(&devices)).await??)
 }
 
-/// `value` as a typed body with `status`, setting `cookie` when given.
 fn typed<T: serde::Serialize>(status: u16, value: T, cookie: Option<String>) -> Result<Response> {
     let mut r = (StatusCode::from_u16(status)?, Json(value)).into_response();
     if let Some(c) = cookie {

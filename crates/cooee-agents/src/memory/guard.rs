@@ -1,5 +1,3 @@
-//! What a note may not hold: an instruction override, a send-it-away request, a secret-looking token or hidden text.
-
 const OVERRIDE: [&str; 5] = ["ignore", "disregard", "override", "bypass", "circumvent"];
 const GUARDED: [&str; 10] = [
     "rule",
@@ -88,13 +86,10 @@ fn hidden(c: char) -> bool {
         || (c.is_control() && c != '\n' && c != '\t')
 }
 
-/// A visible symbol an emoji joiner may sit between: not a letter, digit, space, ASCII or hidden.
 fn pictograph(c: char) -> bool {
     !c.is_ascii() && !c.is_alphanumeric() && !c.is_whitespace() && !hidden(c)
 }
 
-/// Whether each of `text`'s characters is hidden, allowing what real text carries: `\r` before `\n`, a joiner between
-/// two pictographs (family emoji), an emoji or keycap's text/emoji selector and a subdivision flag's tags (black flag, 3 to 6 tag letters or digits, cancel tag).
 fn hidden_each(text: &str) -> Vec<bool> {
     let cs: Vec<char> = text.chars().collect();
     let tag = |c: &char| matches!(c, '\u{e0030}'..='\u{e0039}' | '\u{e0061}'..='\u{e007a}');
@@ -126,7 +121,6 @@ fn hidden_each(text: &str) -> Vec<bool> {
 /// A refused kind of text: why, and whether a text is of it.
 pub type Rule = (&'static str, fn(&str) -> bool);
 
-/// What an agent may not write into its persona's notes or text (#350), each with why it is refused.
 pub(crate) const REFUSED: [Rule; 4] = [
     (
         "tells the agent to ignore or override its rules or the owner",
@@ -167,9 +161,7 @@ pub fn shown(text: &str) -> String {
 /// Who edits notes: the owner's own text is never scanned, a persona's is refused per [`refusal`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum By {
-    /// The owner, from the app.
     Owner,
-    /// A persona, through its `remember` tool.
     Persona,
 }
 
@@ -183,7 +175,6 @@ impl By {
         }
     }
 
-    /// Refuses a persona's `text` per [`refusal`].
     pub(super) fn screen(self, text: Option<&str>) -> Result<(), &'static str> {
         match (self, text.and_then(refusal)) {
             (Self::Persona, Some(why)) => Err(why),

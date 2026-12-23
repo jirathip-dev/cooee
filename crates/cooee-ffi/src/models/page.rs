@@ -1,6 +1,3 @@
-//! A thread's page as the chat opens it (`GET /threads/{id}/messages`): its newest items, the turn in progress,
-//! the queue behind it, the first message while it connects, and the cursor its stream resumes after.
-
 use cooee_proto::api::Slice;
 
 use super::{ChatItem, QueuedMessage, TurnState};

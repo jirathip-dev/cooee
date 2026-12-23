@@ -1,6 +1,3 @@
-//! Secrets: the saved names (`GET /secrets`, never values), and viewing, saving and removing one, each behind a
-//! Face ID passkey assertion (`POST /secrets/{view,set,remove}`).
-
 use std::path::PathBuf;
 
 use axum::{
@@ -38,7 +35,6 @@ async fn secrets_list(State(app): State<AppState>, _: Paired) -> Result<Json<Sec
     Ok(Json(SecretList { secrets }))
 }
 
-/// Checks `c`'s passkey (used up): a 403 when it has none or it fails.
 fn proved(app: &AppState, headers: &HeaderMap, c: &mut SecretCall) -> Result<()> {
     let forbidden = |why: &str| ApiError::said(StatusCode::FORBIDDEN, why);
     let Some(p) = c.passkey.take() else {
@@ -66,8 +62,6 @@ async fn secrets_view(
     }
 }
 
-/// Whether `key` names a variable, a persona's variable, or a connector's sign-in is refused (that is the
-/// connectors' own).
 fn settable(key: &str) -> bool {
     let name = key.split_once('.').map_or(key, |(persona, name)| {
         if persona.is_empty() || persona == "connector" {

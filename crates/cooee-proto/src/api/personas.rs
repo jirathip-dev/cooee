@@ -1,6 +1,3 @@
-//! The personas' wire types: the agents a persona can run on, the models each offered, a memory note's text, and
-//! the persona panel (its routines, memory, skills and the "teach" actions), all typed, never a screen.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

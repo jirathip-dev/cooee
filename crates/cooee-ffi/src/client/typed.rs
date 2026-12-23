@@ -1,7 +1,3 @@
-//! The typed API for Rust callers (the GPUI desktop, `crates/cooee-desktop`): any `/api/v1` route's `cooee-core`
-//! answer, through the same connection, cookie, timeouts and refusals as the Swift calls. Not exported to Swift: its
-//! values are core's own types, which `UniFFI` doesn't carry.
-
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::CooeeClient;

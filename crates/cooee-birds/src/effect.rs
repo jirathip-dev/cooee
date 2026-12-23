@@ -1,5 +1,3 @@
-//! The voice waveform effect (port of `Effect.swift`).
-
 use crate::catalog::BirdLook;
 use crate::uniforms::{EffectUniforms, Vec4};
 
@@ -30,7 +28,6 @@ impl Effect {
         }
     }
 
-    /// Packs the effect for a `pixels`-sized target.
     #[must_use]
     pub(crate) fn uniforms(&self, pixels: [f32; 2], time: f32, scale: f32) -> EffectUniforms {
         EffectUniforms {

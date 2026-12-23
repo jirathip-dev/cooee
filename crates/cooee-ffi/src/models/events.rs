@@ -1,6 +1,3 @@
-//! A thread's stream events as Swift sees them: [`StreamEvent`], one variant per `cooee-core` event name, each
-//! payload made from the core type.
-
 use cooee_proto::api::{self, codec};
 use cooee_proto::shed_proto::{Capabilities, Policy};
 use cooee_proto::{Body, Item, Queued, RoomTurn, Turn, Via};
@@ -11,27 +8,17 @@ use crate::FfiError;
 /// One event off a stream (`cooee_proto::api::StreamEvent`).
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum StreamEvent {
-    /// An item was added or changed.
     Item { item: ChatItem },
-    /// Streamed reply text since the last `Text`.
     Text { text: String },
-    /// The turn in progress changed.
     State { turn: TurnState },
-    /// Every message queued behind this turn.
     Queue { queued: Vec<QueuedMessage> },
-    /// A room member's ask opened or was answered.
     RoomAsk { ask: RoomAskEvent },
-    /// A room member takes its turn.
     RoomTurn { turn: RoomTurn },
-    /// A room's turns stopped: `done`, `cap`, `stop` or `deadline`.
     RoomStop { reason: String },
-    /// The cursor was too old: reload the slice. The stream ends after it.
     Reset,
-    /// The home stream: a thread row may have changed.
     Changed,
 }
 
-/// The event names a stream may send; any other is skipped, as the legacy client did.
 const NAMES: [&str; 9] = [
     "item",
     "text",
@@ -78,18 +65,17 @@ impl StreamEvent {
     }
 }
 
-/// Parses one SSE event: `None` for a name this client skips.
 #[allow(
     clippy::needless_pass_by_value,
     reason = "UniFFI hands an exported function owned values"
 )]
 #[uniffi::export]
+/// Parses one SSE event: `None` for a name this client skips.
 pub fn parse_stream_event(name: String, data: String) -> Result<Option<StreamEvent>, FfiError> {
     StreamEvent::parse(&name, &data)
 }
 
-/// One row of a thread (`cooee_proto::Item`): its place, who said it, its `kind` and text, and the whole item
-/// re-encoded through core's codec.
+/// One row of a thread (`cooee_proto::Item`): its place, who said it, its `kind` and text, and the whole item re-encoded through core's codec.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ChatItem {
     pub id: u64,
@@ -104,8 +90,7 @@ pub struct ChatItem {
     pub reactions: Vec<Reaction>,
     /// What it holds, typed for its view.
     pub body: super::ItemBody,
-    /// The item as core decoded it, encoded again: every field core's `Item` knows, not the server's bytes (a
-    /// field only a newer server sends is dropped).
+    /// The item as core decoded it, encoded again: every field core's `Item` knows, not the server's bytes (a field only a newer server sends is dropped).
     pub encoded: String,
 }
 

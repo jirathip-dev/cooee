@@ -1,5 +1,3 @@
-//! Fetching a release's build beside the binary and checking it: its sha256, its signature and its `--version`.
-
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
@@ -9,7 +7,6 @@ use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 use super::{Asset, KEY, asset, download, locate, source, tagged};
 use crate::setup;
 
-/// Whether `says`, a build's `--version` line, names the feed's `version`; a leading `v` on either is no difference.
 pub(super) fn names(says: &str, version: &str) -> bool {
     let named = says.split_whitespace().nth(1).and_then(tagged);
     named.is_some_and(|n| Some(n) == tagged(version))
@@ -38,8 +35,6 @@ fn verify(asset: &Asset, data: &[u8], key: Option<&str>, name: &str) -> Result<(
     key.verify(data, &sig).map_err(|_| bad)
 }
 
-/// Why an install failed: the release's fault, so it waits for a newer one, or this Mac's (its files), so the next
-/// run tries the same release again.
 pub(super) enum Fault {
     Release(String),
     Local(String),

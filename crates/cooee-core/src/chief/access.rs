@@ -1,5 +1,3 @@
-//! The cards Chief proposes on the MCP registry (remove, turn on or off) and on a persona's access (variables, MCP picks).
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

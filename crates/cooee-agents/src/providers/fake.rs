@@ -1,4 +1,3 @@
-//! A test provider: proves one file and one registry line make a provider.
 
 use std::sync::Arc;
 

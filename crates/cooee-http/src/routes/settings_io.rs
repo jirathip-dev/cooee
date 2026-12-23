@@ -1,6 +1,3 @@
-//! What the settings routes run off the async runtime: a persona's files (data and config folders), the sign-ins
-//! and the paired devices.
-
 use std::{io, path::Path, sync::Arc};
 
 use cooee_core::{Devices, logins::Logins};
@@ -11,7 +8,6 @@ use crate::{
     recipe::refused,
 };
 
-/// Runs `f` on the data and config folders; a stale write is a 409, anything else a refusal.
 pub(super) async fn on_personas<T: Send + 'static>(
     s: &AppState,
     f: impl FnOnce(&Path, &Path) -> io::Result<T> + Send + 'static,
@@ -27,7 +23,6 @@ pub(super) async fn on_personas<T: Send + 'static>(
     Ok(Answer(done.await))
 }
 
-/// Runs `f` on the sign-ins.
 pub(super) async fn on_logins<T: Send + 'static>(
     logins: &Arc<Logins>,
     f: impl FnOnce(&Arc<Logins>) -> Result<T, HubError> + Send + 'static,
@@ -38,7 +33,6 @@ pub(super) async fn on_logins<T: Send + 'static>(
         .map_err(|e| HubError::Refused(e.to_string()))?
 }
 
-/// Runs `f` on the paired devices.
 pub(super) async fn on_devices<T: Send + 'static>(
     app: &AppState,
     f: impl FnOnce(&Devices) -> io::Result<T> + Send + 'static,

@@ -1,5 +1,3 @@
-//! Typed Settings v2 models for Swift: Sign-ins, Devices, Pairing approvals, Passkeys and Connectors.
-
 use cooee_proto::Asking;
 use cooee_proto::api::{
     AccountRow, ConnectorRow, ConnectorsSheet, DeviceRow, FlowState, PasskeyRow, SignIn,

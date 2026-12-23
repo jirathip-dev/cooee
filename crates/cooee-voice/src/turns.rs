@@ -1,6 +1,3 @@
-//! Voice v2 turn-taking, VAD hysteresis gate, throttled voice meter, and clock-driven barge-in reducer
-//! (port of legacy `Turns.swift` and `VoiceTurn.swift`).
-
 use serde::{Deserialize, Serialize};
 
 /// How a call takes turns: what counts as speech, echo-resistant barge-in, and the pause that ends a turn.

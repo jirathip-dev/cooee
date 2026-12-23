@@ -1,5 +1,3 @@
-//! Settings files as the whole crate reads and saves them.
-
 use crate::agents::{Agent, Consolidate};
 use crate::chief::{Carded, Change};
 use crate::mcp::Pick;

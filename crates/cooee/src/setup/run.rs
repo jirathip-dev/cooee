@@ -34,7 +34,6 @@ pub(crate) fn output(argv: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// How long a wait for something to come up may take: `default`, or `COOEE_WAIT_MS` milliseconds when set (tests).
 pub(crate) fn budget(default: Duration) -> Duration {
     cooee_core::env_var("COOEE_WAIT_MS")
         .and_then(|v| v.to_str()?.parse().ok())

@@ -1,5 +1,3 @@
-//! Making, editing and reading a routine: its due time, prompt text, event match and rate.
-
 use super::{
     Ask, Cap, Delivery, Edit, Fields, HOUR, MAX, Mark, Mode, Paused, Place, RATE, Routine,
     Schedule, Script, Skip, Streak, Trigger, Turns, Who, end,

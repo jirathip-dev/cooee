@@ -1,5 +1,3 @@
-//! A thread's settings: title, archive, mute, model and effort, the session's mode, its folder and its agent.
-
 use cooee_core::{Item, Summary, api::SessionSetReply, shed_proto::Applied};
 use serde_json::json;
 

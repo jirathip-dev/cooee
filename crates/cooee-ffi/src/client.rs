@@ -1,7 +1,3 @@
-//! One server's client (port of the legacy `Client` + its `Pairing` endpoints): every request names this device
-//! (`Cooee-Device`), carries the `cooee` cookie once paired, never follows a redirect, and reads a refusal's own
-//! words only when the server marked them (`cooee-error: 1`).
-
 mod conn;
 mod connectors;
 mod personas;
@@ -25,7 +21,6 @@ use cooee_proto::api::{self, ClaimRef, Health, PairAsked, PairCode, Said, Status
 use crate::models::{ClaimResult, PairResult, Server};
 use crate::{FfiError, runtime};
 
-/// Validates a single URL path segment (ASCII letters, digits, `-`, `_`, `.`; never empty or leading `.`).
 pub(crate) fn safe_path(prefix: &str, segment: &str, suffix: &str) -> Result<String, FfiError> {
     let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
     if segment.is_empty() || segment.starts_with('.') || !segment.chars().all(fits) {
@@ -44,13 +39,12 @@ pub struct CooeeClient {
 
 #[uniffi::export]
 impl CooeeClient {
-    /// A client of `server`, sending `device` (`iPhone`, `iPad`, `Mac`) as its kind and waiting `retry_ms` between
-    /// a stream's reconnects (the legacy client waited 2000).
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI hands an exported function owned values"
     )]
     #[uniffi::constructor]
+    /// A client of `server`, sending `device` (`iPhone`, `iPad`, `Mac`) as its kind and waiting `retry_ms` between a stream's reconnects (the legacy client waited 2000).
     pub fn new(server: Server, device: String, retry_ms: u64) -> Result<Arc<Self>, FfiError> {
         Ok(Arc::new(Self {
             conn: Conn::new(&server, device, retry_ms)?,
@@ -80,10 +74,7 @@ impl CooeeClient {
         runtime::run(async move { conn.get("/status").await?.ok()?.decode() }).await
     }
 
-    /// `POST /pair` with a typed code (non-digits are dropped); keeps the token when it paired (a `Paired` without
-    /// a `cooee` cookie is an error, and the token held stays). The token is kept the moment the answer is read,
-    /// even if Swift cancels just after: the server already paired and the one-shot code is spent. A call cancelled
-    /// before it answers keeps nothing.
+    /// `POST /pair` with a typed code (non-digits are dropped); keeps the token when it paired (a `Paired` without a `cooee` cookie is an error, and the token held stays).
     pub async fn pair(&self, code: String) -> Result<PairResult, FfiError> {
         let conn = self.conn.clone();
         let (outcome, token) = runtime::run(async move {

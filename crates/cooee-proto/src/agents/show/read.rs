@@ -168,12 +168,10 @@ fn form(f: &Form, why: &mut Vec<String>) {
     }
 }
 
-/// Whether `text` fits a form's text field.
 pub(super) fn fits(text: &str) -> bool {
     text.chars().count() <= TEXT
 }
 
-/// Whether `kind` is one a persona may send in some kit: none of the owner's approvals.
 #[cfg(test)]
 #[must_use]
 fn persona_kind(kind: CardKind) -> bool {

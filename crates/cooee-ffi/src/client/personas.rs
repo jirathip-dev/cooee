@@ -1,5 +1,3 @@
-//! Persona, Panel, Agent Picker, Memory, Skills and Routines calls on [`CooeeClient`].
-
 use cooee_proto::agents::Agent;
 use cooee_proto::api::{AgentRow, ModelList, NoteText, PersonaPanel, SkillName, TeachAsk};
 use cooee_proto::mcp::Pick;

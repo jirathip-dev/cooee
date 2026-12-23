@@ -1,6 +1,3 @@
-//! A persona's rules (`/personas/{id}/rules`, `/personas/{id}/rules/{name}`) and when it asks first
-//! (`/personas/{id}/asks`).
-
 use std::{
     io,
     path::{Path as FsPath, PathBuf},

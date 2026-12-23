@@ -219,7 +219,6 @@ impl Hub {
         }
     }
 
-    /// The SSE id of a page event.
     #[must_use]
     pub fn event_id(&self, out: &Out) -> String {
         format!("{}.{}", self.boot, out.rev)

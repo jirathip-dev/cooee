@@ -1,5 +1,3 @@
-//! HMAC-SHA256 `X-Signature-256` signing and constant-time verification.
-
 use hkdf::hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 

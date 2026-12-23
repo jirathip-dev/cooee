@@ -22,3 +22,6 @@ reason = "Swift plush-kit is retired; 3D birds render via pure-Rust wgpu in crat
 paths = ["crates/**/*.rs", "apple/Sources/**/*.swift"]
 max_file_lines = 350
 max_fn_lines = 70
+
+[comments]
+policy = "strict"

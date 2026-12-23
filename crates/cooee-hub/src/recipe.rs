@@ -1,6 +1,3 @@
-//! How a thread launches, apart from HTTP: the data and config folders, the personas, and the [`Recipe`] a start,
-//! a routine's run, a room member's seat or a fallback launches with.
-
 use std::path::{Path, PathBuf};
 
 use cooee_core::{
@@ -26,8 +23,7 @@ pub fn profiles((data, config): (&Path, Option<&Path>)) -> Vec<Agent> {
     agents::list(config, data)
 }
 
-/// What `agent` (on `account`), or persona `id` of `list`, launches with in `folder` (a persona's own work folder
-/// wins), its model and effort `picked` (empty: the persona's); `setup` makes it a setup chat (#270).
+/// What `agent` (on `account`), or persona `id` of `list`, launches with in `folder` (a persona's own work folder wins), its model and effort `picked` (empty: the persona's); `setup` makes it a setup chat (#270).
 pub fn recipe(
     logins: &Logins,
     (data, config, list, registry): (&Path, Option<&Path>, &[Agent], &[Server]),

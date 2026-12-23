@@ -1,6 +1,3 @@
-//! Legacy `tests/tools/samples.rs`, its CLI half: the samples are added and listed by `cooee agent add`;
-//! the `/personas` and thread checks need `cooee serve` (the routes lane).
-
 use std::{
     fs,
     path::{Path, PathBuf},

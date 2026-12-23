@@ -1,5 +1,3 @@
-//! Shed Terminal calls and live SSE screen watching on [`CooeeClient`].
-
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -24,8 +22,6 @@ pub trait TerminalListener: Send + Sync {
     fn on_closed(&self, error: Option<FfiError>);
 }
 
-/// Cancel gate around a Swift [`TerminalListener`], running callbacks via [`runtime::blocking`]
-/// so a blocking listener never stalls the Tokio workers and `on_closed` runs at most once.
 struct TerminalGate {
     inner: Arc<dyn TerminalListener>,
     closed: AtomicBool,
@@ -232,11 +228,11 @@ impl CooeeClient {
         .await
     }
 
-    /// `GET /terminals/{name}/watch`: streams live screen updates until closed or cancelled.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI hands an exported function owned values"
     )]
+    /// `GET /terminals/{name}/watch`: streams live screen updates until closed or cancelled.
     pub fn watch_terminal(
         &self,
         name: String,

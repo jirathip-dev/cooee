@@ -1,7 +1,3 @@
-//! The Sessions (Home) screen's data, typed (port of the legacy server's `/screens/sessions`): the pinned birds
-//! with Chief's star and their unread counts, then one row per open chat with its bird, its last line toned by
-//! state, its time and its unread dot.
-
 use cooee_proto::agents::{Agent, Role};
 use cooee_proto::api::Home;
 use cooee_proto::{BirdMood, PersonaBird, Summary};

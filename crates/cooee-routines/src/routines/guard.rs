@@ -70,7 +70,6 @@ impl Watermark {
         }
     }
 
-    /// `Fresh` or `NewDay` when so; else none, and the caller asks whether something was said after `line`.
     #[must_use]
     pub(crate) fn fresh_or_new_day(&self, day: u64) -> Option<Change> {
         if self.line == 0 {

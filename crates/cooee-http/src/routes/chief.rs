@@ -1,7 +1,3 @@
-//! Chief's MCP calls from its proxy (`cooee mcp proxy`), open past the gate and checked by the thread's token:
-//! its tools (`POST /mcp/agent/chief/tools`, MCP's tool list) and a call (`POST /mcp/agent/chief`, `show` drawing a
-//! card in the chat). MCP's tool schemas and arguments are its own free-form JSON.
-
 use std::sync::Arc;
 
 use axum::{Router, extract::State, http::HeaderMap};

@@ -1,6 +1,3 @@
-//! A thread's settings and marks: its title, archive, mute, what was read, a reaction, its model and effort, and
-//! the session's effort and approval mode (`acp.set`).
-
 use std::sync::Arc;
 
 use axum::{

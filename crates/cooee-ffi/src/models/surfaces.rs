@@ -1,5 +1,3 @@
-//! Typed Apple Native Surface & Push models (`GET /glance`, `POST/DELETE /island`, `/push/apns`, `/push/activity`).
-
 use cooee_proto::ApnsEnv;
 use cooee_proto::activity::{Glanced, Overview, Pending};
 use cooee_proto::shed_proto::ApprovalOption;

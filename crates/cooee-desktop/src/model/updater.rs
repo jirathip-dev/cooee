@@ -1,11 +1,3 @@
-//! Zed-style pure-Rust in-app updater targeting GitHub Releases (`jirathip-dev/cooee`).
-//!
-//! Checks GitHub Releases, compares the running build version/SHA using verified commit ancestry
-//! and semver ordering (rejecting downgrades), downloads `Cooee-<tag>-aarch64.app.tar.gz` and
-//! `SHA256SUMS`, verifies SHA-256 digests, tar entry paths, and Developer ID code signatures,
-//! swaps `Cooee.app` via a crash-recoverable transaction, and relaunches via `/usr/bin/open`.
-//! Zero Sparkle or Objective-C dependencies.
-
 #![cfg_attr(
     not(target_os = "macos"),
     allow(
@@ -47,25 +39,18 @@ pub(crate) use version::{
     CommitRelation, UpdateComparison, compare_release, extract_build_sha, parse_semver, shas_match,
 };
 
-/// Default GitHub REST API base URL.
 pub(crate) const DEFAULT_GITHUB_API_BASE: &str = "https://api.github.com";
 
-/// Default upstream GitHub repository hosting Cooee desktop releases.
 pub(crate) const DEFAULT_GITHUB_REPO: &str = "jirathip-dev/cooee";
 
-/// Expected macOS `.app` bundle directory name inside the release tarball.
 pub(crate) const APP_BUNDLE_NAME: &str = "Cooee.app";
 
-/// Expected executable name inside `Cooee.app/Contents/MacOS/`.
 pub(crate) const APP_EXECUTABLE_NAME: &str = "cooee-desktop";
 
-/// Expected macOS bundle identifier for signed `Cooee.app` releases.
 pub(crate) const EXPECTED_BUNDLE_IDENTIFIER: &str = "com.jirathip.cooee.desktop";
 
-/// Release asset holding SHA-256 checksums for all artifacts.
 pub(crate) const SHA256SUMS_ASSET: &str = "SHA256SUMS";
 
-/// Environment variable that disables the silent startup update check.
 #[cfg(target_os = "macos")]
 pub(crate) const NO_UPDATE_CHECK_ENV: &str = "COOEE_NO_UPDATE_CHECK";
 
@@ -263,9 +248,7 @@ pub fn running_app_bundle_path() -> Option<PathBuf> {
         .and_then(|exe| current_app_bundle_path(&exe))
 }
 
-/// Returns `true` when the silent startup update check should run:
-/// not disabled via `COOEE_NO_UPDATE_CHECK`, built with a release commit SHA,
-/// and running from inside a macOS `.app` bundle.
+/// Returns `true` when the silent startup update check should run: not disabled via `COOEE_NO_UPDATE_CHECK`, built with a release commit SHA, and running from inside a macOS `.app` bundle.
 #[must_use]
 pub fn should_run_startup_update_check(
     current: &BuildInfo,

@@ -1,11 +1,7 @@
-//! Procedural bird audio synthesis (chirps, trills, hatch cracks & pops) and haptic cue mapping
-//! (port of legacy `BirdSoundsClient+Live.swift` and `HapticsClient+Live.swift`).
-
 use std::f32::consts::PI;
 
 use crate::BirdSpecies;
 
-/// Standard sample rate for synthesized bird sounds (44.1 kHz mono).
 const BIRD_SAMPLE_RATE: u16 = 44_100;
 
 /// Beats of a bird hatching from an egg.

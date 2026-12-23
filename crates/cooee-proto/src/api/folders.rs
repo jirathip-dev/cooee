@@ -1,5 +1,3 @@
-//! Settings › Folders (`GET /api/v1/folders`).
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,3 @@
-//! One note of a persona's memory.
-
 use serde::{Deserialize, Serialize};
 
 /// One note.

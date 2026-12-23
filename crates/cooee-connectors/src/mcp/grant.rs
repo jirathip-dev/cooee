@@ -43,10 +43,7 @@ pub fn token(key: &str, thread: &str) -> String {
     crate::sha256(format!("{key}:{thread}").as_bytes())
 }
 
-/// cooee's MCP key at `path` (`mcp.key`): made once (32 random bytes, hashed), owner-only, and read back exactly as
-/// stored (a trailing newline too) so every thread's token stays the same across upgrades; made again only when
-/// the file is empty or too short to be one, whose tokens could be guessed. A lock beside it (`mcp.key.lock`,
-/// owner-only) lets only one of two cooees starting together make it.
+/// cooee's MCP key at `path` (`mcp.key`): made once (32 random bytes, hashed), owner-only, and read back exactly as stored (a trailing newline too) so every thread's token stays the same across upgrades.
 pub fn key(path: &Path) -> io::Result<String> {
     let read = || {
         fs::read_to_string(path)
@@ -66,8 +63,7 @@ pub fn key(path: &Path) -> io::Result<String> {
     Ok(k)
 }
 
-/// The grant for server `s` with `tools` allowed: a command runs on the Mac with its env resolved now; any other
-/// is piped through cooee.
+/// The grant for server `s` with `tools` allowed: a command runs on the Mac with its env resolved now; any other is piped through cooee.
 pub fn grant_of(s: Server, tools: Option<Vec<String>>, data: &Path) -> Result<Grant, String> {
     let (env, _) = s.resolved(data)?;
     if !matches!(s.source()?, Source::Command { .. }) {
@@ -144,7 +140,6 @@ pub(super) fn post(var: &str, path: &str, body: &Value) -> Result<String, String
     }
 }
 
-/// The host to reach `url` at, and `path` below its base (`http://127.0.0.1:4747/api/v1` + `/mcp/agent/x`).
 fn target<'a>(url: &'a str, path: &str) -> Result<(&'a str, String), String> {
     let rest = url
         .strip_prefix("http://")

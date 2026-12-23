@@ -1,6 +1,3 @@
-//! The window's link to its server: `cooee-ffi`'s client (the Swift apps' own) and its streams, whose listener
-//! hands every event to the window through a channel the window drains each frame.
-
 use std::fmt::Write as _;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,16 +10,12 @@ use cooee_ffi::{FfiError, StreamEvent};
 /// What a stream told the window.
 #[derive(Debug)]
 pub enum Heard {
-    /// Thread `0`'s event.
     Event(String, Box<StreamEvent>),
-    /// The home stream: a row may have changed.
     Home,
     Connection(ConnectionState),
-    /// A stream ended for good; why, when it was refused.
     End(Option<FfiError>),
 }
 
-/// A stream's listener: tags its thread's events and sends them on.
 struct Ear {
     thread: Option<String>,
     tx: Mutex<Sender<Heard>>,
@@ -85,7 +78,6 @@ impl Link {
         })
     }
 
-    /// Streams Home's changes.
     pub(crate) fn watch_home(&mut self) -> Result<(), FfiError> {
         self.home = Some(self.client.home_changes(self.ear(None))?);
         Ok(())
@@ -99,7 +91,6 @@ impl Link {
         Ok(())
     }
 
-    /// Cancels the active thread event stream, if any.
     pub(crate) fn unwatch(&mut self) {
         if let Some(old) = self.thread.take() {
             old.cancel();
@@ -115,7 +106,6 @@ impl Link {
     }
 }
 
-/// `id` escaped for a path segment.
 #[must_use]
 pub(crate) fn segment(id: &str) -> String {
     id.bytes()

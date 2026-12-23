@@ -1,5 +1,3 @@
-//! Connectors calls on [`CooeeClient`]: catalogue, add/remove, OAuth/token/owner-client sign-in, flow status and sign-out.
-
 use cooee_proto::api::{
     AccountRef, ConnectorAdd, ConnectorSignIn, ConnectorsSheet, FlowState, OwnerClient,
     SignInStart, TokenPaste,

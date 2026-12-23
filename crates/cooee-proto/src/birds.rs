@@ -1,5 +1,3 @@
-//! The birds' species and moods, shared by the renderer, the rows and the API.
-
 use serde::{Deserialize, Serialize};
 
 /// Species identifiers for Cooee's procedural 3D birds.
@@ -29,8 +27,6 @@ pub enum BirdMood {
 }
 
 impl BirdSpecies {
-    /// The species a persona's id picks when its avatar names none, in the legacy app's order, so a persona keeps
-    /// the bird it had there.
     const STABLE: [Self; 5] = [
         Self::Galah,
         Self::Cockatoo,
@@ -70,8 +66,7 @@ impl PersonaBird {
     pub const COLORWAYS: u8 = 4;
     const PREFIX: &str = "bird-";
 
-    /// The bird `avatar` names (`bird-<species>-<colourway>` or `bird-<species>`), else the one `id` always gets;
-    /// Chief (`chief`) is a galah whatever it names.
+    /// The bird `avatar` names (`bird-<species>-<colourway>` or `bird-<species>`), else the one `id` always gets; Chief (`chief`) is a galah whatever it names.
     #[must_use]
     pub fn of(avatar: Option<&str>, id: &str) -> Self {
         let hash = fnv1a(id);
@@ -108,7 +103,6 @@ impl PersonaBird {
     }
 }
 
-/// FNV-1a, as the legacy app's `Seed.hash`: the same bird on every device.
 fn fnv1a(seed: &str) -> u64 {
     seed.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)

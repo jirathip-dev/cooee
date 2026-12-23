@@ -1,5 +1,3 @@
-//! Cargo can't inherit the workspace's `[lints]` and override one, so this crate copies them: this keeps the copy
-//! equal to the workspace's, but for `unsafe_code`, which is `deny` here (not `forbid`) for the audited FFI.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use toml::Table;

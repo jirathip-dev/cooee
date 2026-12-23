@@ -1,6 +1,3 @@
-//! Unit and mock-GitHub-API tests for version/SHA comparison, checksum verification,
-//! tar path validation, and release discovery.
-
 use std::path::{Path, PathBuf};
 
 use axum::{Json, Router, extract::Path as AxumPath, http::StatusCode, routing::get};

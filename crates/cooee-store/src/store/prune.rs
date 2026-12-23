@@ -79,7 +79,6 @@ impl Store {
         let mut kept = Vec::new();
         for (dir, files) in threads {
             let id = dir.file_name().map(|n| n.to_string_lossy().into_owned());
-            // A new thread's uploads can land before its first save; only a day without one makes them orphans.
             let young = files.iter().any(|f| f.stamp.saturating_add(DAY) > now);
             if young || id.is_some_and(|id| ids.contains(&id)) {
                 kept.extend(files);
@@ -168,13 +167,11 @@ pub(super) fn free_pages(db: &Connection, n: u32) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// `user_version` while `said` waits to be rebuilt after the move to incremental vacuum.
 const REINDEX: i64 = 1;
 
 pub(super) fn incremental(db: &Connection) -> rusqlite::Result<()> {
     let mode: i64 = db.pragma_query_value(None, "auto_vacuum", |r| r.get(0))?;
     if mode != 2 {
-        // Marked before the VACUUM, which may renumber `items`' implicit rowids that `said` is keyed by: a stop before the reindex leaves the mark for the next open.
         db.pragma_update(None, "user_version", REINDEX)?;
         db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;")?;
     }
@@ -185,7 +182,6 @@ pub(super) fn incremental(db: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Rebuilds `said` from `items`, so each search row points at its item again, and clears the mark in the same transaction.
 fn reindex(db: &Connection) -> rusqlite::Result<()> {
     let tx = db.unchecked_transaction()?;
     tx.execute("DELETE FROM said", [])?;

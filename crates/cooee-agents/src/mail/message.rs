@@ -1,13 +1,9 @@
-//! The RFC 5322 message a persona's mail is sent as: CRLF line ends, a `Date` and a `Message-ID`, a UTF-8 body and
-//! a subject that isn't ASCII encoded as RFC 2047 words.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// Time `at` (Unix ms) as an RFC 5322 date in UTC, like `19 Dec 2026 13:47 +0000`.
 fn date(at: u64) -> String {
     let local = crate::routines::local(at, 0);
     let mut parts = local.split([' ', '-']);
@@ -24,12 +20,10 @@ fn date(at: u64) -> String {
     )
 }
 
-/// `s` on one header line: no CR or LF to start another header with.
 fn one_line(s: &str) -> String {
     s.replace(['\r', '\n'], " ")
 }
 
-/// `subject` as header text: as is when ASCII, else RFC 2047 `B` words of at most 75 characters each.
 fn subject(subject: &str) -> String {
     let subject = one_line(subject);
     if subject.is_ascii() {
@@ -51,7 +45,6 @@ fn subject(subject: &str) -> String {
     words.join("\r\n ")
 }
 
-/// The message `from` sends `to` about `subject` with `text`, at `now` (Unix ms) under the unique `id`.
 pub(super) fn message(
     (from, to): (&str, &str),
     (title, text): (&str, &str),

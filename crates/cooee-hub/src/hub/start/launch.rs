@@ -1,5 +1,3 @@
-//! A thread's launch: admitting a start once per key, minting its thread and connecting its terminal.
-
 use std::{
     collections::BTreeMap,
     fs,

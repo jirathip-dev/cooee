@@ -85,7 +85,6 @@ impl Hub {
         }
     }
 
-    /// The agent and account option `option` of thread `id`'s open fallback card `item` names (#76); none for its `wait`, an answered card or any other item.
     #[must_use]
     pub(crate) fn fallback_seat(&self, id: &str, item: u64, option: &str) -> Option<Seat> {
         let live = self.live(id).ok()?;
@@ -114,7 +113,6 @@ impl Hub {
         })
     }
 
-    /// `by` picks `option` on thread `id`'s fallback card `item` (#76): the thread switches to it, set up by `recipe`, with a handoff of the thread so far, and the turn goes on there.
     pub(crate) fn fall_back(
         &self,
         (id, item): (&str, u64),

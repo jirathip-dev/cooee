@@ -1,6 +1,3 @@
-//! cooee's connectors and MCP: the reviewed catalogue and its sign-ins, the server registry's entries, cooee's own
-//! MCP server and the per-thread proxy.
-
 #![forbid(unsafe_code)]
 
 pub mod connectors;

@@ -1,7 +1,3 @@
-//! The reviewed connector catalogue (`connectors/*.toml`, #497) and its sign-in half (OAuth with PKCE, metadata
-//! discovery), plus the runtime that signs accounts in, keeps their tokens in the keychain and calls their servers
-//! through an injected [`Net`] (the server supplies the real one).
-
 mod accounts;
 mod builtin;
 mod calls;
@@ -34,14 +30,11 @@ pub use tokens::{KEYCHAIN, Vault};
 
 const TEN_MINUTES: u64 = 600_000;
 const EARLY: u64 = 60_000;
-/// How long an upstream session no call used is kept open for its thread.
 const IDLE: u64 = 3 * TEN_MINUTES;
 
-/// An open upstream session and when a call last used it (Unix ms).
 type Held = (Arc<upstream::Session>, u64);
 
-/// The connectors' runtime: their accounts (`connectors.json`, never a token), their keychain items, the sign-ins
-/// under way, the write calls the owner allowed and the open upstream sessions.
+/// The connectors' runtime: their accounts (`connectors.json`, never a token), their keychain items, the sign-ins under way, the write calls the owner allowed and the open upstream sessions.
 pub struct Connectors {
     data: PathBuf,
     vault: Vault,

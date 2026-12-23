@@ -1,5 +1,3 @@
-//! Voice v2 FFI integration tests: `/speech`, `say` (`via: voice`), `file` download, VAD gate,
-//! turn machine barge-in, streaming TTS sentence chunker, voice notes, and bird audio/haptics.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use crate::common::{client, serve};

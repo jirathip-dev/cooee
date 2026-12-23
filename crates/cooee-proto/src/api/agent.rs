@@ -1,6 +1,3 @@
-//! What an agent's own MCP tools post to cooee (`/mcp/agent/*`): a secret it needs, a skill it proposes and its
-//! persona's update. (`propose_server` is [`crate::mcp::Proposal`], `mail` is [`crate::mail::MailAsk`].)
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -43,8 +40,7 @@ pub struct PersonaUpdate {
     pub instructions: Option<String>,
 }
 
-/// What every own tool posts to `/mcp/agent/*` (with the thread's token as its bearer): the thread, and the
-/// tool's arguments as the agent gave them (free-form JSON, each route reads its own).
+/// What every own tool posts to `/mcp/agent/*` (with the thread's token as its bearer): the thread, and the tool's arguments as the agent gave them (free-form JSON, each route reads its own).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AgentAsk {
     /// The thread.

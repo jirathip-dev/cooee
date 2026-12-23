@@ -1,7 +1,3 @@
-//! A note's text on its one line of `memory.md`: a newline is `<br>`, a literal `<br>` is `\<br>`, and the backslashes
-//! right before either are doubled, so every text reads back as itself. A line from before this escaping reads the same.
-
-/// `text` for the file; a lone `\r` counts as a newline.
 pub(super) fn escape(text: &str) -> String {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let (mut out, mut slashes, mut rest) = (String::new(), 0, text.as_str());
@@ -26,7 +22,6 @@ pub(super) fn escape(text: &str) -> String {
     out
 }
 
-/// The text `escape` wrote `line` from.
 pub(super) fn unescape(line: &str) -> String {
     let (mut out, mut slashes, mut rest) = (String::new(), 0, line);
     while let Some(c) = rest.chars().next() {

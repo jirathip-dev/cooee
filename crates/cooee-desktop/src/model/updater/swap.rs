@@ -1,5 +1,3 @@
-//! Crash-recoverable atomic `.app` bundle swap transaction (`PendingAppSwap`).
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,19 +12,14 @@ pub(crate) use super::swap_paths::{SwapState, SwapTransactionRecord, generate_ac
 use super::swap_recovery::has_valid_startup_ack;
 use super::verify::sha256_hex;
 
-/// Environment variable passing the active update transaction ID to the relaunched app.
 pub(crate) const UPDATE_TX_ID_ENV: &str = "COOEE_UPDATE_TX_ID";
 
-/// Environment variable passing the single-use startup ack token to the relaunched app.
 pub(crate) const UPDATE_ACK_TOKEN_ENV: &str = "COOEE_UPDATE_ACK_TOKEN";
 
-/// Default maximum time the old process waits for the relaunched app to acknowledge startup.
 pub(crate) const DEFAULT_STARTUP_ACK_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Default polling interval while waiting for startup acknowledgement.
 pub(crate) const DEFAULT_STARTUP_ACK_POLL: Duration = Duration::from_millis(100);
 
-/// Active recoverable app-bundle swap transaction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingAppSwap {
     paths: InstallPaths,
@@ -37,7 +30,6 @@ pub(crate) struct PendingAppSwap {
 }
 
 impl PendingAppSwap {
-    /// Begins an atomic swap using `std::fs::rename`.
     pub(crate) fn begin(
         paths: &InstallPaths,
         tx_id: &str,
@@ -58,8 +50,6 @@ impl PendingAppSwap {
         )
     }
 
-    /// Moves `live_app` to `backup_app`, installs `staged_app` at `live_app`, and records
-    /// [`SwapState::AwaitingStartupAck`] so rollback protection remains active until startup ack.
     #[allow(
         clippy::too_many_arguments,
         reason = "internal transaction constructor with injectable rename hook for tests"
@@ -107,7 +97,6 @@ impl PendingAppSwap {
         })
     }
 
-    /// Waits for the newly launched replacement process to write a verified startup ack file.
     pub(crate) async fn wait_for_startup_ack(
         &self,
         timeout: Duration,
@@ -136,13 +125,11 @@ impl PendingAppSwap {
         }
     }
 
-    /// Rolls back a swapped bundle using `std::fs::rename`.
     #[must_use]
     pub(crate) fn rollback(&self, cause: &str) -> String {
         self.rollback_with(cause, |from, to| fs::rename(from, to))
     }
 
-    /// Rolls back a swapped bundle by restoring `backup_app -> live_app`.
     #[must_use]
     pub(crate) fn rollback_with<F>(&self, cause: &str, rename_fn: F) -> String
     where
@@ -218,7 +205,6 @@ impl PendingAppSwap {
         Ok(())
     }
 
-    /// Transitions the transaction to [`SwapState::Committed`] and removes verified backup and journal files.
     pub(crate) fn commit(&self) {
         let tx_file = self.paths.expected_tx_file(&self.record.tx_id);
         let ack_file = self.paths.expected_ack_file(&self.record.tx_id);

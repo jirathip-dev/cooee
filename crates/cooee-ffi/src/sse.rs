@@ -1,9 +1,3 @@
-//! Server-sent events off a byte stream (port of the legacy `SSELines` + `SSEParser`): bytes split into lines on
-//! `\r\n`, `\n` or a bare `\r` (all three end a line in the SSE spec, a `\r\n` split across chunks still one),
-//! lines into frames on a blank line, `id` kept across frames (an empty `id:` doesn't clear it). A line or frame
-//! longer than the parser's limit is dropped whole, so a peer that never sends a newline can't grow the buffer
-//! without bound.
-
 use std::sync::Mutex;
 
 use crate::StreamEvent;
@@ -16,8 +10,7 @@ pub struct Frame {
     pub data: String,
 }
 
-/// The most bytes one frame (or one line of it) may hold before it's dropped: far above any real event (an item
-/// with its cards), far below what would hurt an extension's memory budget.
+/// The most bytes one frame (or one line of it) may hold before it's dropped: far above any real event (an item with its cards), far below what would hurt an extension's memory budget.
 pub const MAX_FRAME: usize = 4 << 20;
 
 impl Frame {
@@ -35,14 +28,10 @@ pub struct Parser {
     id: String,
     event: String,
     data: Vec<String>,
-    /// Bytes held for the frame being read.
     size: usize,
     limit: usize,
-    /// Dropping the rest of an overlong line.
     skipping: bool,
-    /// The frame being read lost a line: dropped at its blank line.
     broken: bool,
-    /// The last line ended on a `\r` at the chunk's end: a `\n` opening the next chunk belongs to it.
     after_cr: bool,
 }
 
@@ -80,8 +69,6 @@ impl Parser {
         if chunk.is_empty() {
             return Vec::new();
         }
-        // What's left from the last chunk holds no line ending, so the search starts at this chunk: a long line
-        // arriving in small chunks isn't rescanned each time.
         let mut scanned = self.buffer.len();
         self.buffer.extend_from_slice(chunk);
         let mut frames = Vec::new();
@@ -107,7 +94,6 @@ impl Parser {
                     None => self.after_cr = true,
                 }
             }
-            // The tail of a line already dropped for its length.
             if !std::mem::take(&mut self.skipping) {
                 frames.extend(self.line(&line));
             }
@@ -154,7 +140,6 @@ impl Parser {
             return None;
         }
         match key {
-            // An empty `id:` keeps the cursor: resuming from "now" would drop events.
             "id" if !value.is_empty() => self.id = value,
             "event" => self.event = value,
             "data" => self.data.push(value),
@@ -164,8 +149,7 @@ impl Parser {
     }
 }
 
-/// A Swift-held SSE decoder: bytes in, typed events out, for a stream the app reads itself (an extension's
-/// background session).
+/// A Swift-held SSE decoder: bytes in, typed events out, for a stream the app reads itself (an extension's background session).
 #[derive(uniffi::Object)]
 pub struct SseDecoder {
     parser: Mutex<Parser>,
@@ -173,25 +157,24 @@ pub struct SseDecoder {
 
 #[uniffi::export]
 impl SseDecoder {
-    /// A decoder resuming after `last_id`.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI hands an exported function owned values"
     )]
     #[uniffi::constructor]
     #[must_use]
+    /// A decoder resuming after `last_id`.
     pub fn new(last_id: String) -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
             parser: Mutex::new(Parser::new(&last_id)),
         })
     }
 
-    /// Feeds `chunk`, returning every event it completed, in order. A frame with an unknown name, or whose data
-    /// doesn't decode, is skipped: one bad frame never costs the good ones around it.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI hands an exported function owned values"
     )]
+    /// Feeds `chunk`, returning every event it completed, in order. A frame with an unknown name, or whose data doesn't decode, is skipped: one bad frame never costs the good ones around it.
     pub fn feed(&self, chunk: Vec<u8>) -> Vec<StreamEvent> {
         let frames = self.lock().feed(&chunk);
         frames.iter().filter_map(Frame::event).collect()

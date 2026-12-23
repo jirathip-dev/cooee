@@ -1,6 +1,3 @@
-//! A bare HTTP/1.0 client for the typed `/api/v1` API of a server [`super::server`] started (legacy
-//! `tests/support/cooee.rs`): every call path here is below [`API`].
-
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
@@ -83,8 +80,7 @@ impl Cooee {
         String::from_utf8(out.stdout).unwrap()
     }
 
-    /// A pairing code (in-process: straight from the data folder, as `cooee pair` makes it; else `cooee pair`),
-    /// then the code typed in: the new device's token, if it paired.
+    /// A pairing code (in-process: straight from the data folder, as `cooee pair` makes it; else `cooee pair`), then the code typed in: the new device's token, if it paired.
     pub fn pair(&self) -> Option<String> {
         let code = if self.pair_by_cli {
             let out = self.cli(&["pair"]);

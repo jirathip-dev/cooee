@@ -1,17 +1,15 @@
-//! `UniFFI` exports for the pure-Rust call turn reducer (`TurnEngineHandle`).
-
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cooee_voice::{self, TurnMachine};
 
 use super::spoken::{SpokenLine, VoiceEngine};
 
-/// Snapshot of [`TurnEngineHandle`].
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "flat UniFFI snapshot record mirroring core TurnSnapshot flags"
 )]
+/// Snapshot of [`TurnEngineHandle`].
 pub struct TurnSnapshot {
     pub wait_ms: u32,
     pub speaking: bool,

@@ -1,5 +1,3 @@
-//! A persona on disk: its folder and files, its brief, what its sessions launch with, its fallback chain and routes.
-
 mod brief;
 mod check;
 mod fallback;

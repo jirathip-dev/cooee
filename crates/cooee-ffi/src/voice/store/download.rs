@@ -1,6 +1,3 @@
-//! Size-verified resumable downloader for `WhisperKit` models and companion Hugging Face
-//! tokenizer files (so Swift never performs network I/O).
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,7 +23,6 @@ struct ProgressState<'a> {
     listener: Option<&'a dyn SpeechDownloadListener>,
 }
 
-/// Removes an in-flight `.part.<pid>.<seq>` file if dropped before rename completes (error or cancel).
 struct PartGuard(Option<PathBuf>);
 
 impl PartGuard {

@@ -1,6 +1,3 @@
-//! `cooee update` when something goes wrong besides the release's checks: a `v`-tagged feed version, a build that
-//! answers 500, this Mac's own files, and `auto_update = false` with a run that isn't the timer's.
-
 use std::fs;
 
 use crate::setup::{Mac, NEW, RESTART, SHA, asset, release, says, updating};

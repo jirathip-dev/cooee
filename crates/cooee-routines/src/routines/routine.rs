@@ -1,5 +1,3 @@
-//! A routine's types: its trigger, place, pause, runs and the asks that make and edit it.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

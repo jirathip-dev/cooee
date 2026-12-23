@@ -32,7 +32,6 @@ fn turn_engine_handle_arbitrates_streaming_replies_and_playback_ownership() {
     );
     assert!(engine.snapshot().playing);
 
-    // Next reply buffers an unspoken prefix while prior playback is still active; noise hushes prior reply only.
     assert_eq!(
         engine.reduce(TurnEvent::Delta {
             text: "Do not ".into()

@@ -1,5 +1,3 @@
-//! One drawn moment of a bird (port of `BirdFrame` and `Calm` in `BirdPose.swift`).
-
 use crate::catalog::BirdLook;
 use crate::pose::BirdPose;
 use crate::uniforms::{BirdData, BirdUniforms};
@@ -71,7 +69,6 @@ impl BirdFrame {
         self
     }
 
-    /// Packs the frame for the bird shader at `pixels` resolution.
     #[must_use]
     pub(crate) fn uniforms(&self, bird: BirdLook, dark: bool, pixels: [f32; 2]) -> BirdUniforms {
         let c = bird.colors();
@@ -164,7 +161,6 @@ impl BirdTouchState {
     }
 }
 
-/// How much a live bird moves: all of it, at a lower frame rate on Low Power, or only blinks and its mood face.
 #[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Calm {
@@ -175,7 +171,6 @@ enum Calm {
 
 #[cfg(test)]
 impl Calm {
-    /// Frames per second to draw at; nothing off screen.
     #[must_use]
     fn fps(self, visible: bool) -> u32 {
         match (visible, self) {
@@ -185,7 +180,6 @@ impl Calm {
         }
     }
 
-    /// Strips motion from a frame under Reduce Motion.
     #[must_use]
     fn keep(self, frame: BirdFrame) -> BirdFrame {
         if self != Self::ReduceMotion {

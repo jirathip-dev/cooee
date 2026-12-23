@@ -139,7 +139,6 @@ fn bonjour_row(url: &str) {
     }
 }
 
-/// Whether `lookup` prints `want` within `budget` (it answers as soon as it does); `lookup` is stopped either way.
 fn lists(mut lookup: Child, want: String, budget: Duration) -> bool {
     let Some(out) = lookup.stdout.take() else {
         return false;
@@ -185,8 +184,6 @@ mod tests {
             .unwrap()
     }
 
-    /// A hit answers on its line, not at the budget; a miss answers at the budget and stops the lookup (its
-    /// `sleep 30` would otherwise hold the test).
     #[test]
     fn a_listed_record_answers_at_once_and_a_silent_lookup_at_its_budget() {
         let found = lookup("echo 'x url=http://mac:1/ y'; exec sleep 30");

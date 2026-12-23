@@ -1,15 +1,9 @@
-//! A refused stream's body, read only for its words: at most [`MAX_REFUSAL`] bytes within a budget, so a huge or
-//! stalled error body can't hold an extension's memory or a reconnect.
-
 use std::time::Duration;
 
-/// The most of a refusal's body kept: far above any words the server sends.
 pub(super) const MAX_REFUSAL: usize = 64 << 10;
 
-/// How long reading a refusal's body may take before what came is used.
 pub(super) const BUDGET: Duration = Duration::from_secs(5);
 
-/// Up to [`MAX_REFUSAL`] bytes of `response`'s body, whatever arrived within `budget`.
 pub(super) async fn body(mut response: reqwest::Response, budget: Duration) -> Vec<u8> {
     let mut body = Vec::new();
     let read = async {
@@ -35,7 +29,6 @@ mod tests {
     use futures_util::stream::{self, StreamExt};
     use std::convert::Infallible;
 
-    /// `/huge` answers 1 MiB, `/stalled` a few bytes then nothing.
     async fn server() -> String {
         let app = axum::Router::new()
             .route("/huge", get(|| async { vec![b'x'; 1 << 20] }))

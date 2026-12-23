@@ -1,20 +1,13 @@
-//! Which cooee this window talks to: its address (a small file in the app's folder) and the token pairing gave it
-//! (a secret: the keychain on macOS, through core's [`secrets`](cooee_auth::secrets)). `COOEE_SERVER` and
-//! `COOEE_TOKEN` override both, for a development server.
-
 use std::io;
 use std::path::{Path, PathBuf};
 
 use cooee_ffi::models::Server;
 use serde::{Deserialize, Serialize};
 
-/// Where `cooee serve` listens on this Mac by default.
 pub(crate) const LOCAL: &str = "http://127.0.0.1:4747";
 
-/// The secret the token is kept under.
 const TOKEN: &str = "desktop.token";
 
-/// What's saved besides the token.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Saved {
     url: String,

@@ -1,6 +1,3 @@
-//! Native surface & APNs push endpoints on [`CooeeClient`]: `/glance`, `/island`, `/push/apns`, `/push/activity`,
-//! `/push/endpoints`, and `/push/test`.
-
 use cooee_proto::activity::Overview;
 use cooee_proto::api::{ActivityToken, ApnsToken, Empty, Said};
 
@@ -20,8 +17,7 @@ impl CooeeClient {
         .await
     }
 
-    /// `POST /island` when `present` (Mac unlocked), `DELETE /island` when gone (Mac locked/asleep so iPhone Live
-    /// Activity takes over).
+    /// `POST /island` when `present` (Mac unlocked), `DELETE /island` when gone (Mac locked/asleep so iPhone Live Activity takes over).
     pub async fn island(&self, present: bool) -> Result<GlanceOverview, FfiError> {
         let conn = self.conn.clone();
         runtime::run(async move {

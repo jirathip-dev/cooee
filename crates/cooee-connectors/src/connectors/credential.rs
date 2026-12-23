@@ -8,8 +8,6 @@ use super::{
 use crate::mcp::Server;
 
 impl Connectors {
-    /// The header account `account` of `s` calls with now: its token, or its OAuth access refreshed a minute
-    /// before it expires (one refresh at a time).
     pub(crate) fn credential(
         &self,
         s: &Server,
@@ -86,8 +84,6 @@ impl Connectors {
         }
     }
 
-    /// Sets account `account` of `connector`'s row to `state`; a transient failure (a network error, a 429 or a 5xx)
-    /// never comes here, so it leaves the row as it was.
     fn mark(&self, (connector, account): (&str, &str), state: &State) -> Result<(), String> {
         self.change(|f| {
             for a in f
@@ -100,8 +96,7 @@ impl Connectors {
         })
     }
 
-    /// Signs account `account` of `connector` out: its keychain item and row go, and the service is asked to
-    /// revoke cooee's access when it can be.
+    /// Signs account `account` of `connector` out: its keychain item and row go, and the service is asked to revoke cooee's access when it can be.
     pub fn signout(&self, connector: &str, account: &str) -> Result<String, String> {
         let item = tokens::item(connector, account);
         let cred = tokens::read(self.vault, &self.data, &item).map_err(text)?;

@@ -1,6 +1,3 @@
-//! The Shed Terminal wire types (`/terminals/*`): running shells and agent terminals, starting and closing an
-//! owner shell, typing, pressing keys, resizing, reading a screen snapshot, and streaming screen updates.
-
 use serde::{Deserialize, Serialize};
 
 use crate::shed_proto::ScreenUpdate;

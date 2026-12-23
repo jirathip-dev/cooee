@@ -1,5 +1,3 @@
-//! A room's own payloads (#154, #178): a member's open ask and why the turns stopped.
-
 use serde::{Deserialize, Serialize};
 
 use crate::Item;
@@ -18,8 +16,7 @@ pub struct RoomAsk {
 /// A `room-stop` event's payload: why the turns on the owner's message stopped.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomStop {
-    /// `done` (every turn taken), `cap` (six turns on one message), `stop` (the owner stopped it) or `deadline`
-    /// (ten minutes passed).
+    /// `done` (every turn taken), `cap` (six turns on one message), `stop` (the owner stopped it) or `deadline` (ten minutes passed).
     pub reason: String,
 }
 

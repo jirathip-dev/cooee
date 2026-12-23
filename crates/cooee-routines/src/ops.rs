@@ -1,5 +1,3 @@
-//! Observability primitives: crash JSONL records, RFC 3339 timestamps, and signed alert webhooks.
-
 mod alert;
 mod time;
 
@@ -122,8 +120,7 @@ impl CrashRecord {
         self
     }
 
-    /// Whether this record belongs to `instance` (records without an explicit `instance` field
-    /// belong to the default instance or a per-instance crash log).
+    /// Whether this record belongs to `instance` (records without an explicit `instance` field belong to the default instance or a per-instance crash log).
     #[must_use]
     pub fn matches_instance(&self, instance: &str) -> bool {
         let want = normalize_instance(instance);

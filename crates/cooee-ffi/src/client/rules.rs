@@ -1,5 +1,3 @@
-//! Per-persona approval rules and permission mode calls on [`CooeeClient`].
-
 use std::path::PathBuf;
 
 use cooee_proto::action::Kind;

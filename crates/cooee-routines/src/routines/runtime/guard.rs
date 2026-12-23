@@ -1,5 +1,3 @@
-//! The daily cap (#690): whether a due time, an event or a wake may run a routine's agent turn, and Settings › routines' caps and tallies.
-
 use super::{Host, Runner};
 use crate::{
     history::{self, Watermark},

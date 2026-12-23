@@ -1,6 +1,3 @@
-//! Composer popovers and attachment strip: `+` menu (Attach file + commands), `/model` picker, slash command
-//! filter list, and removable attachment chips.
-
 use gpui::{
     Context, Div, FontWeight, InteractiveElement, ParentElement, PathPromptOptions,
     StatefulInteractiveElement, Styled, div, px,
@@ -143,7 +140,6 @@ impl Desk {
         )
     }
 
-    /// Opens the macOS file picker and attaches chosen files to the composer.
     fn pick_attachments(cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -195,7 +191,6 @@ impl Desk {
         }
     }
 
-    /// The slash commands matching what's typed, while `/` starts the field.
     pub(super) fn slash_list(&self, cx: &mut Context<Self>) -> Option<Div> {
         let p = self.palette;
         let commands = self.composer.commands();

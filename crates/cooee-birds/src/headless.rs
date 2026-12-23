@@ -1,5 +1,3 @@
-//! A `wgpu` device plus offscreen rendering to RGBA pixels (port of `MetalCore.offscreen`).
-
 use crate::catalog::BirdLook;
 use crate::effect::Effect;
 use crate::frame::BirdFrame;
@@ -20,8 +18,6 @@ pub enum BirdsError {
     Empty,
     #[error("{0}×{1} is over the GPU's largest texture ({2} a side)")]
     TooLarge(u32, u32, u32),
-    /// wgpu 31's Metal backend aborts the process on the iOS Simulator (its render-ICB probe at device open calls
-    /// an API the Simulator asserts on), so the birds refuse there instead of crashing the app.
     #[error("the birds can't draw in the iOS Simulator yet (wgpu 31's Metal backend aborts there)")]
     Simulator,
 }
@@ -95,8 +91,7 @@ impl Gpu {
         })
     }
 
-    /// The largest texture side this device takes: a surface or image past it fails wgpu's validation, which a
-    /// surface's `configure` turns into a panic.
+    /// The largest texture side this device takes: a surface or image past it fails wgpu's validation, which a surface's `configure` turns into a panic.
     #[must_use]
     pub fn max_side(&self) -> u32 {
         self.device.limits().max_texture_dimension_2d
@@ -244,9 +239,6 @@ fn pixels([width, height]: [u32; 2]) -> [f32; 2] {
     ]
 }
 
-/// WebGPU's default limits, lowered to whatever `adapter` can't reach. The shaders need far less than either (one
-/// inter-stage variable), and some adapters (the iOS Simulator's: 15 inter-stage variables, not 16) fall short of
-/// a default the birds never use, which would otherwise refuse the device.
 fn required_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
     wgpu::Limits::default().or_worse_values_from(adapter)
 }

@@ -1,6 +1,3 @@
-//! Settings panel (`⚙` in the sidebar): Look (Dark/Light), Server connection, Sign-ins, Devices, Pairing code
-//! and pending pairing approvals (with device passkey proof), and Passkeys.
-
 mod devices;
 
 use cooee_ffi::models::{

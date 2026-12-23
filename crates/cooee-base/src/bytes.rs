@@ -1,5 +1,3 @@
-//! Hashes, random bytes and private atomic writes: what every store and settings file is written with.
-
 use std::{
     fmt::Write as _,
     fs,
@@ -32,7 +30,6 @@ pub fn random(n: usize) -> io::Result<Vec<u8>> {
     Ok(b)
 }
 
-/// The lock beside `path`: its whole name and `.lock`, so no sibling of another extension shares it.
 #[must_use]
 pub fn lock_of(path: &Path) -> std::path::PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -40,9 +37,7 @@ pub fn lock_of(path: &Path) -> std::path::PathBuf {
     name.into()
 }
 
-/// Opens the lock beside `path` ([`lock_of`]), owner-only, to be locked. An older, wider one is narrowed; one this
-/// user can't narrow (another user's) is used as it is, since locking it needs no more. It stays: removing it
-/// while another process waits on it would let a third lock a fresh file.
+/// Opens the lock beside `path` ([`lock_of`]), owner-only, to be locked, narrowing an older, wider one it may change.
 pub fn lock_file(path: &Path) -> io::Result<fs::File> {
     use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(path.parent().unwrap_or(path))?;
@@ -58,12 +53,9 @@ pub fn lock_file(path: &Path) -> io::Result<fs::File> {
     }
 }
 
-/// Replaces `path` with `bytes`, mode 0600: a temp file of its own (its whole name plus process and write, so
-/// concurrent writers and same-stem files never share one) fsynced and renamed over it. A failed write leaves no
-/// temp file behind.
+/// Replaces `path` with `bytes`, mode 0600: a temp file of its own (its whole name plus process and write, so concurrent writers and same-stem files never share one) fsynced and renamed over it.
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     static WRITES: AtomicU64 = AtomicU64::new(0);
-    // A bare file name's parent is "", which can't be opened to sync: it is the current folder.
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
@@ -93,8 +85,7 @@ fn place(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(tmp, path)
 }
 
-/// Whether a write reaches durable storage before it is told done: always in a release. Unit tests skip the physical
-/// `F_FULLFSYNC` flushes, this crate's by `test`, the crates above it by the `unsynced` feature of their dev builds.
+/// Whether a write reaches durable storage before it is told done: always in a release.
 pub const SYNCS: bool = !cfg!(any(test, all(feature = "unsynced", debug_assertions)));
 
 /// Flushes `file` to durable storage, where [`SYNCS`].
@@ -133,7 +124,6 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"[]");
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
-        // Exercise the real file and directory fsync syscalls directly once.
         fs::File::open(&path).unwrap().sync_all().unwrap();
         fs::File::open(path.parent().unwrap())
             .unwrap()
@@ -146,7 +136,6 @@ mod tests {
         let dir = crate::scratch::owned(
             std::env::temp_dir().join(format!("cooee-bytes-tmp-{}", std::process::id())),
         );
-        // Renaming a file over a folder fails, after the temp file was written.
         fs::create_dir_all(dir.join("a.txt")).unwrap();
         assert!(write_private(&dir.join("a.txt"), b"x").is_err());
         write_private(&dir.join("a.png"), b"p").unwrap();

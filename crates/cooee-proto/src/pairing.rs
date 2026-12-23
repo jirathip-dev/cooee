@@ -1,5 +1,3 @@
-//! Pairing's payloads: the code a device pairs with and the passkey ceremonies' answers.
-
 use serde::{Deserialize, Serialize};
 
 /// The paired device's cookie.

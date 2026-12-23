@@ -1,4 +1,3 @@
-//! Every earlier release's files load, import and migrate with nothing lost (`tests/fixtures/upgrade/`).
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use std::{
@@ -9,7 +8,6 @@ use std::{
 
 use cooee_core::{Chat, Item, Store, migrate};
 
-/// `path`, removed when the test's thread ends (each test runs on its own).
 fn owned(path: PathBuf) -> PathBuf {
     struct Owned(std::cell::RefCell<Vec<PathBuf>>);
     impl Drop for Owned {

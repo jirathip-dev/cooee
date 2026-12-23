@@ -1,7 +1,3 @@
-//! The MCP server registry (`[[mcp]]`, #56): its servers (a command, a catalogue entry or a typed URL), only ever
-//! holding references to secrets; a persona's picks; cooee's own MCP server and the per-thread proxy agents run
-//! (`cooee mcp serve`, `cooee mcp proxy`); and an agent's `propose_server` card.
-
 mod grant;
 mod own;
 mod propose;

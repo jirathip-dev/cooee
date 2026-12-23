@@ -2,7 +2,6 @@ use std::fs;
 
 use crate::hub::tests::{hub, scratch, seed};
 
-/// An empty or short `mcp.key` is remade on open, so a thread's token isn't `sha256(":<thread>")`.
 #[test]
 fn a_weak_mcp_key_is_remade() {
     for weak in ["", "short\n"] {

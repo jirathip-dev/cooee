@@ -1,7 +1,3 @@
-//! A chat's rows (`docs/design/v1` `chat-1440-*`, `docs/design/chat-format`, `docs/design/tool-rows`): your
-//! messages, the persona's name over each of its runs, its markdown, its tool rows, its cards, the reply still
-//! streaming, the working line with its time, the queued messages and any message not yet sent.
-
 use cooee_proto::action::Kind;
 use cooee_proto::{Body, ChatCard};
 
@@ -35,7 +31,6 @@ pub enum Row {
         text: String,
         files: Vec<String>,
     },
-    /// The persona's name over its run of replies.
     Speaker {
         name: String,
     },
@@ -48,8 +43,6 @@ pub enum Row {
         subject: String,
         status: ToolStatus,
     },
-    /// Boxed: a card is far bigger than the other rows. `thread` is where `/approve` goes (the member's session
-    /// for a room ask, or this chat's thread otherwise).
     Card {
         thread: String,
         card: Box<ChatCard>,
@@ -67,7 +60,6 @@ pub enum Row {
     },
 }
 
-/// The tool row's verb: its kind (`search`, `read`), or `tool` when it has none.
 fn verb(kind: Kind) -> &'static str {
     match kind {
         Kind::Read => "read",
@@ -79,7 +71,6 @@ fn verb(kind: Kind) -> &'static str {
     }
 }
 
-/// The row an item is: `None` for one the pane doesn't draw (a plan).
 fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
     Some(match body {
         Body::You { text, files, .. } => Row::You {
@@ -118,7 +109,6 @@ fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
     })
 }
 
-/// Pushes `row`, with the persona's name first when it opens a run of the persona's rows.
 fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
     let theirs = |r: &Row| matches!(r, Row::Agent { .. } | Row::Tool { .. } | Row::Card { .. });
     let last_speaker = rows.iter().rev().find_map(|r| match r {

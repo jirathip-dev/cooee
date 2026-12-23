@@ -1,10 +1,8 @@
-//! A persona's own config folder for its harness (#909): only the owner's sign-in, linked or copied.
-
 use std::path::{Path, PathBuf};
 
 use crate::shed_proto;
 
-/// A persona's own config folder `run/home` (#909) and the variable pointing the agent at it, by shed's `record`: its `login_share` linked or copied from the owner's `default_folder` under `owner`; none where the record names no such folder or the sign-in isn't all files there; errors making it.
+/// A persona's own config folder `run/home` (#909) and the variable pointing the agent at it, by shed's `record`: its `login_share` linked or copied from the owner's `default_folder` under `owner`.
 #[expect(clippy::missing_errors_doc, reason = "one doc line names the error")]
 pub fn own_home(
     record: &shed_proto::Provider,

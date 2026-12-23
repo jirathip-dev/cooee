@@ -1,6 +1,3 @@
-//! A thread's turns: send, queue (and take back or send now), retry, restart, forget, stop, close, and answer an
-//! approval card (Face ID's passkey first when the option needs proof).
-
 use axum::{
     Router,
     extract::{Path, State},

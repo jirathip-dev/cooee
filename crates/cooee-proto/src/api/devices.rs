@@ -1,6 +1,3 @@
-//! The Devices and alerts wire types: the paired devices as Settings lists them, renaming and removing one, its
-//! APNs and Live Activity tokens, and what the pair sheet shows a device that isn't paired yet.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{ApnsEnv, Peek};
@@ -66,24 +63,9 @@ pub struct ActivityToken {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum PairRequest {
-    /// Waiting for approval: the check word, and when it runs out (Unix ms).
-    Waiting {
-        /// The check word.
-        word: String,
-        /// When it runs out (Unix ms).
-        until: u64,
-    },
-    /// Approved by the named device: collect it with `POST /pair/claim`.
-    Approved {
-        /// Who said yes.
-        by: String,
-    },
-    /// Declined by the named device.
-    Declined {
-        /// Who said no.
-        by: String,
-    },
-    /// Ran out, cancelled or never made.
+    Waiting { word: String, until: u64 },
+    Approved { by: String },
+    Declined { by: String },
     Gone,
 }
 

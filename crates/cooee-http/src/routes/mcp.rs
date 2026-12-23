@@ -1,7 +1,3 @@
-//! `/mcp/agent/*`: what a thread's own MCP tools (`cooee mcp serve`) and its proxy (`cooee mcp proxy`) post, with
-//! the thread's token as the bearer (the gate lets them in; the hub checks the token). Each takes core's
-//! [`AgentAsk`]: the thread, and the tool's arguments as the agent gave them.
-
 use std::time::Duration;
 
 use axum::{Router, extract::State, http::HeaderMap};
@@ -22,7 +18,6 @@ use crate::{
     routing::post,
 };
 
-/// `f` on the hub with the asking thread, its token and the arguments.
 async fn asked<T: Send + 'static>(
     app: &AppState,
     (headers, a): (&HeaderMap, AgentAsk),

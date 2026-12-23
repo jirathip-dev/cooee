@@ -8,7 +8,6 @@ use serde_json::Value;
 
 use super::VAR;
 
-/// A command server the proxy runs: its process and its stdin; its stdout's messages go to the sender.
 pub(super) struct Upstream(pub(super) Child, pub(super) ChildStdin);
 
 pub(super) fn open(g: &super::Child, tx: Sender<Value>) -> Result<Upstream, String> {

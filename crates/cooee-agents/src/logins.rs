@@ -1,5 +1,3 @@
-//! Sign-ins (Settings › Sign-ins): each provider's accounts as shed keeps them, its logins, and what a persona's session launches with.
-
 use std::{
     collections::BTreeMap,
     fs,
@@ -23,10 +21,8 @@ pub use cooee_proto::logins::View;
 /// Why a sign-in step was refused: cooee's own reason, or shed's.
 #[derive(Debug, thiserror::Error)]
 pub enum LoginError {
-    /// cooee refused it; the text says why.
     #[error("{0}")]
     Refused(String),
-    /// shed refused it.
     #[error(transparent)]
     Shed(#[from] ShedError),
 }

@@ -29,7 +29,6 @@ fn toml_table(out: &mut String, path: &str, v: &serde_json::Value) {
     };
     let Some(m) = v.as_object() else { return };
     for (k, v) in m {
-        // `false` and `[]` are kept: a default may be `true` or "all" (`consolidate.on`, `tools`).
         let empty = v.is_null() || v.as_str() == Some("");
         if !empty && !nested(v) {
             writeln!(out, "{} = {v}", key(k)).ok();

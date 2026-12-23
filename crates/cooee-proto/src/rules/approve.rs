@@ -1,6 +1,3 @@
-//! A harness's permission request, decided without the hub: read the ACP call, answer it by rule or mode, keep the
-//! harness's one-time options, draw the three-button card, and map a tap (Allow, Always allow, Deny) to the harness.
-
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -67,7 +64,6 @@ impl Request {
     }
 }
 
-/// The harness's one-time option of `kind`, else the first whose kind or id starts with `prefix`; empty: none.
 #[must_use]
 pub fn harness_option(options: &[ApprovalOption], kind: &str, prefix: &str) -> String {
     let o = options.iter().find(|o| o.kind == kind);
@@ -118,8 +114,7 @@ impl Asked {
     }
 }
 
-/// The persona's three-button card for `a` (Allow, Always allow <what>, Deny), keeping `asked` so a restart can answer;
-/// a command hiding another (`$(..)`, backticks) gets no Always allow, as no saved rule would ever answer it.
+/// The persona's three-button card for `a` (Allow, Always allow <what>, Deny), keeping `asked` so a restart can answer; a command hiding another (`$(..)`, backticks) gets no Always allow, as no saved rule would ever answer it.
 #[must_use]
 pub fn approval(a: Action, asked: Asked, folder: Option<&Path>, request: &Request) -> Body {
     let option = |id: &str, name: String, kind: &str| ApprovalOption {

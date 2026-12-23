@@ -1,12 +1,9 @@
-//! RFC 3339 UTC timestamp formatting and parsing.
-
 /// Formats Unix milliseconds as RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
 #[must_use]
 pub fn rfc3339(unix_ms: u64) -> String {
     rfc3339_secs(unix_ms / 1000)
 }
 
-/// Formats Unix seconds as RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
 #[must_use]
 fn rfc3339_secs(secs: u64) -> String {
     let (days, rest) = (secs / 86_400 + 719_468, secs % 86_400);

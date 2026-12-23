@@ -1,5 +1,3 @@
-//! The archive's month files: `<data>/archive/<yyyy-mm>.jsonl.zst`, one line per item moved out of `cooee.db`.
-
 use std::{
     fs,
     io::{self, Read},
@@ -67,7 +65,6 @@ impl Store {
     pub(super) fn write_month(&self, month: &str, lines: &[Line]) -> Result<(), StoreError> {
         let path = self.month_path(month);
         let mut text = unpack_file(&path)?;
-        // A line the file already holds is skipped: a retain whose commit failed wrote it, and its retry writes it again.
         let held: std::collections::HashSet<Vec<u8>> = text
             .split(|b| *b == b'\n')
             .filter(|l| !l.is_empty())
@@ -86,7 +83,6 @@ impl Store {
         self.put_month(&path, &text)
     }
 
-    /// Takes thread `id`'s lines out of every month file, so a new thread with that id starts empty.
     pub(in crate::store) fn forget_archived(&self, id: &str) -> Result<(), StoreError> {
         let entries = match fs::read_dir(&self.archive) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -133,7 +129,6 @@ pub(in crate::store) fn month(ms: u64) -> String {
 
 #[cfg(test)]
 thread_local! {
-    /// How many month files this thread has read.
     pub(super) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 

@@ -1,5 +1,3 @@
-//! Ball arrival/departure, loading spin and landing hop (port of `BirdMoves.swift`).
-
 use crate::curve::{bird_curve::bump, eased};
 use crate::frame::BirdFrame;
 use crate::hatch::Hatch;
@@ -13,7 +11,6 @@ pub mod spring {
         (start + (speed + stiffness * start) * time) * (-stiffness * time).exp()
     }
 
-    /// Velocity `time` after release.
     #[must_use]
     pub(crate) fn speed(time: f32, start: f32, speed: f32, stiffness: f32) -> f32 {
         (-stiffness * time).exp() * (speed - stiffness * time * (speed + stiffness * start))

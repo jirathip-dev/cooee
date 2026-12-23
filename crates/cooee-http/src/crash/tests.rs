@@ -30,7 +30,6 @@ fn a_long_log_is_read_from_its_tail_and_rotated() {
         format!("--- 5 panic: a\n{filler}--- 7 panic: b\n{filler}"),
     )
     .unwrap();
-    // The last header is further back than the tail: still found.
     assert_eq!(last(&dir), 7);
     fs::write(&path, "x".repeat(usize::try_from(ROTATE).unwrap() + 1)).unwrap();
     rotate(&path);
@@ -198,7 +197,6 @@ fn interrupted_jsonl_tail_is_recovered_without_corrupting_next_record() {
         12,
     );
 
-    // Valid line followed by an interrupted second line keeps the valid line and drops the broken tail.
     fs::write(
         &jsonl,
         format!("{}{{\"kind\":\"panic\"", first.to_json_line()),
@@ -212,7 +210,6 @@ fn interrupted_jsonl_tail_is_recovered_without_corrupting_next_record() {
     assert_eq!(CrashRecord::parse_line(lines[0]), Some(first.clone()));
     assert_eq!(CrashRecord::parse_line(lines[1]), Some(second.clone()));
 
-    // Complete JSON record missing only its trailing newline is preserved on its own line.
     let without_nl = first.to_json_line();
     fs::write(&jsonl, without_nl.trim_end_matches('\n')).unwrap();
     record_to(&jsonl, &second);

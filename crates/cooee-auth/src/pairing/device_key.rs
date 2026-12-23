@@ -1,5 +1,3 @@
-//! A client's P-256 device passkey for WebAuthn ES256 registration and approval assertions.
-
 use std::io;
 use std::path::Path;
 
@@ -12,7 +10,6 @@ use sha2::{Digest as _, Sha256};
 
 use super::{Assertion, NewPasskey, b64, rp_id};
 
-/// ASN.1 DER `SubjectPublicKeyInfo` prefix for an uncompressed P-256 public point.
 const P256_SPKI: [u8; 26] = [
     0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
     0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
@@ -42,7 +39,6 @@ impl DeviceKey {
         })
     }
 
-    /// Generates a fresh random P-256 device key.
     pub(crate) fn generate() -> io::Result<Self> {
         for _ in 0..8 {
             let bytes = crate::random(32)?;
@@ -80,7 +76,6 @@ impl DeviceKey {
         B64.encode(Sha256::digest(self.point()))
     }
 
-    /// The SPKI public key, base64url-encoded.
     #[must_use]
     pub(crate) fn spki_key(&self) -> String {
         let mut spki = Vec::with_capacity(P256_SPKI.len() + 65);

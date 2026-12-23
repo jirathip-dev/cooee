@@ -1,5 +1,3 @@
-//! Delivering a message into a live turn: composing its prompt, storing it as sent, and the queue.
-
 use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
 use cooee_core::{Body, Calls as _, Change, Item, Queued, ShedError, Via, routines::Mark};

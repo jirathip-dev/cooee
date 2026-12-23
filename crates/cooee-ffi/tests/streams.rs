@@ -1,9 +1,3 @@
-//! Streams against a fake cooee that drops and refuses them: a thread stream resumes from its last id (`since` and
-//! `Last-Event-ID`, an empty `id:` keeping it) and reports `Reconnecting` then `Live`, skipping an undecodable frame
-//! rather than reconnecting on it; the home stream reloads on each `changed` (not on a `hello` or unnamed frame) and
-//! once as it goes down, reports going down once however many retries fail, rides out a passing refusal and ends on
-//! a `401` or `404`, a clean close being a reconnect the app hears; a redirect is a refusal; a cancelled stream
-//! falls silent; and a panicking listener ends it.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use std::collections::HashMap;
@@ -21,10 +15,8 @@ use cooee_ffi::models::ConnectionState;
 use cooee_ffi::stream::EventListener;
 use cooee_ffi::{FfiError, StreamEvent};
 
-/// A request's `since` and `Last-Event-ID`.
 type Asked = (String, Option<String>);
 
-/// Each request's `since` and `Last-Event-ID`, and how many came.
 #[derive(Clone, Default)]
 struct Seen {
     asked: Arc<Mutex<Vec<Asked>>>,
@@ -39,7 +31,6 @@ fn marked(status: StatusCode, text: &'static str) -> Response {
     (status, [("cooee-error", "1")], text).into_response()
 }
 
-/// Two events (the second with an empty `id:`) then a close, a `503`, then a `reset`.
 async fn thread(
     State(seen): State<Seen>,
     Query(q): Query<HashMap<String, String>>,
@@ -60,7 +51,6 @@ async fn thread(
     }
 }
 
-/// A `hello`, an unnamed frame and a `changed`, then a close, a `503`, a `429`, a refusal, then `changed`s again.
 async fn home(State(seen): State<Seen>) -> Response {
     match seen.count.fetch_add(1, Ordering::SeqCst) {
         0 => sse(concat!(
@@ -75,7 +65,6 @@ async fn home(State(seen): State<Seen>) -> Response {
     }
 }
 
-/// An undecodable frame without an id between two good ones, then a close, then a `reset`.
 async fn garbled(State(seen): State<Seen>, Query(q): Query<HashMap<String, String>>) -> Response {
     let since = q.get("since").cloned().unwrap_or_default();
     seen.asked.lock().unwrap().push((since, None));
@@ -89,12 +78,10 @@ async fn garbled(State(seen): State<Seen>, Query(q): Query<HashMap<String, Strin
     }
 }
 
-/// The home stream of a device the server no longer knows.
 async fn unpaired() -> Response {
     marked(StatusCode::UNAUTHORIZED, "pair this device first")
 }
 
-/// Many `changed`s in one chunk, again and again.
 async fn chatty() -> Response {
     sse(concat!(
         "event: changed\ndata: {}\n\n",
@@ -112,7 +99,6 @@ async fn moved() -> Response {
         .into_response()
 }
 
-/// A server with only `garbled` threads, or (`unpaired`) a home stream that refuses with a `401`.
 async fn odd(seen: Seen, unpaired_home: bool) -> String {
     let mut app = Router::new()
         .route("/api/v1/threads/{id}/events", get(garbled))
@@ -134,6 +120,18 @@ async fn fake(seen: Seen) -> String {
     serve(app).await
 }
 
+fn expected_reset_sequence() -> [Heard; 6] {
+    let text = |t: &str| Heard::Event(StreamEvent::Text { text: t.into() });
+    [
+        text("a"),
+        text("b"),
+        Heard::Connection(ConnectionState::Reconnecting),
+        Heard::Connection(ConnectionState::Live),
+        Heard::Event(StreamEvent::Reset),
+        Heard::End(None),
+    ]
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_stream_resumes_from_its_last_id_and_reports_reconnecting_then_live() {
     let seen = Seen::default();
@@ -141,16 +139,7 @@ async fn a_thread_stream_resumes_from_its_last_id_and_reports_reconnecting_then_
     let _sub = client(&fake(seen.clone()).await, Some("tok"))
         .events("t1".into(), String::new(), ear)
         .unwrap();
-    let text = |t: &str| Heard::Event(StreamEvent::Text { text: t.into() });
-    let want = [
-        text("a"),
-        text("b"),
-        Heard::Connection(ConnectionState::Reconnecting),
-        Heard::Connection(ConnectionState::Live),
-        Heard::Event(StreamEvent::Reset),
-        Heard::End(None),
-    ];
-    assert_eq!(until_end(&rx), want);
+    assert_eq!(until_end(&rx), expected_reset_sequence());
     let resumed = ("5".to_owned(), Some("5".to_owned()));
     assert_eq!(
         *seen.asked.lock().unwrap(),
@@ -165,17 +154,7 @@ async fn an_undecodable_frame_is_skipped_not_reconnected_on() {
     let _sub = client(&odd(seen.clone(), false).await, Some("tok"))
         .events("t1".into(), String::new(), ear)
         .unwrap();
-    let text = |t: &str| Heard::Event(StreamEvent::Text { text: t.into() });
-    // The server's clean close in between is a reconnect the app hears, not a silent `Live`.
-    let want = [
-        text("a"),
-        text("b"),
-        Heard::Connection(ConnectionState::Reconnecting),
-        Heard::Connection(ConnectionState::Live),
-        Heard::Event(StreamEvent::Reset),
-        Heard::End(None),
-    ];
-    assert_eq!(until_end(&rx), want);
+    assert_eq!(until_end(&rx), expected_reset_sequence());
     let asked: Vec<_> = seen
         .asked
         .lock()
@@ -219,7 +198,6 @@ async fn the_home_stream_reloads_on_each_changed_and_once_going_down_and_rides_o
         .unwrap();
     let changed = || Heard::Event(StreamEvent::Changed);
     let down = || Heard::Connection(ConnectionState::Reconnecting);
-    // The `hello` and unnamed frames reload nothing; three failed retries are one `Reconnecting`.
     let want = [
         changed(),
         down(),
@@ -250,7 +228,6 @@ async fn nothing_new_is_heard_once_cancel_returns() {
         .unwrap();
     rx.recv_timeout(Duration::from_secs(10)).unwrap();
     sub.cancel();
-    // Cancel doesn't wait: a call already past the gate may still land, but none starts after.
     tokio::time::timeout(Duration::from_secs(5), async {
         while !sub.is_finished() {
             tokio::task::yield_now().await;
@@ -266,7 +243,6 @@ async fn nothing_new_is_heard_once_cancel_returns() {
     assert!(sub.is_finished());
 }
 
-/// Panics on every event; records how the stream ended.
 struct Fragile(Arc<Ear>);
 
 impl EventListener for Fragile {
@@ -307,7 +283,6 @@ async fn a_home_stream_the_server_keeps_closing_is_reconnecting_not_live() {
         .map(|_| rx.recv_timeout(Duration::from_secs(10)).unwrap())
         .collect();
     let changed = || Heard::Event(StreamEvent::Changed);
-    // Four `changed`s, the close (`Reconnecting` and one reload, since Home may be stale), then `Live` again.
     let want = [
         changed(),
         changed(),

@@ -1,5 +1,3 @@
-//! Presenting to a caller-made surface (port of `MetalSurface.swift`'s drawable handling).
-
 use super::BirdRenderer;
 use crate::catalog::BirdLook;
 use crate::effect::Effect;

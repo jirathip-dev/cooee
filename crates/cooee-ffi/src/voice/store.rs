@@ -1,8 +1,3 @@
-//! `UniFFI` bridge for persistent `WhisperKit` model storage and Hugging Face downloads.
-//!
-//! All disk persistence (`pick.json`, `<root>/models/<owner>/<repo>/<variant>`, atomic `fetched`
-//! markers, pruning) and HTTP model downloading live here in Rust per the Ardia architecture.
-
 mod download;
 mod tree;
 
@@ -121,8 +116,7 @@ impl SpeechStoreHandle {
             .map_err(|why| FfiError::Local { why })
     }
 
-    /// Downloads all files for `variant` from Hugging Face (or `endpoint` override in tests),
-    /// writes the atomic `fetched` marker, prunes replaced variants, and returns the model folder.
+    /// Downloads all files for `variant` from Hugging Face (or `endpoint` override in tests), writes the atomic `fetched` marker, prunes replaced variants, and returns the model folder.
     pub async fn download_variant(
         &self,
         variant: SpeechVariant,

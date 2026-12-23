@@ -25,14 +25,11 @@ struct Line {
     item: Item,
 }
 
-/// What one retain takes out of `cooee.db`, read from one snapshot so the month files are written holding no lock on it.
 #[derive(Default)]
 struct Plan {
     months: BTreeMap<String, Vec<Line>>,
-    /// Rows to delete, each with the body it had when read: one changed since stays hot.
     gone: Vec<(String, u64, String)>,
     marks: BTreeSet<(String, String)>,
-    /// Trimmed tool items, each with the body it replaces.
     trims: Vec<(String, Item, String)>,
 }
 
@@ -44,7 +41,6 @@ impl Plan {
     }
 }
 
-/// One retain at a time, and no [`Store::remove`] during one: both rewrite month files.
 pub(super) static RETAIN: Mutex<()> = Mutex::new(());
 
 const VACUUM_PAGES: u32 = 2048;
@@ -54,7 +50,6 @@ type Hook = Box<dyn Fn(&Store)>;
 
 #[cfg(test)]
 thread_local! {
-    /// Runs after the month files are written and before `cooee.db` is changed.
     static MID: std::cell::RefCell<Option<Hook>> = std::cell::RefCell::new(None);
 }
 
@@ -73,7 +68,6 @@ impl Store {
         })
     }
 
-    /// Reads what to move, writes the month files without holding `db` or a write transaction, then deletes and trims in one short one.
     fn archive_items(&self, now: u64, history: &History) -> Result<usize, StoreError> {
         self.writer.flush();
         let plan = self.plan(now, history)?;
@@ -90,7 +84,6 @@ impl Store {
         let old = now.saturating_sub(history.trim_after_days.saturating_mul(DAY));
         let over = history.trim_over_kb.saturating_mul(1024);
         let mut db = self.db();
-        // A read transaction: every query below sees one snapshot.
         let tx = db.transaction().map_err(db_err(&self.path))?;
         let mut plan = Plan::default();
         let moved = self.ended_threads(&tx, quiet, &mut plan)?;
@@ -234,7 +227,6 @@ impl Store {
         Ok(items.into_values().collect())
     }
 
-    /// The months thread `id` has items archived in: none when it was never archived.
     pub(super) fn archived_months(
         &self,
         db: &rusqlite::Connection,
@@ -244,7 +236,6 @@ impl Store {
         strings(db, sql, params![id]).map_err(db_err(&self.path))
     }
 
-    /// Thread `id`'s items in the month files `months`; read holding no lock on `cooee.db`.
     pub(super) fn moved(
         &self,
         months: &[String],

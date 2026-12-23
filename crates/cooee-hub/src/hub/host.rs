@@ -1,6 +1,3 @@
-//! The hub as the routines' [`Host`] (legacy `routines/runner.rs`): what a routine's run, card or push does to the
-//! threads, and how a background run or a room member's seat launches through the providers' [`Logins`].
-
 use std::{
     path::PathBuf,
     sync::{Arc, OnceLock, Weak},
@@ -33,8 +30,7 @@ fn text(e: HubError) -> String {
 }
 
 impl Hub {
-    /// Launches background runs, routines' new threads and room members' seats through `logins` (once): until
-    /// then, those starts are refused and a run's cheapest model is its agent's default.
+    /// Launches background runs, routines' new threads and room members' seats through `logins` (once): until then, those starts are refused and a run's cheapest model is its agent's default.
     pub fn launch_with(&self, logins: Arc<Logins>) {
         let seats = Arc::clone(&logins);
         self.set_starter(Box::new(move |hub, persona| {
@@ -57,7 +53,6 @@ impl Hub {
         self.areas.host.logins.get()
     }
 
-    /// The shed server the hub runs terminals on.
     #[must_use]
     pub fn shed(&self) -> &cooee_core::Shed {
         &self.shed

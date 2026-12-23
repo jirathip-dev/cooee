@@ -1,7 +1,3 @@
-//! The sessions sidebar (`docs/design/v1`, `sessions-1440-*`): the pinned birds (Chief's star, a dot while one has
-//! unread chats) and one row per open chat (its bird, its name, its last line toned by state, its time, one unread
-//! dot), made from core's [`Home`].
-
 use cooee_birds::BirdLook;
 use cooee_proto::agents::Role;
 use cooee_proto::api::Home;

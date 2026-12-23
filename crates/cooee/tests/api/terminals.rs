@@ -1,6 +1,3 @@
-//! Shed Terminal routes: every endpoint requires a per-device passkey unlock (`POST /terminals/unlock`),
-//! another paired device stays locked, and agent terminals remain read-only once unlocked.
-
 use std::io::BufRead;
 
 use cooee_core::{
@@ -67,10 +64,8 @@ fn terminals_stay_locked_until_this_device_unlocks_with_a_passkey() {
     let mut other = cooee.stranger();
     other.cookie = format!("cooee={}", other.pair().expect("pair second device"));
 
-    // Every terminal route refuses a paired device with 403 until unlocked.
     assert_all_routes_locked(&cooee);
 
-    // Unlocking with an unknown passkey fails; saving the passkey then unlocking succeeds.
     let auth = Authenticator::new(&cooee);
     assert_eq!(
         cooee
@@ -83,7 +78,6 @@ fn terminals_stay_locked_until_this_device_unlocks_with_a_passkey() {
     let said: Said = cooee.post("/terminals/unlock", &auth.get(&cooee));
     assert_eq!(said.text, "unlocked");
 
-    // Unlocked device can list, start a shell, inspect its screen, and close it.
     let listed: Vec<TerminalShell> = cooee.typed("/terminals");
     assert_eq!(listed.len(), 0);
     let started: TerminalNamed = cooee.post("/terminals/shell", &json!({}));
@@ -97,7 +91,6 @@ fn terminals_stay_locked_until_this_device_unlocks_with_a_passkey() {
     );
     assert_eq!(r.status, 200, "{}", r.text());
 
-    // Another paired device stays locked; agent terminals are read-only; login helpers are hidden.
     let r = other.send("GET", "/terminals", &[], &json!({}));
     assert_eq!(r.status, 403, "other device stays locked: {}", r.text());
     let r = cooee.send(
@@ -134,7 +127,6 @@ fn removing_a_device_revokes_its_terminal_unlock_and_closes_watch_with_locked() 
     let _: Said = other.post("/terminals/unlock", &auth.get(&other));
     let started: TerminalNamed = other.post("/terminals/shell", &json!({}));
 
-    // Open a live screen watch stream as `other` and verify initial output flows.
     let mut sse = other.sse(&format!("/terminals/{}/watch", started.terminal), "");
     shed.with(|w| w.write(&started.terminal, "initial prompt\n"));
     let mut got_screen = false;
@@ -150,7 +142,6 @@ fn removing_a_device_revokes_its_terminal_unlock_and_closes_watch_with_locked() 
     }
     assert!(got_screen, "expected initial screen update");
 
-    // Removing `other` revokes its terminal unlock; the next watch update sends `locked` and ends the stream.
     let devices: Vec<DeviceRow> = cooee.typed("/devices");
     let other_id = devices
         .into_iter()

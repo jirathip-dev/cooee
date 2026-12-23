@@ -7,7 +7,6 @@ use std::{
 
 use crate::connectors::{Net, Reply, Stream, Vault};
 
-/// One request the fake saw.
 #[derive(Debug, Clone)]
 pub(super) struct Seen {
     pub(super) method: String,
@@ -16,12 +15,10 @@ pub(super) struct Seen {
     pub(super) body: String,
 }
 
-/// What the fake answers: status, header lines (no status line) and body.
 pub(super) type Answer = (u16, Vec<String>, String);
 
 type Answers = Box<dyn Fn(&Seen) -> Answer + Send + Sync>;
 
-/// A web of one closure: it answers each request and keeps it.
 pub(super) struct Web {
     answer: Answers,
     pub(super) seen: Mutex<Vec<Seen>>,
@@ -89,7 +86,6 @@ fn at(data: &Path, name: &str) -> PathBuf {
     data.join("vault").join(name)
 }
 
-/// A vault of plain files under `data/vault`, so a test never touches the keychain.
 pub(super) const FILES: Vault = Vault {
     get: |data, name| match fs::read_to_string(at(data, name)) {
         Ok(v) => Ok(Some(v)),
@@ -129,7 +125,6 @@ fn decode(s: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-/// A form's or query's pairs, decoded.
 pub(super) fn pairs(s: &str) -> HashMap<String, String> {
     s.split('&')
         .filter_map(|p| p.split_once('='))

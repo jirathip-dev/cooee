@@ -1,7 +1,3 @@
-//! The wire protocol (#4): the typed request, response and event payloads `cooee-server` serves over `/api/v1/*`
-//! and its SSE streams, and the one [`codec`] they cross the network through. Clients (`cooee-ffi`, `cooee-desktop`)
-//! decode these same structs; nothing here is a screen or a UI tree.
-
 mod agent;
 mod alive;
 mod chat;

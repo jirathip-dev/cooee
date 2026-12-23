@@ -1,5 +1,3 @@
-//! The paired devices, the pair sheet's state, and alerts: tokens, endpoints, the glance and the island.
-
 use cooee_core::{
     activity::Overview,
     api::{DeviceRow, PairAsked, PairInfo, PairRequest, Said},

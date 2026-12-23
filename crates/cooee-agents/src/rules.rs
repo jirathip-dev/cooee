@@ -1,6 +1,3 @@
-//! A persona's access rules (`rules.toml`): what each answers, how an action is matched part by part, the starter
-//! rules, the permission mode an unmatched action falls to and the harness request a three-button card keeps.
-
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
@@ -38,9 +35,7 @@ fn refused(why: impl Into<String>) -> io::Error {
 }
 
 impl Rules {
-    /// The rules in `home`; with no file, the starter rules of a persona working in `folder`. A file that can't be
-    /// read (not UTF-8, no permission) or doesn't parse fails closed: no rules and [`Asks::All`], so every action
-    /// asks, and the error is logged.
+    /// The rules in `home`; with no file, the starter rules of a persona working in `folder`.
     #[must_use]
     pub fn load(home: &Home, folder: Option<&Path>) -> Self {
         let path = home.path().join(FILE);
@@ -99,8 +94,7 @@ impl Rules {
         &self.rule
     }
 
-    /// The answer to `a` in `folder`: deny over ask over allow, a command checked part by part or as a whole line; a
-    /// deny or ask also catches a command wrapped in another (`env ..`, `sudo ..`, `sh -c '..'`, `$(..)`).
+    /// The answer to `a` in `folder`: deny over ask over allow, a command checked part by part or as a whole line; a deny or ask also catches a command wrapped in another (`env ..`, `sudo ..`, `sh -c '..'`, `$(..)`).
     #[must_use]
     pub fn decide(&self, a: &Action, folder: &Path, unmatched: Effect) -> Verdict {
         let parts = if a.kind == Kind::Run {

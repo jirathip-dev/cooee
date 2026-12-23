@@ -1,5 +1,3 @@
-//! Low-level filesystem ownership, symlink-refusal, and atomic private JSON helpers.
-
 use std::fs::{self, Metadata, OpenOptions};
 use std::io::Write;
 use std::path::Path;

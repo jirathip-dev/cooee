@@ -1,6 +1,3 @@
-//! The chat pane (`chat-1440-*`): the 88 pt header bird over its name pill, the chat's title, its rows, then the
-//! composer.
-
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,

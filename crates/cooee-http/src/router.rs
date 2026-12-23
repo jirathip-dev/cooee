@@ -1,5 +1,3 @@
-//! The whole API as one router: the routes under [`API`], behind the gate.
-
 use std::{
     net::IpAddr,
     path::{Path, PathBuf},
@@ -44,9 +42,7 @@ pub struct Served {
     pub config: Arc<Config>,
 }
 
-/// The typed API over `served`, nested under [`API`], behind the gate: requests must name `bind`, localhost or
-/// one of the config's `allowed_hosts`; devices are paired in the data folder.
-/// `/status` reports the last crash in `crashes`.
+/// The typed API over `served`, nested under [`API`], behind the gate: requests must name `bind`, localhost or one of the config's `allowed_hosts`.
 pub fn router(served: Served, data: &Path, bind: IpAddr, crashes: PathBuf) -> Router {
     let Served {
         hub,

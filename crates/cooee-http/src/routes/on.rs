@@ -1,5 +1,3 @@
-//! Running a route's work off the async runtime: on the personas' folders, on the routines, on the connectors.
-
 use std::{io, path::Path, sync::Arc};
 
 use cooee_core::{
@@ -14,7 +12,6 @@ use crate::{
     recipe::refused,
 };
 
-/// `f` on the data and config folders (none: refused), its I/O errors as refusals (a stale write: 409).
 pub(super) async fn personas<T: Send + 'static>(
     s: &AppState,
     f: impl FnOnce(&Path, &Path) -> io::Result<T> + Send + 'static,
@@ -30,12 +27,10 @@ pub(super) async fn personas<T: Send + 'static>(
     .await
 }
 
-/// Saves persona `p` (a new one when its id is empty).
 pub(super) async fn save(s: &AppState, p: Agent) -> Result<Agent, HubError> {
     personas(s, move |d, c| agents::save(c, d, p)).await
 }
 
-/// `f` on the routines' runner, its refusal as one.
 pub(super) async fn runner<T: Send + 'static>(
     s: &AppState,
     f: impl FnOnce(&Arc<Runner<Hub>>) -> Result<T, String> + Send + 'static,
@@ -44,7 +39,6 @@ pub(super) async fn runner<T: Send + 'static>(
     off(move || f(&r).map_err(HubError::Refused)).await
 }
 
-/// `f` on the hub and the connectors, its refusal as one.
 pub(super) async fn connectors<T: Send + 'static>(
     s: &AppState,
     f: impl FnOnce(&Hub, &Connectors) -> Result<T, String> + Send + 'static,

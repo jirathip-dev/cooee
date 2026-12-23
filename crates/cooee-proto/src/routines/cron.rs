@@ -59,7 +59,6 @@ impl Schedule {
         if gap < 15 {
             return Err(bad("runs more often than every 15 minutes".to_owned()));
         }
-        // One 400-year Gregorian cycle holds every date, weekday and leap day there is.
         if !(0..146_097).any(|day| s.on(day)) {
             return Err(bad("never runs: no such date".to_owned()));
         }
@@ -183,7 +182,6 @@ pub fn local(at: u64, offset_min: i32) -> String {
     format!("{y:04}-{mo:02}-{d:02} {:02}:{:02}", t / 60, t % 60)
 }
 
-/// Local `YYYY-MM-DD HH:MM` in UTC offset `offset_min` as Unix ms, the inverse of [`local`]; none when it isn't one.
 #[must_use]
 pub fn parse_local(text: &str, offset_min: i32) -> Option<u64> {
     let (date, time) = text.split_once(' ')?;
@@ -191,7 +189,6 @@ pub fn parse_local(text: &str, offset_min: i32) -> Option<u64> {
     let (y, mo, d) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);
     let (h, m) = time.split_once(':')?;
     let (h, m) = (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?);
-    // Past these, the arithmetic below could overflow; the round trip refuses any other bad field.
     let fits = (0..=9999).contains(&y)
         && (1..=12).contains(&mo)
         && (1..=31).contains(&d)

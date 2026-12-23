@@ -1,4 +1,3 @@
-//! `cooee config migrate` keeps what a profile leaves out, never overwrites new-format files, and reruns cleanly.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use std::{
@@ -93,7 +92,6 @@ fn a_rerun_after_agents_failed_to_commit_keeps_the_routines() {
     put(&data.join("routines.json"), ROUTINES);
     migrate::plan(&config, &data, DAY).apply(|_| {}).unwrap();
     let toml = fs::read_to_string(config.join("routines.toml")).unwrap();
-    // As if the run stopped after the routines files were committed: no agents/, the old files back.
     fs::remove_dir_all(config.join("agents")).unwrap();
     fs::rename(
         config.join(format!("personas.bak-{DAY}")),

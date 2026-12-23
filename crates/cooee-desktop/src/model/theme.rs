@@ -1,5 +1,3 @@
-//! The Cooee palette (`docs/design/palette/Theme.swift`'s `Palette.cooeeDark` and `.cooeeLight`) and its tones.
-
 use super::lane::Lane;
 
 /// The palette's colours as `0xRRGGBB`.

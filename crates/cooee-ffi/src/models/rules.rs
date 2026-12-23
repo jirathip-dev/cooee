@@ -1,5 +1,3 @@
-//! Typed Rules and Shed Terminal models for Swift.
-
 use cooee_proto::action::Kind;
 use cooee_proto::api::{RuleRow, TerminalLine, TerminalScreen, TerminalShell, TerminalUpdate};
 use cooee_proto::rules::{Asks, Effect};

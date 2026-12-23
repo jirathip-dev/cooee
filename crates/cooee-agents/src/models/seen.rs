@@ -1,5 +1,3 @@
-//! Live model discovery (#193): the lists sessions report, kept per agent and account, refreshed daily.
-
 use super::{Offered, Resolved};
 
 /// How old a list may get before the daily refresh probes its agent again, in ms.

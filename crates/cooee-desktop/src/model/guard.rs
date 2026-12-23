@@ -1,7 +1,3 @@
-//! Navigation and async-response guards: ensures stale HTTP responses from rapid chat switches, new-chat
-//! transitions, older-page loads, or overlapping home refreshes never overwrite newer UI state, replace the
-//! active SSE stream, or mark the wrong conversation read.
-
 /// Tracks monotonic request generations for chat navigation and home refreshes.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct NavGuard {
@@ -11,58 +7,49 @@ pub struct NavGuard {
 }
 
 impl NavGuard {
-    /// Starts opening chat `id`, invalidating any earlier in-flight open or older-page request.
     pub(crate) fn begin_open(&mut self, id: &str) -> u64 {
         self.open_epoch = self.open_epoch.wrapping_add(1);
         self.active_thread = Some(id.to_owned());
         self.open_epoch
     }
 
-    /// Transitions to a new-chat screen or closes the current chat, invalidating in-flight opens.
     pub(crate) fn begin_new_chat(&mut self) -> u64 {
         self.open_epoch = self.open_epoch.wrapping_add(1);
         self.active_thread = None;
         self.open_epoch
     }
 
-    /// Invalidates all in-flight open and home requests (for example on server reconnect/disconnect).
     pub(crate) fn reset(&mut self) {
         self.open_epoch = self.open_epoch.wrapping_add(1);
         self.home_epoch = self.home_epoch.wrapping_add(1);
         self.active_thread = None;
     }
 
-    /// The current navigation ticket, used to guard older-page requests on the open chat.
     #[must_use]
     pub(crate) const fn open_ticket(&self) -> u64 {
         self.open_epoch
     }
 
-    /// Whether `ticket` is still the latest navigation attempt (guards both responses and errors).
     #[must_use]
     pub(crate) fn is_current_open(&self, ticket: u64) -> bool {
         self.open_epoch == ticket
     }
 
-    /// Accepts an `open` response only if `ticket` is still current and targets the same thread `id`.
     #[must_use]
     pub(crate) fn accept_open(&self, ticket: u64, id: &str) -> bool {
         self.open_epoch == ticket && self.active_thread.as_deref() == Some(id)
     }
 
-    /// Accepts an older-page response only if navigation has not moved away from `(ticket, id)`.
     #[must_use]
     pub(crate) fn accept_older(&self, ticket: u64, id: &str) -> bool {
         self.accept_open(ticket, id)
     }
 
-    /// Starts a `/home` reload, invalidating older in-flight `/home` requests.
     pub(crate) fn begin_home(&mut self) -> u64 {
         self.home_epoch = self.home_epoch.wrapping_add(1);
         self.home_epoch
     }
 
-    /// Accepts a `/home` response only if `ticket` is the latest refresh.
     #[must_use]
     pub(crate) fn accept_home(&self, ticket: u64) -> bool {
         self.home_epoch == ticket

@@ -1,5 +1,3 @@
-//! GitHub Releases API client and streaming asset downloader for the pure-Rust updater.
-
 use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -24,7 +22,6 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Subset of GitHub's `GET /repos/{owner}/{repo}/releases` response.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GitHubRelease {
     pub tag_name: String,
@@ -40,7 +37,6 @@ pub(crate) struct GitHubRelease {
     pub assets: Vec<GitHubAsset>,
 }
 
-/// Subset of a GitHub Release asset object.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GitHubAsset {
     pub name: String,
@@ -57,8 +53,6 @@ struct CompareResponse {
     behind_by: u64,
 }
 
-/// Extracts all non-draft, non-prerelease GitHub Releases that include both
-/// `Cooee-<tag>-aarch64.app.tar.gz` and `SHA256SUMS`.
 #[must_use]
 pub(crate) fn collect_desktop_releases(releases: &[GitHubRelease]) -> Vec<AvailableUpdate> {
     releases
@@ -82,7 +76,6 @@ pub(crate) fn collect_desktop_releases(releases: &[GitHubRelease]) -> Vec<Availa
         .collect()
 }
 
-/// Builds a short-timeout HTTP client for GitHub API metadata checks.
 pub(crate) fn build_check_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(CHECK_TIMEOUT)
@@ -90,7 +83,6 @@ pub(crate) fn build_check_client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("building HTTP client: {e}"))
 }
 
-/// Builds a streaming HTTP client for downloading release assets.
 pub(crate) fn build_download_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
@@ -180,7 +172,6 @@ async fn fetch_commit_relation(
     Ok(relation)
 }
 
-/// Checks GitHub Releases for a newer desktop release than `cfg.current`.
 pub(crate) async fn check_for_update(cfg: &UpdaterConfig) -> Result<CheckOutcome, String> {
     let client = build_check_client()?;
     let base = cfg.api_base.trim_end_matches('/');
@@ -250,7 +241,6 @@ async fn send_download(
     Ok(resp)
 }
 
-/// Downloads a small release asset (such as `SHA256SUMS`) into memory.
 pub(crate) async fn download_bytes(
     client: &reqwest::Client,
     url: &str,
@@ -263,7 +253,6 @@ pub(crate) async fn download_bytes(
         .map_err(|e| format!("reading {label}: {e}"))
 }
 
-/// Streams a release asset directly to `dest` on disk.
 pub(crate) async fn download_to_file(
     client: &reqwest::Client,
     url: &str,

@@ -70,8 +70,7 @@ fn source(s: &Server) -> Shown<'_> {
 }
 
 impl Connectors {
-    /// The Connectors sheet: the catalogue, and each registry server with its accounts and the personas that use
-    /// each.
+    /// The Connectors sheet: the catalogue, and each registry server with its accounts and the personas that use each.
     pub fn list(&self, servers: &[Server], personas: &[Agent]) -> Result<ConnectorsSheet, String> {
         let file = self.load()?;
         let catalogue: Vec<ConnectorRow> = super::catalogue()

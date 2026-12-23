@@ -1,39 +1,24 @@
-//! The one error Swift catches: a server's refusal (with its own words when it sent `cooee-error: 1`), a transport
-//! failure, a body that didn't decode, a pairing that set no token, a request this device couldn't make, a bad URL,
-//! or the GPU.
-
 /// Why a call failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum FfiError {
-    /// The server answered `status`; `text` is its own message, or empty when it wasn't cooee's (the legacy
-    /// `APIError`).
     #[error("{}", if text.is_empty() { format!("The server answered {status}.") } else { text.clone() })]
     Http { status: u16, text: String },
-    /// The request didn't get an answer (no route, refused, timed out, TLS).
     #[error("{why}")]
     Network { why: String, offline: bool },
-    /// The answer wasn't the type it should be.
     #[error("{why}")]
     Decode { why: String },
-    /// The server said this device paired but set no `cooee` cookie: its one-shot code (or claim) is spent, so only
-    /// pairing again can help.
     #[error("{why}")]
     Unpaired { why: String },
-    /// This device couldn't make the request at all (a token that isn't a valid header value, the bridge's runtime):
-    /// the same call would fail the same way.
     #[error("{why}")]
     Local { why: String },
-    /// The server URL or a path didn't parse.
     #[error("bad URL {url}")]
     BadUrl { url: String },
-    /// The GPU couldn't draw (no adapter, no device, a validation error).
     #[error("{why}")]
     Birds { why: String },
 }
 
 impl FfiError {
-    /// Whether retrying may help: a transport failure, an answer that didn't decode, or a `5xx` (the legacy stream
-    /// gave up below 500).
+    /// Whether retrying may help: a transport failure, an answer that didn't decode, or a `5xx` (the legacy stream gave up below 500).
     #[must_use]
     pub const fn retryable(&self) -> bool {
         match self {
@@ -49,7 +34,6 @@ impl FfiError {
 
 impl From<reqwest::Error> for FfiError {
     fn from(e: reqwest::Error) -> Self {
-        // A request that never left (a bad header value) isn't the network's fault, and won't build next time either.
         if e.is_builder() {
             return Self::Local { why: e.to_string() };
         }
@@ -72,8 +56,6 @@ impl From<cooee_birds::BirdsError> for FfiError {
     }
 }
 
-/// Whether `e` failed because this device has no network (the legacy `.notConnectedToInternet`), not because the
-/// server is down.
 fn offline(e: &(dyn std::error::Error + 'static)) -> bool {
     let mut source = Some(e);
     while let Some(err) = source {

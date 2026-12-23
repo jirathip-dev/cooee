@@ -1,7 +1,3 @@
-//! What a chat shows besides its items while it lives (`GET /api/v1/threads/{id}/alive`): the working row, the
-//! one-shot toast and its haptic, the turn's state row, the reactions' tallies and the composer's skills (legacy
-//! chat screen's `alive` and `pill` data, typed; the app draws them natively).
-
 use serde::{Deserialize, Serialize};
 
 /// The working row: the live phrase, since the owner's last message.
@@ -18,13 +14,9 @@ pub struct Activity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Haptic {
-    /// A send, a reaction.
     Light,
-    /// An answered card.
     Success,
-    /// A setup chat's persona hatched: its first reply.
     Heavy,
-    /// A failed turn.
     Warning,
 }
 

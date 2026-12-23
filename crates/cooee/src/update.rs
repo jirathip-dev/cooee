@@ -123,8 +123,6 @@ pub fn decide(installed: &str, failed: Option<&str>, latest: &str) -> Result<(),
     }
 }
 
-/// Whether `auto_update = false` holds this run back: only a scheduled one (no terminal), never `--check` nor a
-/// `cooee update` typed at a terminal.
 fn held(auto_update: bool, check: bool, typed: bool) -> bool {
     !auto_update && !check && !typed
 }
@@ -271,8 +269,6 @@ fn install(config: &Config, bin: &Path, version: &str, found: &Asset) -> Result<
     ))))
 }
 
-/// The health check's call: `/api/v1/health`, open to an unpaired caller, failing (`-f`) on any error status so a
-/// build that answers 500 is rolled back.
 fn probe(port: u16) -> [String; 7] {
     let url = format!("http://127.0.0.1:{port}/api/v1/health");
     ["curl", "-sf", "-o", "/dev/null", "--max-time", "2", &url].map(str::to_owned)

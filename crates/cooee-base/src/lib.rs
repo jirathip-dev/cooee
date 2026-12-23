@@ -1,6 +1,3 @@
-//! cooee's small OS helpers, what every runtime crate stands on: private atomic writes, hashes and random bytes, the
-//! clock, the one stdout and stderr writer, child programs and their groups, and TOML edited in place.
-
 #![forbid(unsafe_code)]
 
 mod bytes;

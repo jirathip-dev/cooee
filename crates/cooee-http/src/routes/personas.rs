@@ -1,6 +1,3 @@
-//! The personas (`/personas`, `/personas/{id}`), their memory and the owner's shared facts (`/owner/memory`), and
-//! what a persona can run on: the ACP agents (`/agents`) and the models each offered (`/models`).
-
 use std::sync::Arc;
 
 use axum::{

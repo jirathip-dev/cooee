@@ -1,6 +1,3 @@
-//! The CLI's slice of legacy cooee's scripted shed (`tests/support/shed/*`): `hello`, `agents`, the
-//! `account.*` reads and the terminal calls a pooled client makes, on shed-client's fake server.
-
 use std::{
     collections::BTreeMap,
     fs,
@@ -13,7 +10,6 @@ use cooee_core::shed_proto::{ErrorCode, Hello, Method, RpcError};
 use serde_json::{Value, json};
 use shed_client::fake::Server;
 
-/// The methods this fake answers; `gate("hangup")` hangs each up.
 const ANSWERED: [Method; 7] = [
     Method::Hello,
     Method::Get,
@@ -32,8 +28,6 @@ pub struct FakeShed {
     script: Arc<Script>,
 }
 
-/// What the built-in handlers answer from. It holds no [`Server`]: the handlers live in the server, so a handle
-/// on it there would keep it alive past the last [`FakeShed`], and with it every connection it ever accepted.
 struct Script {
     dir: PathBuf,
     hello: Mutex<Hello>,
@@ -180,7 +174,6 @@ impl Script {
         }
     }
 
-    /// `dir/agents.json` (one `fake-acp` when there is none), each plain entry as an installed agent.
     fn agents(&self) -> Value {
         let fake = json!([{ "id": "fake-acp", "version": "1.0.0", "distribution": "npx", "cmd": ["fake-acp"] }]);
         let listed = fs::read_to_string(self.dir.join("agents.json"))
@@ -203,7 +196,6 @@ impl Script {
     }
 }
 
-/// A running terminal `name`, as shed's `get` gives it.
 fn terminal(name: &str) -> Value {
     json!({
         "name": name,

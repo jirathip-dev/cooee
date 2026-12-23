@@ -1,5 +1,3 @@
-//! The typed `/api/v1/*` routes: each area's requests and answers are `cooee-core` structs, never screens.
-
 mod chief;
 mod connectors;
 mod devices;

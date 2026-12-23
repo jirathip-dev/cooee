@@ -93,8 +93,7 @@ impl Connectors {
         at.map(|i| held.swap_remove(i)).is_some()
     }
 
-    /// Asks the owner about write call `key` of `persona`'s `pick` on a card (`raise`), and waits up to ten
-    /// minutes for their Allow; an Allow given before (and unused) lets it run at once.
+    /// Asks the owner about write call `key` of `persona`'s `pick` on a card (`raise`), and waits up to ten minutes for their Allow; an Allow given before (and unused) lets it run at once.
     pub fn ask(
         &self,
         raise: Raise<'_>,

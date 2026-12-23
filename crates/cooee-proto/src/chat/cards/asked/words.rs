@@ -1,10 +1,7 @@
-//! The words an approval card says, as legacy's blocks drew them: its sentence, what it touches, and how it went.
-
 use std::path::Path;
 
 use crate::{action::Kind, chat::Card};
 
-/// A persona action's sentence: `Wants to change a.md in ~/x: its reason.`
 pub(super) fn sentence(kind: Kind, subject: &str, card: &Card) -> String {
     let space = card.folder.as_deref().map(Path::new);
     let file = Path::new(subject);
@@ -44,7 +41,6 @@ fn reason(card: &Card) -> String {
     format!(": {lowered}.")
 }
 
-/// What a persona action touches: `reads a.md`, `changes 2 files`, `uses create_issue from github`.
 pub(super) fn touches(kind: Kind, subject: &str, card: &Card) -> Option<String> {
     let name = |verb: &str| match card.reach.paths.as_slice() {
         [] | [_] => {
@@ -71,7 +67,6 @@ pub(super) fn touches(kind: Kind, subject: &str, card: &Card) -> Option<String> 
     })
 }
 
-/// How a settled persona action went: its line (`✓ allowed · done · 0:04`) and whether it failed.
 pub(super) fn outcome(card: &Card, picked: &str) -> (String, bool) {
     let by = card.by.clone();
     let ran = card.reach.ran.as_ref();
@@ -98,7 +93,6 @@ pub(super) fn outcome(card: &Card, picked: &str) -> (String, bool) {
     (line, failed)
 }
 
-/// A settled card's line: its own, else `✓ <picked> · <by>`.
 pub(super) fn settled(card: &Card, picked: Option<&String>) -> Option<String> {
     let by = card.by.as_deref().map_or_default(|b| format!(" · {b}"));
     card.line
@@ -111,7 +105,6 @@ fn clock(ms: u64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-/// `folder` with `$HOME` as `~`.
 pub(super) fn short(folder: &str) -> String {
     let home = crate::env_var("HOME").map(|h| h.to_string_lossy().into_owned());
     match home.filter(|h| h.len() > 1) {

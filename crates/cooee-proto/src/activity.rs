@@ -1,6 +1,3 @@
-//! The Live Activity and the widgets' glance (#3): the one activity ranked asks › failed › running, when its push is
-//! due and what it says; each device's activity tokens are core's and the APNs send is the server's.
-
 #[cfg(test)]
 mod tests;
 

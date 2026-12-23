@@ -1,5 +1,3 @@
-//! `POST /hooks/in/<id>` and `POST /hooks/mail/<persona>`'s answers, the silence clock and Settings' test button.
-
 use std::sync::Arc;
 
 use super::{Host, Runner};
@@ -125,11 +123,7 @@ impl<H: Host> Runner<H> {
         (202, "kept".to_owned())
     }
 
-    /// `POST /hooks/alerts`'s answer for a signed alert POST (`X-Signature-256: sha256=...` under
-    /// `ALERT_WEBHOOK_SECRET` from Cooee secrets or the environment): 503 without the secret, 401 for a
-    /// bad/missing signature, 400 for an invalid or unsupported payload, 200 `alive` for `kind: "alive"`,
-    /// 200 `seen` on duplicate delivery, else 202 and delivers the alert (plus runs any webhook routine
-    /// bound to `ALERT_WEBHOOK_SECRET`).
+    /// `POST /hooks/alerts`'s answer for a signed alert POST (`X-Signature-256: sha256=...` under `ALERT_WEBHOOK_SECRET` from Cooee secrets or the environment): 503 without the secret, 401 for a bad/missing signature, 400 for an invalid or unsupported payload, 200 `alive` for `kind: "alive"`, 200 `seen` on duplicate delivery, else 202 and delivers the alert (plus runs any webhook routine bound to `ALERT_WEBHOOK_SECRET`).
     #[must_use]
     pub fn alerts_in(
         self: &Arc<Self>,

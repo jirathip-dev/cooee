@@ -1,5 +1,3 @@
-//! The client against a small fake cooee: health with this device's kind, pairing that keeps the cookie's token,
-//! a thread stream that types its events and ends on `reset`, a refused stream, and an offscreen bird.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use crate::common::{Ear, Heard, client, refused, serve, until_end};
@@ -51,7 +49,6 @@ async fn events(headers: HeaderMap) -> Response {
     ([(header::CONTENT_TYPE, "text/event-stream")], EVENTS).into_response()
 }
 
-/// A fake server's URL.
 async fn fake() -> String {
     let app = Router::new()
         .route("/api/v1/health", get(health))

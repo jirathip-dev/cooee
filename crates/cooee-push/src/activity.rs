@@ -1,5 +1,3 @@
-//! The Live Activity's APNs sends: the ranking, the glance and each device's tokens are `cooee_core::activity`'s.
-
 use std::io;
 
 use cooee_core::{
@@ -19,7 +17,6 @@ impl Push {
         Tokens::new(&self.data)
     }
 
-    /// Every device's Live Activity tokens.
     #[must_use]
     #[cfg(test)]
     pub(crate) fn activity_tokens(&self) -> Vec<ActivityToken> {

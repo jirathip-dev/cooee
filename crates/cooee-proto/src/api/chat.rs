@@ -1,6 +1,3 @@
-//! A thread's own calls (`/api/v1/threads/{id}/*`), the home list, search and the slice query: the request bodies
-//! and answers, their serde names and defaults exactly as the legacy server read them.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -109,8 +106,7 @@ pub struct ModelPick {
     pub effort: Option<String>,
 }
 
-/// `POST /threads/{id}/set`: the session's effort and approval mode (`policy` is the older name), `confirm`ing a
-/// restart when one is needed (default yes).
+/// `POST /threads/{id}/set`: the session's effort and approval mode (`policy` is the older name), `confirm`ing a restart when one is needed (default yes).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionSet {
     /// The effort word.
@@ -156,8 +152,7 @@ pub struct Switch {
     pub agent: String,
 }
 
-/// `GET /home`: what Home and Sessions list: every thread's row and the personas, each with the unseen items of
-/// its chats that aren't archived (legacy `/screens/home`'s `threads` and `personas`).
+/// `GET /home`: what Home and Sessions list: every thread's row and the personas, each with the unseen items of its chats that aren't archived (legacy `/screens/home`'s `threads` and `personas`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Home {
     /// The threads, as `GET /threads` lists them.

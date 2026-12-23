@@ -1,5 +1,3 @@
-//! Canonical installation path layout and advisory lock for atomic `.app` swaps.
-
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -13,7 +11,6 @@ use super::swap_fs::{
 };
 use super::verify::sha256_hex;
 
-/// Durable lifecycle state of an `.app` swap transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SwapState {
@@ -23,7 +20,6 @@ pub(crate) enum SwapState {
     Committed,
 }
 
-/// Durable journal written next to the `.app` bundle during an update swap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SwapTransactionRecord {
     pub tx_id: String,
@@ -36,7 +32,6 @@ pub(crate) struct SwapTransactionRecord {
     pub ack_token_sha256: String,
 }
 
-/// Generates a 64-char hex single-use token for startup acknowledgement verification.
 #[must_use]
 pub(crate) fn generate_ack_token(tx_id: &str) -> String {
     let mut seed = Vec::with_capacity(64);
@@ -65,19 +60,16 @@ pub(crate) const FAILED_DIR_PREFIX: &str = ".cooee-update-failed-";
 
 static SWAP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// Allocates a monotonic per-process sequence number for staging paths and temp files.
 #[must_use]
 pub(crate) fn next_seq() -> u64 {
     SWAP_SEQ.fetch_add(1, AtomicOrdering::Relaxed)
 }
 
-/// Allocates a fresh `<pid>-<seq>` transaction identifier for this process.
 #[must_use]
 pub(crate) fn next_tx_id() -> String {
     format!("{}-{}", std::process::id(), next_seq())
 }
 
-/// Parses a strict `<pid>-<seq>` transaction identifier with canonical decimal digits.
 #[must_use]
 pub(crate) fn parse_tx_id(raw: &str) -> Option<(u32, u64)> {
     let (pid_str, seq_str) = raw.split_once('-')?;
@@ -89,7 +81,6 @@ pub(crate) fn parse_tx_id(raw: &str) -> Option<(u32, u64)> {
     (format!("{pid}-{seq}") == raw).then_some((pid, seq))
 }
 
-/// Verified canonical paths anchored to a single `.app` installation directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct InstallPaths {
     pub canonical_parent: PathBuf,
@@ -99,7 +90,6 @@ pub(crate) struct InstallPaths {
 }
 
 impl InstallPaths {
-    /// Validates `live_app` and resolves its canonical parent directory and installation paths.
     pub(crate) fn from_live_app(live_app: &Path) -> Result<Self, String> {
         let live_name = extract_app_bundle_name(live_app)?;
         let parent = live_app
@@ -180,15 +170,12 @@ impl InstallPaths {
     }
 }
 
-/// Exclusive cross-process OS advisory lock protecting one `.app` installation's swap state.
 pub(crate) struct UpdateLock {
     file: File,
     uid: u32,
 }
 
 impl UpdateLock {
-    /// Non-blockingly acquires the per-installation update lock.
-    /// Returns `Ok(None)` when another process currently holds the lock.
     pub(crate) fn try_acquire(paths: &InstallPaths) -> Result<Option<Self>, String> {
         let expected_uid = current_effective_uid(&paths.canonical_parent)?;
         if let Ok(meta) = fs::symlink_metadata(&paths.lock_file) {

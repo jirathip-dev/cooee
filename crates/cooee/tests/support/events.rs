@@ -1,5 +1,3 @@
-//! An open typed SSE stream (legacy `tests/support/events.rs`): each event read back as core's [`StreamEvent`].
-
 use std::{
     io::{BufRead, BufReader},
     net::TcpStream,

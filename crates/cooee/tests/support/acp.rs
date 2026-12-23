@@ -1,7 +1,3 @@
-//! A thread's agent on the fake shed (a slice of legacy `tests/support/shed/{acp,run,script}.rs`): a `run` with an
-//! ACP agent starts the built-in fake terminal and prints `ACP session ready`, `acp.set` applies live, and a test
-//! says what the agent replies or asks through its terminal's events.
-
 use cooee_core::shed_proto::{ApprovalOption, EventKind, Method, Reported, RunParams};
 use serde_json::{Value, json};
 

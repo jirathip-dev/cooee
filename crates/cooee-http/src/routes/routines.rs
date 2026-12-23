@@ -1,7 +1,3 @@
-//! The routines: the list and each one's edit and delete, Settings › routines as typed data (legacy
-//! `screens/routines.rs`: the caps, today's tallies, the paused heartbeats and resuming them), the New routine form
-//! from a chat (legacy `screens/routine.rs`), and the agent's own `create_routine` and `stop_routine`.
-
 use axum::{
     Router,
     extract::{Path, State},

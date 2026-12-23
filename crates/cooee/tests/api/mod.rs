@@ -1,5 +1,3 @@
-//! The typed `/api/v1` API end to end: `cooee serve` on the fake shed, each area's calls exchanging core's structs.
-
 mod alerts;
 mod connectors;
 mod devices;

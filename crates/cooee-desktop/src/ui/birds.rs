@@ -1,9 +1,3 @@
-//! The live birds: `cooee-birds` draws each frame offscreen on its own thread (the GPU waits there, never on the
-//! window's), and the window shows the pixels as GPUI images. Every pixel comes from the one WGSL renderer the
-//! Apple apps' `CAMetalLayer` uses.
-//!
-//! A batch goes out only when the last one came back, so a slow GPU drops frames instead of queueing them.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -63,8 +57,7 @@ impl Birds {
         }
     }
 
-    /// Takes what the thread drew; sends the next batch (`jobs` at `secs`, `dark`) if it is free. `true` when an
-    /// image changed.
+    /// Takes what the thread drew; sends the next batch (`jobs` at `secs`, `dark`) if it is free. `true` when an image changed.
     pub fn tick(&mut self, jobs: Vec<Job>, secs: f32, dark: bool) -> bool {
         let mut changed = false;
         while let Ok(drawn) = self.drawn.try_recv() {
@@ -135,7 +128,6 @@ fn draw_loop(rx: &Receiver<Batch>, tx: &Sender<Drawn>, ready: &Sender<Option<Str
     }
 }
 
-/// The renderer's premultiplied RGBA as GPUI's BGRA frame.
 fn render_image(image: Image) -> RenderImage {
     let mut bgra = image.rgba;
     for px in bgra.as_chunks_mut::<4>().0 {

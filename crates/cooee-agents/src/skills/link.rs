@@ -1,5 +1,3 @@
-//! A skill link (#496): a repo, ref and place, and what fetching it found.
-
 use std::{fs, str::FromStr};
 
 use serde::Serialize;

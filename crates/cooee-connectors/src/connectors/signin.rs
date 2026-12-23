@@ -72,8 +72,7 @@ impl Connectors {
         }
     }
 
-    /// Starts signing account `account` of `s` in, reached at `origin` (`host`): a token flow's help, or the URL the
-    /// owner opens; the flow's id either way.
+    /// Starts signing account `account` of `s` in, reached at `origin` (`host`): a token flow's help, or the URL the owner opens; the flow's id either way.
     pub fn signin(
         &self,
         s: &Server,
@@ -225,7 +224,6 @@ impl Connectors {
         })
     }
 
-    /// Takes the flow waiting for `state` as [`Self::callback`] does, without exchanging its code: its id.
     #[cfg(test)]
     pub(super) fn taken(&self, state: &str, now: u64) -> Option<String> {
         self.take(state, now).map(|(id, ..)| id)
@@ -252,8 +250,7 @@ impl Connectors {
         ))
     }
 
-    /// The sign-in server's redirect back with `state` and its code (or its error): the flow it ends, when one
-    /// waits for that state; a stale or used state ends nothing.
+    /// The sign-in server's redirect back with `state` and its code (or its error): the flow it ends, when one waits for that state; a stale or used state ends nothing.
     pub fn callback(&self, state: &str, outcome: Result<&str, &str>, now: u64) -> Option<String> {
         let (id, connector, account, started) = self.take(state, now)?;
         let Started {

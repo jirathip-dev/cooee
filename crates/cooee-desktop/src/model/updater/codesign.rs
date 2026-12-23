@@ -1,5 +1,3 @@
-//! Fail-closed macOS Developer ID code-signature verification for staged `Cooee.app` updates.
-
 use std::path::Path;
 use std::process::Command;
 
@@ -7,7 +5,6 @@ use super::{APP_BUNDLE_NAME, EXPECTED_BUNDLE_IDENTIFIER};
 
 const TEAM_ID_LEN: usize = 10;
 
-/// Parsed macOS `codesign -dvv` signature metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct CodeSignInfo {
     pub identifier: Option<String>,
@@ -16,7 +13,6 @@ pub(crate) struct CodeSignInfo {
     pub adhoc: bool,
 }
 
-/// Parses `codesign -dvv` stderr output into [`CodeSignInfo`].
 #[must_use]
 pub(crate) fn parse_codesign_info(codesign_output: &str) -> CodeSignInfo {
     let mut info = CodeSignInfo::default();
@@ -46,7 +42,6 @@ pub(crate) fn parse_codesign_info(codesign_output: &str) -> CodeSignInfo {
     info
 }
 
-/// Returns `true` when `team_id` is a valid 10-character Apple Team Identifier.
 #[must_use]
 pub(crate) fn is_valid_team_id(team_id: &str) -> bool {
     team_id.len() == TEAM_ID_LEN && team_id.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -65,8 +60,6 @@ fn is_developer_id_authority(authorities: &[String]) -> bool {
         .is_some_and(|leaf| leaf.starts_with("Developer ID Application:"))
 }
 
-/// Builds a macOS `codesign --verify -R` designated requirement validating Apple anchor,
-/// Developer ID Application certificate OIDs, exact bundle identifier, and exact Team ID.
 pub(crate) fn developer_id_requirement(bundle_id: &str, team_id: &str) -> Result<String, String> {
     if !is_valid_bundle_id(bundle_id) {
         return Err(format!("invalid expected bundle identifier: {bundle_id}"));
@@ -113,8 +106,6 @@ fn validate_developer_id_info(
     Ok(team_id.to_owned())
 }
 
-/// Verifies `live_app` and `staged_app` signatures using injected `codesign` inspection and
-/// verification hooks. Always fails closed on any error or missing Developer ID / bundle ID.
 pub(crate) fn verify_staged_code_signature_with<Inspect, Verify>(
     live_app: &Path,
     staged_app: &Path,
@@ -163,7 +154,6 @@ where
     Ok(())
 }
 
-/// Verifies both the running and staged `Cooee.app` bundles via macOS `/usr/bin/codesign`.
 pub(crate) fn verify_staged_code_signature(
     live_app: &Path,
     staged_app: &Path,

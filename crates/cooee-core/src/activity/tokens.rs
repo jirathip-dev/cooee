@@ -1,5 +1,3 @@
-//! Each device's Live Activity tokens (`<data>/activity.json`), who a push goes to, and its `aps` payload.
-
 use std::{
     io,
     path::{Path, PathBuf},

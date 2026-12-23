@@ -1,6 +1,3 @@
-//! `cooee serve`: opens the hub, its routines and sign-ins, and serves the typed API under [`API`] behind the gate
-//! until Ctrl+C or `SIGTERM` (a request in flight gets [`DRAIN`] to finish).
-
 use std::{
     io,
     net::SocketAddr,
@@ -18,8 +15,7 @@ use crate::stop::Until;
 
 const DRAIN: Duration = Duration::from_secs(30);
 
-/// Opens the threads (`config`'s data folder and shed) and serves the API on `bind:port` until Ctrl+C or
-/// `SIGTERM`; `ready` gets the bound address once it listens.
+/// Opens the threads (`config`'s data folder and shed) and serves the API on `bind:port` until Ctrl+C or `SIGTERM`; `ready` gets the bound address once it listens.
 pub fn serve(config: &Config, ready: impl FnOnce(SocketAddr)) -> io::Result<()> {
     reachable(config)?;
     let data = config
@@ -139,7 +135,6 @@ fn run(
         })
 }
 
-/// Serves the hooks on `bind` (on the running tokio runtime) until the server stops (`until`).
 fn listen(runner: &Arc<Runner<Hub>>, bind: SocketAddr, until: Until) -> io::Result<()> {
     let listener = std::net::TcpListener::bind(bind)?;
     listener.set_nonblocking(true)?;
@@ -148,7 +143,6 @@ fn listen(runner: &Arc<Runner<Hub>>, bind: SocketAddr, until: Until) -> io::Resu
     Ok(())
 }
 
-/// Serves `router` on `listener` until `until`, then drains for at most [`DRAIN`].
 async fn served(listener: tokio::net::TcpListener, router: Router, until: Until) -> io::Result<()> {
     let stop = Arc::new(tokio::sync::Notify::new());
     let told = Arc::clone(&stop);

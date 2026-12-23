@@ -1,7 +1,3 @@
-//! The typed cards a chat draws (replacing legacy `blocks`): what a persona sends with its `show` tool (prose, a
-//! choice, a table, a chart, a form) and the cards the harness raises for the owner (an approval, a run card, a
-//! secret, a config change, a thread pick), each projected from its [`Body::Approval`](super::Body::Approval) item.
-
 mod asked;
 
 use serde::{Deserialize, Serialize};
@@ -13,86 +9,61 @@ pub use asked::Asked;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ChatCard {
-    /// Markdown: what a refused card falls back to.
-    Prose { markdown: String },
-    /// A choice of 2 to 4 options the owner taps, the recommended one first.
+    Prose {
+        markdown: String,
+    },
     Choice(Choice),
-    /// A comparison.
     Table(Table),
-    /// A bar, line or pie chart.
     Chart(Chart),
-    /// Fields and a submit button (the `ask` kit only).
     Form(Form),
-    /// An agent's approval: its options; for a persona's own action, what it does, where, and what it touches.
     Approval {
         #[serde(flatten)]
         ask: Asked,
-        /// The kind of action.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action: Option<crate::action::Kind>,
-        /// A persona harness request's words; none: the agent's own approval.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         persona: Option<Persona>,
-        /// What it acts on: the path, command, URL or `server/tool`.
         subject: String,
-        /// Where it runs: the persona's space, `~` for home.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         folder: Option<String>,
-        /// The agent's own reason.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         why: Option<String>,
-        /// The paths it names.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         paths: Vec<String>,
-        /// It names a path outside its space.
         #[serde(default)]
         outside: bool,
-        /// A change's detail, when it carries one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<String>,
     },
-    /// A run card: what for, the command, its folder and what it touches; Approve / Deny with Face ID.
     Run {
         #[serde(flatten)]
         ask: Asked,
-        /// The command.
         command: String,
-        /// The folder it runs in.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         folder: Option<String>,
-        /// What it is for.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         why: Option<String>,
-        /// The paths it touches.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         paths: Vec<String>,
     },
-    /// A masked secret the owner types, behind Face ID; it goes to its tool only, never to the agent.
     Secret {
         #[serde(flatten)]
         ask: Asked,
-        /// The secret's name.
         name: String,
     },
-    /// A config change: its diff, to apply or discard.
     Config {
         #[serde(flatten)]
         ask: Asked,
-        /// The exact change.
         diff: String,
     },
-    /// cooee's own proposal (an MCP server, a routine): its detail, Approve with Face ID.
     Proposal {
         #[serde(flatten)]
         ask: Asked,
-        /// What it adds.
         detail: String,
     },
-    /// A pick of a thread.
     Thread {
         #[serde(flatten)]
         ask: Asked,
-        /// What it picks for.
         detail: String,
     },
 }
@@ -271,26 +242,22 @@ pub struct Field {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Input {
-    /// Text, at most 2000 characters.
     Text {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         placeholder: String,
     },
-    /// On or off.
     Toggle,
-    /// One of `options`.
-    Picker { options: Vec<String> },
+    Picker {
+        options: Vec<String>,
+    },
 }
 
 /// The owner's answer to a persona's card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Answer {
-    /// An option of a choice, by value.
     Choice { choice: String },
-    /// A choice's free-text answer.
     Other { text: String },
-    /// A form's values, by field name.
     Form { values: Map<String, Value> },
 }
 

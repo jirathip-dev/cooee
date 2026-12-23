@@ -224,11 +224,9 @@ fn a_weak_mcp_key_is_made_again_and_a_kept_one_is_read_as_stored() {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), k, "it is saved");
         assert_eq!(super::key(&path).unwrap(), k, "and kept");
     }
-    // An older cooee's key, newline and all, keeps the tokens its running agents hold.
     let older = format!("{}\n", "a".repeat(64));
     std::fs::write(&path, &older).unwrap();
     assert_eq!(super::key(&path).unwrap(), older);
-    // Two cooees starting together make one key.
     std::fs::remove_file(&path).unwrap();
     let made: Vec<String> = std::thread::scope(|s| {
         let all: Vec<_> = (0..8)
@@ -238,7 +236,6 @@ fn a_weak_mcp_key_is_made_again_and_a_kept_one_is_read_as_stored() {
     });
     assert!(made.iter().all(|k| *k == made[0]), "{made:?}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), made[0]);
-    // The lock beside it is owner-only, like the key.
     assert_eq!(mode(&crate::lock_of(&path)), 0o600);
 }
 

@@ -1,6 +1,3 @@
-//! The codec boundary: every `/api/v1/*` body and SSE event's data is [`encode`]d and [`decode`]d here, so the wire
-//! format (JSON today) is one swap away from a binary codec (`postcard`, CBOR) and no caller names `serde_json`.
-
 use serde::{Serialize, de::DeserializeOwned};
 
 /// The media type of an encoded body.

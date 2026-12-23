@@ -15,7 +15,6 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn open(seed: &Seed<'_>) -> Result<Self, HubError> {
-        // Core's key: it remakes an empty or short `mcp.key`, so no thread's token is predictable.
         let path = seed.data.join("mcp.key");
         let mcp_key = mcp::key(&path).map_err(|e| refused(&path, &e))?;
         Ok(Self { mcp_key })

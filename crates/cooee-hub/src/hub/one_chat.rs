@@ -37,8 +37,6 @@ impl Hub {
         }
     }
 
-    /// Closes and archives chat `id` as a past one of `chat`; its terminal is closed after the thread is let go, so a
-    /// slow shed doesn't hold the thread.
     fn make_past(&self, id: &str, chat: &str) {
         let Ok(live) = self.entry(id) else {
             return;

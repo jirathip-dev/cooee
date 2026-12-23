@@ -1,5 +1,3 @@
-//! `/health`, `/status`, the gate, gzip and `ETag`s.
-
 use std::{process::Command, sync::mpsc, thread, time::Duration};
 
 use cooee_core::api::{Health, Status};
@@ -75,8 +73,6 @@ fn a_typed_get_carries_an_etag_that_revalidates() {
     assert_eq!(again.status, 304, "{}", again.head);
 }
 
-/// The harness: a fake shed's server stops with its last handle, closing every connection cooee made to it. A
-/// handler holding the server kept each test's shed (and its sockets) open until the run hit the open-files limit.
 #[test]
 fn a_fake_shed_stops_when_its_last_handle_goes() {
     let (cooee, shed) = served("api-shed-drop", "");
@@ -88,8 +84,6 @@ fn a_fake_shed_stops_when_its_last_handle_goes() {
     assert!(!socket.exists(), "the fake shed outlived its last handle");
 }
 
-/// The binary the other API tests serve in-process: `cooee serve` answers, `cooee pair` pairs a device, and
-/// `SIGTERM` stops it cleanly.
 #[test]
 fn the_binary_serves_pairs_with_cooee_pair_and_stops_on_sigterm() {
     let dir = scratch("api-binary");

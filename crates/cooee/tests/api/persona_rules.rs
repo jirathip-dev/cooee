@@ -1,5 +1,3 @@
-//! A persona's rules, its ask mode and its skills (legacy `tests/personas/{rules,skills}.rs`, the HTTP parts).
-
 use std::{fs, path::Path};
 
 use cooee_core::{
@@ -10,7 +8,6 @@ use serde_json::json;
 
 use crate::{served, support::Cooee};
 
-/// Persona `id` in `cooee`'s config folder, working in its root's project.
 fn persona(cooee: &Cooee, id: &str, extra: &str) -> std::path::PathBuf {
     let dir = cooee.config.parent().unwrap();
     let folder = dir.join("root/project");
@@ -59,7 +56,6 @@ fn a_new_persona_has_removable_starter_rules_and_a_settings_rule_reads_in_plain_
     );
     assert!(row.rule.at > 0 && !row.words.is_empty());
     assert_eq!(rules(&cooee).last().unwrap().rule.id, row.rule.id);
-    // A `~/…` folder expands against the host's `$HOME` so the UI hint (`~/workspace/project`) saves cleanly.
     let home_dir = std::env::var_os("HOME")
         .map(std::path::PathBuf::from)
         .unwrap();
@@ -74,7 +70,8 @@ fn a_new_persona_has_removable_starter_rules_and_a_settings_rule_reads_in_plain_
     );
     assert_eq!(
         tilde.rule.folder.as_deref(),
-        Some(home_dir.join("workspace/project").as_path())
+        Some(home_dir.join("workspace/project").as_path()),
+        "`~` expands against the host's `$HOME`"
     );
     let rel =
         json!({ "effect": "allow", "kind": "read", "pattern": "**", "folder": "relative/path" });

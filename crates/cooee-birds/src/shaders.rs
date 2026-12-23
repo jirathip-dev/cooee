@@ -1,8 +1,3 @@
-//! WGSL sources ported from `assets/birds/shaders/`.
-//!
-//! WGSL has no `#include`, so each module is the MSL headers concatenated in dependency order.
-
-/// The bird ray-marcher: `fullscreenVertex` + `birdFragment` (port of `Birds.metal` and `include/*.h`).
 pub(crate) const BIRDS_WGSL: &str = concat!(
     include_str!("shaders/uniforms.wgsl"),
     include_str!("shaders/sdf.wgsl"),
@@ -14,17 +9,13 @@ pub(crate) const BIRDS_WGSL: &str = concat!(
     include_str!("shaders/birds.wgsl"),
 );
 
-/// The voice waveform: `fullscreenVertex` + `waveformFragment` (port of `Waveform.metal`).
 pub(crate) const WAVEFORM_WGSL: &str = concat!(
     include_str!("shaders/uniforms.wgsl"),
     include_str!("shaders/waveform.wgsl"),
 );
 
-/// Shared vertex entry point (port of `Fullscreen.metal`).
 pub(crate) const VERTEX_ENTRY: &str = "fullscreenVertex";
-/// Bird fragment entry point.
 pub(crate) const BIRD_FRAGMENT: &str = "birdFragment";
-/// Waveform fragment entry point.
 pub(crate) const WAVEFORM_FRAGMENT: &str = "waveformFragment";
 
 #[cfg(test)]

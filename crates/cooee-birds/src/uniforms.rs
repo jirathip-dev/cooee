@@ -1,7 +1,3 @@
-//! GPU uniform blocks (port of `Uniforms.swift` / `include/Uniforms.h`).
-//!
-//! Every field is `f32`/`vec4<f32>`, so the WGSL uniform layout is the plain field order with no padding.
-
 /// A 4-wide float vector, laid out like `SIMD4<Float>` / `vec4<f32>`.
 pub type Vec4 = [f32; 4];
 
@@ -53,11 +49,8 @@ pub struct BirdUniforms {
 }
 
 impl BirdUniforms {
-    /// Byte size of the WGSL `BirdUniforms` struct.
     pub(crate) const SIZE: usize = 240;
-    /// Default film grain.
     pub(crate) const GRAIN: f32 = 0.45;
-    /// Default camera: eye position and focal length.
     pub(crate) const CAMERA: Vec4 = [0.0, 0.70, 2.85, 4.05];
 
     /// Packs the block in WGSL uniform layout (native endianness, as the GPU reads it).
@@ -103,7 +96,6 @@ pub struct EffectUniforms {
 }
 
 impl EffectUniforms {
-    /// Byte size of the WGSL `EffectUniforms` struct.
     pub(crate) const SIZE: usize = 64;
 
     /// Packs the block in WGSL uniform layout.

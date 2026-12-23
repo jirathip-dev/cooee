@@ -23,7 +23,6 @@ it is read aloud.";
 pub fn brief(a: &Agent, config: Option<&Path>) -> String {
     let config = config.filter(|_| !a.lent);
     let home = config.and_then(|c| home(c, &a.id).ok());
-    // A section is its heading and its list, or nothing when the list is empty.
     let section = |head: &str, list: String| {
         if list.is_empty() {
             list

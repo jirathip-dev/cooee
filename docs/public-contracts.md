@@ -1,0 +1,685 @@
+# Public API contracts
+
+## Event delivery and recovery
+
+- Check cancellation before each listener callback. One network chunk can
+  contain several messages and cancelling the task takes effect only when
+  execution next yields. A synchronous wait for a Swift callback can deadlock
+  the thread that issued the cancellation.
+- Keep the listener on the paired-device path. Opening a connection during
+  pairing gives the new device access only to the pairing flow while its
+  request is pending.
+- Recover the tail of a crash log before appending to it. A complete JSON
+  record may be missing only its newline. Keep that record and separate it
+  from the next one. Discard only an incomplete final record.
+- Swift owns the live layer supplied to the renderer. The surface retains
+  that layer for as long as it needs it.
+
+## [`crates/cooee-agents/src/logins.rs`](../crates/cooee-agents/src/logins.rs)
+
+- `LoginError::Refused` — cooee refused it. The text says why.
+
+- `LoginError::Shed` — shed refused it.
+
+## [`crates/cooee-agents/src/mail.rs`](../crates/cooee-agents/src/mail.rs)
+
+- `Backend::mails` — Every mail, newest first.
+
+- `Backend::open` — Mail `id`'s text, marked read.
+
+- `Backend::send` — Sends `text` to `to` under `subject`.
+
+## [`crates/cooee-agents/src/memory/guard.rs`](../crates/cooee-agents/src/memory/guard.rs)
+
+- `By::Owner` — The owner, from the app.
+
+- `By::Persona` — A persona, through its `remember` tool.
+
+## [`crates/cooee-agents/src/provider/home.rs`](../crates/cooee-agents/src/provider/home.rs)
+
+**`own_home`**
+
+A persona's own config folder `run/home` (#909) and the variable pointing the agent at it, by shed's `record`: its `login_share` linked or copied from the owner's `default_folder` under `owner`. None where the record names no such folder or the sign-in isn't all files there. Errors making it.
+
+## [`crates/cooee-agents/src/providers/codex.rs`](../crates/cooee-agents/src/providers/codex.rs)
+
+**`Codex`**
+
+Codex: the brief as developer instructions and its built-ins off through `CODEX_CONFIG`. Its global files stay out by its own config home (#909). Codex-acp titles an MCP call `mcp.<server>.<tool>` and a command with its shell prefix stripped.
+
+## [`crates/cooee-agents/src/rules.rs`](../crates/cooee-agents/src/rules.rs)
+
+**`load`**
+
+The rules in `home`. With no file, the starter rules of a persona working in `folder`. A file that can't be
+read (not UTF-8, no permission) or doesn't parse fails closed: no rules and `Asks::All`, so every action
+asks, and the error is logged.
+
+## [`crates/cooee-auth/src/pairing/gate.rs`](../crates/cooee-auth/src/pairing/gate.rs)
+
+- `Pass::Open` — A call that needs no device.
+
+- `Pass::Paired` — A paired device's.
+
+- `Pass::Unpaired` — An unpaired device drawing the pair screens.
+
+- `Pass::Asking` — A new device following its open request (its claim).
+
+- `Pass::Refused` — Refused, with its HTTP status and the reason.
+
+## [`crates/cooee-base/src/bytes.rs`](../crates/cooee-base/src/bytes.rs)
+
+**`write_private`**
+
+Replaces `path` with `bytes`, mode 0600: a temp file of its own (its whole name plus process and write, so
+concurrent writers and same-stem files never share one) fsynced and renamed over it. A failed write leaves no
+temp file behind.
+
+**`lock_file`**
+
+Opens the lock beside `path` (`lock_of`), owner-only, to be locked. An older, wider one is narrowed. One this
+user can't narrow (another user's) is used as it is, since locking it needs no more. It stays: removing it
+while another process waits on it would let a third lock a fresh file.
+
+**`SYNCS`**
+
+Whether a write reaches durable storage before it is told done: always in a release. Unit tests skip the
+physical `F_FULLFSYNC` flushes, this crate's by `test`, the crates above it by the `unsynced` feature of their
+dev builds.
+
+## [`crates/cooee-base/src/toml_text.rs`](../crates/cooee-base/src/toml_text.rs)
+
+**`toml_table`**
+
+Skips null and empty-string values. `false` and `[]` are kept: a default may be `true` or "all"
+(`consolidate.on`, `tools`).
+
+## [`crates/cooee-birds/src/headless.rs`](../crates/cooee-birds/src/headless.rs)
+
+**`BirdsError::Simulator`**
+
+wgpu 31's Metal backend aborts the process on the iOS Simulator (its render-ICB probe at device open calls
+an API the Simulator asserts on), so the birds refuse there instead of crashing the app.
+
+## [`crates/cooee-birds/src/render.rs`](../crates/cooee-birds/src/render.rs)
+
+**`BirdRenderer`**
+
+The bird and waveform pipelines for one target format.
+
+Output is premultiplied alpha on a transparent clear, in display-encoded (non-sRGB) values, so pick a
+`*Unorm` format such as `Bgra8Unorm` (the reference) or `Rgba8Unorm`.
+
+## [`crates/cooee-connectors/src/connectors/net.rs`](../crates/cooee-connectors/src/connectors/net.rs)
+
+- `Net::fetch` — `method` on `url` with `headers` (`Name: value`) and `body`: the whole answer.
+
+- `Net::stream` — As `Net::fetch`, the answer streamed.
+
+## [`crates/cooee-connectors/src/connectors/rpc.rs`](../crates/cooee-connectors/src/connectors/rpc.rs)
+
+**`rpc`**
+
+Forwards thread `c`'s message `msg` to its remote server (or answers it as a built-in): a `tools/call` is
+checked and, for a write, asked about first (a batch is refused, so none slips past). A `tools/list` keeps
+only the pick's tools, never a never. A session no call used for half an hour is let go.
+
+## [`crates/cooee-connectors/src/mcp/grant.rs`](../crates/cooee-connectors/src/mcp/grant.rs)
+
+**`key`**
+
+cooee's MCP key at `path` (`mcp.key`): made once (32 random bytes, hashed), owner-only, and read back exactly as
+stored (a trailing newline too) so every thread's token stays the same across upgrades. Made again only when
+the file is empty or too short to be one, whose tokens could be guessed. A lock beside it (`mcp.key.lock`,
+owner-only) lets only one of two cooees starting together make it.
+
+## [`crates/cooee-connectors/src/mcp/propose.rs`](../crates/cooee-connectors/src/mcp/propose.rs)
+
+**`entries`**
+
+The MCP servers a thread's agent launches with: cooee's own, then each picked server through `exe`'s proxy, all
+reaching cooee at `url` with the thread's token. A picked server that is off, or whose references don't
+resolve, refuses the launch.
+
+## [`crates/cooee-core/src/migrate.rs`](../crates/cooee-core/src/migrate.rs)
+
+**`apply`**
+
+Does it, logging each line as it goes: stages every file, commits them by renames (the routines files, then `agents/`), then the backups.
+
+A failure while staging leaves the install as it was. A rerun after a later failure never overwrites what was committed.
+
+## [`crates/cooee-desktop/src/model/chat.rs`](../crates/cooee-desktop/src/model/chat.rs)
+
+- `Effect::Reload` — The cursor was too old: load the slice again (and stream from its cursor).
+
+- `Effect::Home` — A thread row may have changed: load Home again.
+
+- `Chat::unsent` — Sent and not yet back as an item: kept as a bubble until it is (or the send failed).
+
+## [`crates/cooee-desktop/src/model/chat/rows.rs`](../crates/cooee-desktop/src/model/chat/rows.rs)
+
+- `Row::Speaker` — The persona's name over its run of replies.
+
+**`Row::Card`**
+
+Boxed: a card is far bigger than the other rows. `thread` is where `/approve` goes (the member's session
+for a room ask, or this chat's thread otherwise).
+
+## [`crates/cooee-desktop/src/model/composer.rs`](../crates/cooee-desktop/src/model/composer.rs)
+
+- `Sent::Text` — Send this text and any attached files.
+
+- `Sent::Command` — Run this command now (`/new`, `/stop`).
+
+- `Sent::Model` — `/model`: `None` opens the model picker. `Some(m)` picks `m` (empty resets to agent default).
+
+- `SubmitOutcome::Empty` — Nothing typed or attached.
+
+- `SubmitOutcome::NoTarget` — Cannot send because no chat (or new chat) is selected. Draft and attachments stay intact.
+
+- `SubmitOutcome::Send` — Valid action. Draft and attachments have been cleared.
+
+## [`crates/cooee-desktop/src/ui.rs`](../crates/cooee-desktop/src/ui.rs)
+
+- `Desk::new_chat` — The persona a new chat (`+`) starts with, while one is being written.
+
+## [`crates/cooee-desktop/src/ui/link.rs`](../crates/cooee-desktop/src/ui/link.rs)
+
+- `Heard::Event` — Thread `0`'s event.
+
+- `Heard::Home` — The home stream: a row may have changed.
+
+- `Heard::End` — A stream ended for good. Why, when it was refused.
+
+## [`crates/cooee-ffi/src/client.rs`](../crates/cooee-ffi/src/client.rs)
+
+**`pair`**
+
+`POST /pair` with a typed code (non-digits are dropped). Keeps the token when it paired (a `Paired` without
+a `cooee` cookie is an error, and the token held stays). The token is kept the moment the answer is read,
+even if Swift cancels just after: the server already paired and the one-shot code is spent. A call cancelled
+before it answers keeps nothing.
+
+## [`crates/cooee-ffi/src/client/terminals.rs`](../crates/cooee-ffi/src/client/terminals.rs)
+
+**`TerminalListener`**
+
+Callbacks run through `runtime::blocking`, so a blocking listener never stalls the Tokio workers. `on_closed` runs
+at most once, and each callback checks for cancellation before it starts.
+
+## [`crates/cooee-ffi/src/error.rs`](../crates/cooee-ffi/src/error.rs)
+
+**`FfiError::Http`**
+
+The server answered `status`. `text` is its own message, or empty when it wasn't cooee's (the legacy
+`APIError`).
+
+- `FfiError::Network` — The request didn't get an answer (no route, refused, timed out, TLS).
+
+- `FfiError::Decode` — The answer wasn't the type it should be.
+
+**`FfiError::Unpaired`**
+
+The server said this device paired but set no `cooee` cookie: its one-shot code (or claim) is spent, so only
+pairing again can help.
+
+**`FfiError::Local`**
+
+This device couldn't make the request at all (a token that isn't a valid header value, the bridge's runtime):
+the same call would fail the same way.
+
+- `FfiError::BadUrl` — The server URL or a path didn't parse.
+
+- `FfiError::Birds` — The GPU couldn't draw (no adapter, no device, a validation error).
+
+## [`crates/cooee-ffi/src/models.rs`](../crates/cooee-ffi/src/models.rs)
+
+- `PairResult::Wrong` — Wrong: `left` tries this minute.
+
+- `PairResult::Expired` — No code is open: run `cooee pair` again.
+
+- `PairResult::Limited` — Too many tries from this address: wait `wait` seconds.
+
+- `ClaimResult::Waiting` — Not answered yet: ask again soon.
+
+- `ClaimResult::Declined` — Declined by the device named `by`.
+
+- `ClaimResult::Gone` — The request ran out: ask again.
+
+## [`crates/cooee-ffi/src/models/body.rs`](../crates/cooee-ffi/src/models/body.rs)
+
+- `ItemBody::You` — The owner's message: its text, its files' names, and whether it was spoken.
+
+- `ItemBody::Agent` — The agent's reply, in markdown.
+
+- `ItemBody::Tool` — A tool call: what it did, to what, and how it went.
+
+- `ItemBody::Card` — A card: the persona's own, or one waiting on the owner.
+
+- `ItemBody::Note` — Anything else, as one quiet line (a note, a link, a routine's run, an ended session).
+
+## [`crates/cooee-ffi/src/models/card.rs`](../crates/cooee-ffi/src/models/card.rs)
+
+- `CardView::Prose` — Markdown.
+
+- `CardView::Choice` — 2 to 4 options, the recommended one first. `answered` is the line under it once the owner picked.
+
+- `CardView::Table` — A comparison.
+
+- `CardView::Chart` — A bar, line or pie chart.
+
+- `CardView::Form` — Fields and a submit button.
+
+- `CardView::Ask` — A card waiting on the owner.
+
+- `AskKind::Approval` — An agent's or a persona's approval.
+
+- `AskKind::Run` — A command to run.
+
+- `AskKind::Secret` — A masked secret, behind Face ID.
+
+- `AskKind::Config` — A config change.
+
+- `AskKind::Proposal` — cooee's own proposal.
+
+- `AskKind::Thread` — A pick of a thread.
+
+## [`crates/cooee-ffi/src/models/events.rs`](../crates/cooee-ffi/src/models/events.rs)
+
+- `StreamEvent::Item` — An item was added or changed.
+
+- `StreamEvent::Text` — Streamed reply text since the last `Text`.
+
+- `StreamEvent::State` — The turn in progress changed.
+
+- `StreamEvent::Queue` — Every message queued behind this turn.
+
+- `StreamEvent::RoomAsk` — A room member's ask opened or was answered.
+
+- `StreamEvent::RoomTurn` — A room member takes its turn.
+
+- `StreamEvent::RoomStop` — A room's turns stopped: `done`, `cap`, `stop` or `deadline`.
+
+- `StreamEvent::Reset` — The cursor was too old: reload the slice. The stream ends after it.
+
+- `StreamEvent::Changed` — The home stream: a thread row may have changed.
+
+## [`crates/cooee-ffi/src/sse.rs`](../crates/cooee-ffi/src/sse.rs)
+
+- `Parser::size` — Bytes held for the frame being read.
+
+- `Parser::skipping` — Dropping the rest of an overlong line.
+
+- `Parser::broken` — The frame being read lost a line: dropped at its blank line.
+
+- `Parser::after_cr` — The last line ended on a `\r` at the chunk's end: a `\n` opening the next chunk belongs to it.
+
+## [`crates/cooee-ffi/src/stream.rs`](../crates/cooee-ffi/src/stream.rs)
+
+- `EventListener::on_event` — An event, in order.
+
+- `EventListener::on_connection` — The connection changed.
+
+**`EventListener::on_end`**
+
+The stream ended for good: a thread's after a `reset` (`None`) or a refusal, the home stream's after a `401`,
+a `404` or a `Local` error. Either one's with `Local` if it panicked.
+
+## [`crates/cooee-http/src/router.rs`](../crates/cooee-http/src/router.rs)
+
+**`router`**
+
+The typed API over `served`, nested under `API`, behind the gate: requests must name `bind`, localhost or one
+of the config's `allowed_hosts`. Devices are paired in the data folder. `/status` reports the last crash in
+`crashes`.
+
+## [`crates/cooee-hub/src/hub/core.rs`](../crates/cooee-hub/src/hub/core.rs)
+
+- `HubError::NoThread` — No thread has that id (HTTP 404).
+
+- `HubError::Refused` — cooee refused it. The text says why (HTTP 400).
+
+- `HubError::Stale` — What it changes changed meanwhile (HTTP 409).
+
+- `HubError::Shed` — shed refused it or is unreachable.
+
+- `HubError::Store` — The store failed.
+
+- `Hub::discarded` — Terminals cooee is done with that shed wouldn't close yet (see `discard`).
+
+## [`crates/cooee-hub/src/hub/events.rs`](../crates/cooee-hub/src/hub/events.rs)
+
+- `Resume::Replay` — The events after the cursor, oldest first, then the live ones follow.
+
+- `Resume::Reset` — The cursor is too old: send `StreamEvent::Reset` and end the stream.
+
+## [`crates/cooee-hub/src/hub/memory.rs`](../crates/cooee-hub/src/hub/memory.rs)
+
+**`remember`**
+
+An agent's `remember` in thread `id` (#126, #216): an edit of its persona's notes, for its next sessions. The answer names the note's id and the characters used. In a routine's run (#219) it only raises a card, and the edit is made when the owner approves it.
+
+**`news`**
+
+What persona `persona`'s threads said after line `mark` (#219), routine runs left out: none when the owner said nothing since. For its `heartbeat` (#498) routines' results count and only its own runs are left out: none when nothing was said since.
+
+**`history`**
+
+An agent's `history` in thread `id` (#217): a search of its persona's threads (`query`, at most `limit` hits), or a page of one of them (`thread`, before item `before`). In Chief's own chat (#664) `whose` names another persona to search, and any thread may be read.
+
+## [`crates/cooee-hub/src/hub/secret.rs`](../crates/cooee-hub/src/hub/secret.rs)
+
+**`secret`**
+
+An agent's `secret` in thread `id`: a saved one (its persona's, else a shared one) is typed into the terminal at once once the persona used it, its first use asks the owner (#1043). Else a card asks the owner, whose value (with Face ID) is typed once and kept only when the agent asked to save it.
+
+## [`crates/cooee-proto/src/agents/agent.rs`](../crates/cooee-proto/src/agents/agent.rs)
+
+**`cards`**
+
+The kit of cards its replies may use (#776), one of `super::show::NAMES` or `none` (text only). Unset: `show` (#854).
+Legacy `agent.toml`s name it `blocks`: the alias only reads them (see `.drover/rules.md`, rule 2). Saves write `cards`.
+
+## [`crates/cooee-proto/src/api/alive.rs`](../crates/cooee-proto/src/api/alive.rs)
+
+- `Haptic::Light` — A send, a reaction.
+
+- `Haptic::Success` — An answered card.
+
+- `Haptic::Heavy` — A setup chat's persona hatched: its first reply.
+
+- `Haptic::Warning` — A failed turn.
+
+## [`crates/cooee-proto/src/api/devices.rs`](../crates/cooee-proto/src/api/devices.rs)
+
+- `PairRequest::Waiting` — Waiting for approval: the check word, and when it runs out (Unix ms).
+
+- `PairRequest::Waiting::word` — The check word.
+
+- `PairRequest::Waiting::until` — When it runs out (Unix ms).
+
+- `PairRequest::Approved` — Approved by the named device: collect it with `POST /pair/claim`.
+
+- `PairRequest::Approved::by` — Who said yes.
+
+- `PairRequest::Declined` — Declined by the named device.
+
+- `PairRequest::Declined::by` — Who said no.
+
+- `PairRequest::Gone` — Ran out, cancelled or never made.
+
+## [`crates/cooee-proto/src/api/pairing.rs`](../crates/cooee-proto/src/api/pairing.rs)
+
+- `PairOutcome::Paired` — Paired: the cookie is set.
+
+- `PairOutcome::Wrong` — Wrong code: `left` tries this minute.
+
+- `PairOutcome::Wrong::left` — Tries left this minute.
+
+- `PairOutcome::Expired` — No code is open: run `cooee pair` again.
+
+- `PairOutcome::Limited` — Too many tries from this address: wait `wait` seconds.
+
+- `PairOutcome::Limited::wait` — Seconds to wait.
+
+- `ClaimState::Paired` — Approved: the cookie is set.
+
+- `ClaimState::Waiting` — Not answered yet: ask again soon.
+
+- `ClaimState::Declined` — Declined by the named device.
+
+- `ClaimState::Declined::by` — Who said no.
+
+- `ClaimState::Gone` — The request ran out: ask again.
+
+## [`crates/cooee-proto/src/api/status.rs`](../crates/cooee-proto/src/api/status.rs)
+
+**`Status`**
+
+`GET /status` and `GET /api/v1/status`: the heartbeat, open to any client of this cooee's names.
+
+Includes generic service heartbeat fields (`service`, `version`, `started_at`, `status`, `message`,
+`crashed`) alongside Cooee's own client fields (`ok`, `started`, `now`, `paired`).
+
+## [`crates/cooee-proto/src/api/stream.rs`](../crates/cooee-proto/src/api/stream.rs)
+
+**`StreamEvent`**
+
+One event a stream sends: its SSE event name (`StreamEvent::name`) is the variant's kebab-case tag, its data
+line is the payload (`StreamEvent::data`).
+
+The thread stream sends `item`, `text`, `state`, `queue`, `room-ask`, `room-turn` and `room-stop`, or one
+`reset` and ends when its cursor is too old to replay from. The home stream sends `changed` whenever a thread
+row may have changed. A `state` always carries the whole `Turn` (legacy hub tests also sent `state` with `{}`
+as a bare marker: that is a `Turn::default()` here, the one shape a client ever decodes).
+
+- `StreamEvent::Item` — An item was added or changed: the whole item, as the slice holds it.
+
+- `StreamEvent::Text` — Streamed text of the reply in progress.
+
+- `StreamEvent::State` — The turn in progress changed.
+
+- `StreamEvent::Queue` — The messages queued for the turns after this one, all of them.
+
+- `StreamEvent::RoomAsk` — A room member's ask opened or was answered (#178).
+
+- `StreamEvent::RoomTurn` — A room member takes its turn (#155).
+
+- `StreamEvent::RoomStop` — A room's turns on the owner's message stopped (`done`, `cap`, `stop` or `deadline`).
+
+- `StreamEvent::Reset` — The cursor is too old to replay from: reload the slice. Its data is `{}`.
+
+- `StreamEvent::Changed` — The home stream: a thread row may have changed. Its data is `{}`.
+
+## [`crates/cooee-proto/src/chat/cards.rs`](../crates/cooee-proto/src/chat/cards.rs)
+
+- `ChatCard::Prose` — Markdown: what a refused card falls back to.
+
+- `ChatCard::Choice` — A choice of 2 to 4 options the owner taps, the recommended one first.
+
+- `ChatCard::Table` — A comparison.
+
+- `ChatCard::Chart` — A bar, line or pie chart.
+
+- `ChatCard::Form` — Fields and a submit button (the `ask` kit only).
+
+- `ChatCard::Approval` — An agent's approval: its options, for a persona's own action, what it does, where, and what it touches.
+
+- `ChatCard::Approval::action` — The kind of action.
+
+- `ChatCard::Approval::persona` — A persona harness request's words. None: the agent's own approval.
+
+- `ChatCard::Approval::subject` — What it acts on: the path, command, URL or `server/tool`.
+
+- `ChatCard::Approval::folder` — Where it runs: the persona's space, `~` for home.
+
+- `ChatCard::Approval::why` — The agent's own reason.
+
+- `ChatCard::Approval::paths` — The paths it names.
+
+- `ChatCard::Approval::outside` — It names a path outside its space.
+
+- `ChatCard::Approval::detail` — A change's detail, when it carries one.
+
+- `ChatCard::Run` — A run card: what for, the command, its folder and what it touches. Approve / Deny with Face ID.
+
+- `ChatCard::Run::command` — The command.
+
+- `ChatCard::Run::folder` — The folder it runs in.
+
+- `ChatCard::Run::why` — What it is for.
+
+- `ChatCard::Run::paths` — The paths it touches.
+
+- `ChatCard::Secret` — A masked secret the owner types, behind Face ID. It goes to its tool only, never to the agent.
+
+- `ChatCard::Secret::name` — The secret's name.
+
+- `ChatCard::Config` — A config change: its diff, to apply or discard.
+
+- `ChatCard::Config::diff` — The exact change.
+
+- `ChatCard::Proposal` — cooee's own proposal (an MCP server, a routine): its detail, Approve with Face ID.
+
+- `ChatCard::Proposal::detail` — What it adds.
+
+- `ChatCard::Thread` — A pick of a thread.
+
+- `ChatCard::Thread::detail` — What it picks for.
+
+- `Input::Text` — Text, at most 2000 characters.
+
+- `Input::Toggle` — On or off.
+
+- `Input::Picker` — One of `options`.
+
+- `Answer::Choice` — An option of a choice, by value.
+
+- `Answer::Other` — A choice's free-text answer.
+
+- `Answer::Form` — A form's values, by field name.
+
+## [`crates/cooee-proto/src/rules/rule.rs`](../crates/cooee-proto/src/rules/rule.rs)
+
+**`reached`**
+
+Every command `line` could run, for a deny or ask rule to catch: each command, its quotes, `$(..)`, backticks
+and brackets opened, from each of its words on, so `env cargo publish`, `sudo ..`, `VAR=1 ..`, `sh -c '..'` and
+`$(..)` all reach `cargo publish`. It errs toward a match (`echo cargo publish` asks too), never toward a miss.
+
+## [`crates/cooee-routines/src/ops/alert.rs`](../crates/cooee-routines/src/ops/alert.rs)
+
+- `AlertError::BadSignature` — Missing or invalid `X-Signature-256: sha256=<hex>` header.
+
+- `AlertError::InvalidBody` — Malformed JSON or unsupported alert payload.
+
+- `AlertPayload::Alive` — Dead-man's switch heartbeat (`kind: "alive"`).
+
+- `AlertPayload::Event` — A single structured event (`signal`, `check`, `host`, `reminder`, `job`, or `alert`).
+
+- `AlertPayload::Batch` — A grouped batch (`kind: "batch"`).
+
+- `AlertPayload::Generic` — A generic alert JSON payload without a `kind` discriminator.
+
+## [`crates/cooee-routines/src/routines/heartbeat.rs`](../crates/cooee-routines/src/routines/heartbeat.rs)
+
+**`ended`**
+
+Heartbeat thread `meta`'s turn `turn` ended in `chat` (config folder `config`, data folder `data`): its run's
+watermark says why it stayed silent, or that it pushed. The push it sends when so (the caller checks the persona's
+notify level before sending it).
+
+## [`crates/cooee-routines/src/routines/runtime.rs`](../crates/cooee-routines/src/routines/runtime.rs)
+
+- `Host::token_of` — Thread `thread`, when `token` is its agent's MCP token.
+
+- `Host::inbox` — Persona `persona`'s inbox, if it has one.
+
+- `Host::say` — Adds `body` to thread `thread`.
+
+- `Host::propose_later` — A card in `thread` saying what (tool) and its detail. Approving it with Face ID runs `then`.
+
+- `Host::ask_keep` — A keep-running card in `thread` asking `what`, with `keep` and `stop`.
+
+- `Host::thread` — Thread `id`.
+
+- `Host::unseen` — Whether thread `id` has items the owner hasn't seen.
+
+**`Host::news`**
+
+What persona `persona`'s threads said after line `mark` (with `owner_only`, only when the owner spoke), and the newest line's time: see `crate::history::since`.
+
+- `Host::queue_as` — Queues `text` keyed `key` in thread `thread` as routine `routine`'s message.
+
+- `Host::start` — Starts a new thread as `who` with `launch`'s first message: its id.
+
+- `Host::cheapest` — The model and effort a background run of `agent` picks when it names none (#219): its provider's cheapest.
+
+- `Host::alert` — Sends a passive push to the owner's devices.
+
+- `Host::get` — `GET url` with `headers`: the status and the body.
+
+**`every`**
+
+Runs `Runner::tick` every `beat`, from now on, with `[hooks]`, `Runner::catch_up` every 15 minutes (the server serves the hooks' listener).
+Each stops once the runner is dropped: it holds the runner (and so its host) only while it runs a step, so a
+server stopped in-process frees its hub and files.
+
+## [`crates/cooee-routines/src/routines/runtime/book.rs`](../crates/cooee-routines/src/routines/runtime/book.rs)
+
+**`create`**
+
+`create_routine` by thread `id`'s agent (`token`: its MCP token): a schedule is stored, then its chat gets the `Created routine` line. A GitHub, webhook or script one only raises a card, and is stored when the owner approves it with Face ID.
+
+## [`crates/cooee-server/src/stop.rs`](../crates/cooee-server/src/stop.rs)
+
+**`serve_until`**
+
+`serve` inside this process until `stop` is stopped, for embedding and the in-process test harness: without
+its process-wide parts (no panic hook, perf log, or Ctrl+C/`SIGTERM` handling). `/status` reads the last crash
+from `crashes`.
+
+## [`crates/cooee-store/src/history.rs`](../crates/cooee-store/src/history.rs)
+
+**`since`**
+
+What `threads` said after line `mark` (ms), a routine's prompts left out: none when nothing was said since, or with `owner`, when the owner said nothing since, else the newest lines that fit in `NEW` characters, oldest first, `<thread> <date> <who>: <text>` each, and the newest line's time, the next mark.
+
+**`hits`**
+
+None for a blank `query`. Else the newest message across `threads` holding every word of `query` (case-insensitive) per thread, newest first, at most `limit` and `HITS`. Its snippet at most `SNIPPET` characters, starting `lead` characters before the first word.
+
+## [`crates/cooee-voice/src/lib.rs`](../crates/cooee-voice/src/lib.rs)
+
+- `Event::Mic` — The mic button: start dictating, or stop and send what it heard.
+
+- `Event::Heard` — Dictation heard more.
+
+- `Event::Level` — The voice level.
+
+- `Event::Start` — Call (or bring the call screen back) at Unix milliseconds `now`.
+
+- `Event::Said` — The call heard one utterance.
+
+- `Event::Spoken` — The reply finished speaking.
+
+- `Event::Mute` — Mute or unmute.
+
+- `Event::Speaker` — Loudspeaker on or off.
+
+- `Event::Shown` — The call screen shown or hidden.
+
+- `Event::End` — Hang up.
+
+- `Event::Item` — The thread's stream sent an item.
+
+- `Effect::Dictate` — Start (or restart) dictating.
+
+- `Effect::StopDictating` — Stop dictating.
+
+- `Effect::Hear` — Start (or restart) hearing the call's utterances.
+
+- `Effect::StopHearing` — Stop hearing.
+
+- `Effect::Meter` — Start (or restart) metering the voice level.
+
+- `Effect::StopMeter` — Stop metering.
+
+- `Effect::Send` — Send `text` as the chat's message.
+
+- `Effect::Say` — Send `text` to `thread` as a voice turn, queued when a turn is working.
+
+- `Effect::Speak` — Speak `text`. It sends `Event::Spoken` when done.
+
+- `Effect::StopSpeaking` — Stop speaking.
+
+- `Effect::Hush` — Silence the voice.
+
+- `Effect::Speaker` — Loudspeaker on or off.
+
+## [`crates/cooee/tests/support/server.rs`](../crates/cooee/tests/support/server.rs)
+
+- `Server::InProcess` — `cooee_server` on a thread of this process, until its `Stop`. Its `Slot` goes back once it stops.
+
+- `Server::Child` — A `cooee serve` process (group), until `SIGTERM`.

@@ -1,5 +1,3 @@
-//! A persona's permission mode (#994): what an action no rule matches gets, and which actions count as risky.
-
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};

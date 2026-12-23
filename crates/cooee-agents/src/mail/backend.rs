@@ -1,5 +1,3 @@
-//! Where a persona's mail is read and sent: a catch-all router's kept mail, or IMAP, and SMTP, through `curl`.
-
 use std::{
     fs,
     io::Write as _,
@@ -68,8 +66,6 @@ struct Smtp {
     out: PathBuf,
 }
 
-/// Where send `id` of the persona whose drafts are named after `out` (`mail/ada.eml`) writes its message: its own file
-/// (`mail/ada-<id>.eml`), so two sends at once never upload each other's.
 fn draft(out: &Path, id: &str) -> PathBuf {
     let stem = out.file_stem().unwrap_or_default().to_string_lossy();
     out.with_file_name(format!("{stem}-{id}.eml"))

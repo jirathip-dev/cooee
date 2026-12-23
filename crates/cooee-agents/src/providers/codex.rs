@@ -1,4 +1,3 @@
-//! Codex (`codex-acp`).
 
 use std::sync::Arc;
 
@@ -10,7 +9,7 @@ use crate::{
     provider::{Builtin, Channel, Gap, Setup, Want},
 };
 
-/// Codex: the brief as developer instructions and its built-ins off through `CODEX_CONFIG`; its global files stay out by its own config home (#909); codex-acp titles an MCP call `mcp.<server>.<tool>` and a command with its shell prefix stripped.
+/// Codex: the brief as developer instructions and its built-ins off through `CODEX_CONFIG`.
 #[derive(Debug)]
 pub struct Codex(Spec);
 

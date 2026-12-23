@@ -1,5 +1,3 @@
-//! The personas, their memory, the owner's facts, the agents and models, and the persona panel.
-
 use cooee_core::{
     agents::Agent,
     api::{AgentRow, ModelList, PersonaPanel, Said, Teach},

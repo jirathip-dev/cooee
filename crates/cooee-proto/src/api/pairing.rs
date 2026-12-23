@@ -1,6 +1,3 @@
-//! Pairing's wire types: a typed code, a new device's request and its claim, the paired devices' answer, and the
-//! passkeys. A refusal is the plain-text error every route sends; a token only ever travels in `Set-Cookie`.
-
 use serde::{Deserialize, Serialize};
 
 use crate::pairing::Assertion;
@@ -16,20 +13,10 @@ pub struct PairCode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum PairOutcome {
-    /// Paired: the cookie is set.
     Paired,
-    /// Wrong code: `left` tries this minute.
-    Wrong {
-        /// Tries left this minute.
-        left: usize,
-    },
-    /// No code is open: run `cooee pair` again.
+    Wrong { left: usize },
     Expired,
-    /// Too many tries from this address: wait `wait` seconds.
-    Limited {
-        /// Seconds to wait.
-        wait: u64,
-    },
+    Limited { wait: u64 },
 }
 
 /// `POST /pair/request`'s answer: the check word the new device shows and the claim it follows the request with.
@@ -52,16 +39,9 @@ pub struct ClaimRef {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ClaimState {
-    /// Approved: the cookie is set.
     Paired,
-    /// Not answered yet: ask again soon.
     Waiting,
-    /// Declined by the named device.
-    Declined {
-        /// Who said no.
-        by: String,
-    },
-    /// The request ran out: ask again.
+    Declined { by: String },
     Gone,
 }
 

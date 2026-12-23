@@ -1,4 +1,3 @@
-//! Speech model download integrity and offline tokenizer provisioning tests.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use std::path::{Path, PathBuf};
@@ -35,7 +34,6 @@ async fn truncated_model_response_is_rejected_without_marking_ready_or_pruning_o
             "/argmaxinc/whisperkit-coreml/resolve/main/fast/config.json",
             get(|| async { b"{\"ok\":true}1234".as_slice() }),
         )
-        // HTTP 200 but only 5 bytes instead of advertised 20 bytes.
         .route(
             "/argmaxinc/whisperkit-coreml/resolve/main/fast/AudioEncoder.mlmodelc/model.mil",
             get(|| async { b"SHORT".as_slice() }),
@@ -103,7 +101,6 @@ async fn missing_or_truncated_tokenizer_blocks_promotion_and_preserves_previous_
             "/openai/whisper-base/resolve/main/tokenizer.json",
             get(|| async { b"{\"tok\":true}".as_slice() }),
         )
-        // Truncated tokenizer_config.json: 4 bytes instead of advertised 16 bytes.
         .route(
             "/openai/whisper-base/resolve/main/tokenizer_config.json",
             get(|| async { b"{}\n\n".as_slice() }),

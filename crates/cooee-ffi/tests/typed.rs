@@ -1,5 +1,3 @@
-//! The typed API Rust callers use (the GPUI desktop): a `GET` decoded into core's own type with the cookie sent, a
-//! `POST` sending core's body, and a refusal kept as the server's words.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use axum::Router;

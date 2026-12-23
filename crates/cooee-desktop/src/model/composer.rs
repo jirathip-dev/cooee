@@ -1,7 +1,3 @@
-//! Composer v2's bar (`docs/design/composer-v2`): `[≡] [field] [mic ↔ Send]`. Return sends, Shift-Return adds a
-//! line; the mic becomes Send while the field holds text or attachments; `/` at the start opens cooee's commands,
-//! filtered as you type.
-
 /// A command the slash list offers: its name, its argument hint and whose it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Command {
@@ -10,7 +6,6 @@ pub struct Command {
     pub whose: &'static str,
 }
 
-/// cooee's own commands (the menu's **cooee** section).
 pub(crate) const COMMANDS: [Command; 3] = [
     Command {
         name: "/new",
@@ -46,25 +41,19 @@ pub enum Right {
 /// What a submit produces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sent {
-    /// Send this text and any attached files.
     Text {
         text: String,
         files: Vec<AttachedFile>,
     },
-    /// Run this command now (`/new`, `/stop`).
     Command(&'static str),
-    /// `/model`: `None` opens the model picker; `Some(m)` picks `m` (empty resets to agent default).
     Model(Option<String>),
 }
 
 /// Outcome of submitting with the current chat target state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SubmitOutcome {
-    /// Nothing typed or attached.
     Empty,
-    /// Cannot send because no chat (or new chat) is selected; draft and attachments stay intact.
     NoTarget,
-    /// Valid action; draft and attachments have been cleared.
     Send(Sent),
 }
 
@@ -125,7 +114,6 @@ impl Composer {
         }
     }
 
-    /// Restores a failed first-message draft when the field is still empty.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn restore_if_empty(&mut self, text: &str, files: Vec<AttachedFile>) {
         if self.text.is_empty() && self.files.is_empty() {
@@ -134,7 +122,6 @@ impl Composer {
         }
     }
 
-    /// Classifies what submitting now would do without mutating the draft.
     #[must_use]
     pub(crate) fn preview_submit(&self) -> Option<Sent> {
         let text = self.text.trim();
@@ -169,8 +156,6 @@ impl Composer {
         })
     }
 
-    /// Submits only if the current target (`has_chat` / `has_new_chat`) can accept the action.
-    /// Never clears the draft when returning [`SubmitOutcome::NoTarget`].
     pub(crate) fn submit_for(&mut self, has_chat: bool, has_new_chat: bool) -> SubmitOutcome {
         let Some(sent) = self.preview_submit() else {
             return SubmitOutcome::Empty;
@@ -268,7 +253,6 @@ mod tests {
         assert_eq!(c.submit_for(false, false), SubmitOutcome::NoTarget);
         assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
 
-        // Once a new chat is active, submitting sends and clears; failed send restores only if empty.
         assert_eq!(
             c.submit_for(false, true),
             SubmitOutcome::Send(Sent::Text {

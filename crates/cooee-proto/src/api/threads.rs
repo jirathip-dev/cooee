@@ -1,5 +1,3 @@
-//! A thread's page (`GET /api/v1/threads/{id}/messages`) and what creating one answers.
-
 use serde::{Deserialize, Serialize};
 
 use super::RoomAsk;

@@ -1,6 +1,3 @@
-//! What runs a persona: its folder, memory, rules, skills and mailbox, and shed's side of it: the client, the
-//! providers, their accounts and models.
-
 #![forbid(unsafe_code)]
 
 pub mod agents;

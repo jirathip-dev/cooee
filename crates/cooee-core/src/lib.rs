@@ -1,7 +1,3 @@
-//! cooee's runtime, whole: the settings file, Chief, a persona asking another, profiles, the log files and the
-//! folder's migrations, and every runtime crate under it (`cooee-store`, `-auth`, `-connectors`, `-agents`,
-//! `-routines`) re-exported with the wire types of `cooee-proto`; no HTTP.
-
 #![forbid(unsafe_code)]
 
 pub mod activity;

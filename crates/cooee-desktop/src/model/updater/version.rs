@@ -1,14 +1,9 @@
-//! `SemVer`, git SHA, and commit-ancestry comparison rules for the in-app updater.
-//!
-//! Ensures older or diverged releases never trigger an accidental downgrade.
-
 use std::cmp::Ordering;
 
 use super::BuildInfo;
 
 const MIN_SHA_PREFIX: usize = 7;
 
-/// Parsed semantic version (`major.minor.patch` with optional pre-release suffix).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SemVer {
     pub major: u64,
@@ -38,7 +33,6 @@ impl PartialOrd for SemVer {
     }
 }
 
-/// Parses a `vX.Y.Z` or `X.Y.Z` tag (optionally with `-prerelease` and `+build` metadata).
 #[must_use]
 pub(crate) fn parse_semver(raw: &str) -> Option<SemVer> {
     let trimmed = raw.trim();
@@ -64,19 +58,16 @@ pub(crate) fn parse_semver(raw: &str) -> Option<SemVer> {
     })
 }
 
-/// Returns `true` if `s` is a valid git hex SHA prefix of at least 7 characters (up to 40).
 #[must_use]
 pub(crate) fn is_hex_sha(s: &str) -> bool {
     (MIN_SHA_PREFIX..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Extracts `<sha>` from a `build-<sha>` release tag (ignoring branch prerelease tags).
 #[must_use]
 pub(crate) fn extract_build_sha(tag: &str) -> Option<&str> {
     tag.strip_prefix("build-").filter(|s| is_hex_sha(s))
 }
 
-/// Returns `true` when two git commit SHAs share the same lowercase prefix (at least 7 hex chars).
 #[must_use]
 pub(crate) fn shas_match(a: &str, b: &str) -> bool {
     let a = a.trim();
@@ -91,27 +82,20 @@ pub(crate) fn shas_match(a: &str, b: &str) -> bool {
     }
 }
 
-/// Git commit ancestry relation from comparing `current` (base) to `candidate` (head).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CommitRelation {
-    /// Candidate is strictly ahead of current (`ahead_by > 0`, `behind_by == 0`).
     Ahead,
-    /// Candidate is the exact same commit (`identical`).
     Identical,
-    /// Candidate is strictly behind current (`behind`).
     Behind,
-    /// Current and candidate diverged on separate histories (`diverged`).
     Diverged,
 }
 
-/// Result of comparing the running build against a candidate GitHub Release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UpdateComparison {
     UpToDate,
     UpdateAvailable,
 }
 
-/// Returns `true` if `release_tag` or `release_commitish` matches the exact running build.
 #[must_use]
 pub(crate) fn is_exact_build_match(
     current: &BuildInfo,
@@ -130,7 +114,6 @@ pub(crate) fn is_exact_build_match(
     )
 }
 
-/// Compares the running [`BuildInfo`] against a candidate GitHub Release, rejecting downgrades.
 #[must_use]
 pub(crate) fn compare_release(
     current: &BuildInfo,
@@ -166,7 +149,6 @@ pub(crate) fn compare_release(
         };
     }
 
-    // Local dev builds (no embedded commit SHA or build tag) can still discover published releases.
     if current.commit_sha.is_none() && current.build_tag.is_none() && !tag.is_empty() {
         return UpdateComparison::UpdateAvailable;
     }

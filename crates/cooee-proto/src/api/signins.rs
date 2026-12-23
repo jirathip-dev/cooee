@@ -1,5 +1,3 @@
-//! The Sign-ins wire types: each provider account with its state and usage, starting, following and ending a login.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{provider::AccountSignIn, shed_proto::Account};

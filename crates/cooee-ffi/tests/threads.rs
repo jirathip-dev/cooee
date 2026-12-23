@@ -1,5 +1,3 @@
-//! The chat calls against a small fake cooee: Sessions typed from `/home`, a page with a typed tool row, a send
-//! that answers its item, a queue the client reads back, and a stop.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use crate::common::{client, serve};

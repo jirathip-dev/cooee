@@ -1,5 +1,3 @@
-//! Voice note helpers (composer v2 #254): filename parsing, recording clock (`0:07,4`), and hold/slide gesture rules.
-
 use serde::{Deserialize, Serialize};
 
 /// Parsed metadata of a voice note audio attachment (`voice-12s.m4a`).

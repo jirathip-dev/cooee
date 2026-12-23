@@ -1,5 +1,3 @@
-//! The agents half of the move: each persona and profile as an `agents/<id>/` folder, with its notes and skills.
-
 use std::{
     fs,
     path::{Path, PathBuf},

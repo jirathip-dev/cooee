@@ -194,7 +194,6 @@ impl Chat {
         item.map(Change::Item).into_iter().collect()
     }
 
-    /// shed asks one approval at a time, so its answer is the newest open one's: an older one is a stale ask from a turn that ended without it.
     fn approved(&mut self, seq: u64, option: String) -> Vec<Change> {
         let open = self.items.iter().rev().find(|i| {
             matches!(

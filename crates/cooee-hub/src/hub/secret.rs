@@ -16,7 +16,7 @@ fn entered(name: &str) -> String {
 }
 
 impl Hub {
-    /// An agent's `secret` in thread `id`: a saved one (its persona's, else a shared one) is typed into the terminal at once once the persona used it, its first use asks the owner (#1043); else a card asks the owner, whose value (with Face ID) is typed once and kept only when the agent asked to save it.
+    /// An agent's `secret` in thread `id`: a saved one (its persona's, else a shared one) is typed into the terminal at once once the persona used it, its first use asks the owner (#1043).
     pub fn secret(&self, id: &str, token: &str, a: SecretAsk) -> Result<String, HubError> {
         let persona = self.token_of(id, token)?.profile;
         if !mcp::var(&a.name) {

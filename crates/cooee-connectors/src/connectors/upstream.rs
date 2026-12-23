@@ -16,11 +16,8 @@ pub(super) struct Http {
     hello: Option<Value>,
 }
 
-/// The calls waiting for their answers on an SSE stream; `None` once the stream has closed.
 type Waiting = Arc<Mutex<Option<HashMap<String, mpsc::Sender<Value>>>>>;
 
-/// An open session with a remote MCP server: streamable HTTP (its session id, protocol version and hello, to
-/// start again on a 404), or SSE (its POST endpoint and the calls waiting for their answers on the stream).
 pub(super) enum Session {
     Http { url: String, state: Mutex<Http> },
     Sse { endpoint: String, waiting: Waiting },
@@ -98,7 +95,6 @@ impl Session {
         Ok(Self::Sse { endpoint, waiting })
     }
 
-    /// Sends `msg` with `headers`: its answers. An SSE answer is waited for `wait` at most.
     pub(super) fn send(
         &self,
         net: &dyn Net,

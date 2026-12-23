@@ -1,7 +1,4 @@
-//! A reply's inline markdown as the words a voice speaks: emphasis, code and strike marks dropped, a link its text.
-
-/// `markdown`'s inline text: `**bold**`, `*italic*`, `_italic_`, `` `code` `` and `~~struck~~` lose their marks,
-/// `[text](url)` keeps its text, and a `\` escape keeps the character it escapes.
+/// `markdown`'s inline text: `**bold**`, `*italic*`, `_italic_`, `` `code` `` and `~~struck~~` lose their marks, `[text](url)` keeps its text, and a `\` escape keeps the character it escapes.
 #[must_use]
 pub fn plain(markdown: &str) -> String {
     let chars: Vec<char> = markdown.chars().collect();

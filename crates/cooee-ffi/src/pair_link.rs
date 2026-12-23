@@ -1,8 +1,3 @@
-//! What the owner typed or scanned to pair (port of the legacy `PairTarget`): an address, or the link `cooee pair`
-//! prints (`https://mac.tailnet.example:4747/pair?code=730518`). The link isn't a server URL: [`pair_target`]
-//! splits it into the server (scheme, host and port only, what [`crate::client::CooeeClient::new`] takes) and the
-//! code to pair with.
-
 /// A server to pair with and, from a link, its code.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PairTarget {
@@ -12,13 +7,13 @@ pub struct PairTarget {
     pub code: Option<String>,
 }
 
-/// `typed` as a server and code (`https://` when no scheme is given); `None` when it names no host.
 #[allow(
     clippy::needless_pass_by_value,
     reason = "UniFFI hands an exported function owned values"
 )]
 #[uniffi::export]
 #[must_use]
+/// `typed` as a server and code (`https://` when no scheme is given); `None` when it names no host.
 pub fn pair_target(typed: String) -> Option<PairTarget> {
     let typed = typed.trim();
     if typed.is_empty() {

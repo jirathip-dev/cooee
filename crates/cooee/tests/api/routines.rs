@@ -1,5 +1,3 @@
-//! The routines, Settings › routines' caps, the New routine form, and the `[hooks]` listener.
-
 use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},

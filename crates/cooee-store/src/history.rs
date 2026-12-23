@@ -6,15 +6,13 @@ use crate::{Body, Item, Store, StoreError, redact, store::Page};
 
 /// At most this many hits a search.
 pub const HITS: usize = 5;
-/// A hit's snippet is at most this many characters.
 pub(crate) const SNIPPET: usize = 200;
 /// A read is at most this many characters.
 pub const PAGE: usize = 4000;
-/// A consolidation or heartbeat run reads at most this many characters of new history (#219, #498); a routine's
-/// watermark marks where each run read to.
+/// A consolidation or heartbeat run reads at most this many characters of new history (#219, #498); a routine's watermark marks where each run read to.
 pub const NEW: usize = 20_000;
 
-/// What `threads` said after line `mark` (ms), a routine's prompts left out: none when nothing was said since, or with `owner`, when the owner said nothing since; else the newest lines that fit in [`NEW`] characters, oldest first, `<thread> <date> <who>: <text>` each, and the newest line's time, the next mark.
+/// What `threads` said after line `mark` (ms), a routine's prompts left out: none when nothing was said since, or with `owner`, when the owner said nothing since.
 pub fn since(
     store: &Store,
     threads: &[String],
@@ -95,7 +93,7 @@ pub struct Hit {
     pub marks: Vec<[usize; 2]>,
 }
 
-/// None for a blank `query`; else the newest message across `threads` holding every word of `query` (case-insensitive) per thread, newest first, at most `limit` and [`HITS`]; its snippet at most [`SNIPPET`] characters, starting `lead` characters before the first word.
+/// None for a blank `query`.
 pub fn hits(
     store: &Store,
     threads: &[String],
@@ -150,7 +148,6 @@ fn marks(snippet: &str, words: &[String]) -> Vec<[usize; 2]> {
     out
 }
 
-/// The character ranges in `text` of each match of `word` (lowercase), counted in `text` itself: lowercasing can change a character's length (`İ`).
 fn ranges(text: &str, word: &str) -> Vec<[usize; 2]> {
     let mut lower = String::with_capacity(text.len());
     let mut starts = Vec::new();

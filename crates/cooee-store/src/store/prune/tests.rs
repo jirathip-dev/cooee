@@ -73,7 +73,6 @@ fn the_move_to_incremental_rebuilds_search_against_the_new_rowids() {
     let store = Store::open(&dir).unwrap();
     closed(&store, "a", DAY, 2, "apple");
     closed(&store, "b", DAY, 2, "banana");
-    // Stand in for a VACUUM that renumbered `items`: every search row now points one item off.
     store
         .db()
         .execute_batch(
@@ -96,7 +95,6 @@ fn a_stop_between_the_vacuum_and_the_reindex_is_finished_on_the_next_open() {
     let store = Store::open(&dir).unwrap();
     closed(&store, "a", DAY, 2, "apple");
     closed(&store, "b", DAY, 2, "banana");
-    // The state a stop right after the one-time VACUUM leaves: incremental already, the mark set, search rows off by one.
     store
         .db()
         .execute_batch(

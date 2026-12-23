@@ -1,5 +1,3 @@
-//! Where each routine stands in a persona's history (#219, #498): the routines' and the heartbeat's watermarks.
-
 use std::{
     collections::BTreeMap,
     fs, io,

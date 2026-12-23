@@ -1,6 +1,3 @@
-//! The connectors' wire types: the Connectors sheet (the catalogue and each registry server with its accounts), a
-//! sign-in's start and its state, and what each connector call takes.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

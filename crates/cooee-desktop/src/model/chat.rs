@@ -1,8 +1,3 @@
-//! One open chat: core's [`Slice`] and then its stream's events, folded into what the chat pane draws ([`rows`]).
-//!
-//! The stream is `cooee-ffi`'s (the Swift apps' own); its item events carry core's item encoded, decoded back here
-//! into core's [`Item`], so every card is core's own [`ChatCard`](cooee_proto::ChatCard).
-
 mod rows;
 
 pub use rows::{Row, ToolStatus};
@@ -19,9 +14,7 @@ use super::lane::Lane;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
     None,
-    /// The cursor was too old: load the slice again (and stream from its cursor).
     Reload,
-    /// A thread row may have changed: load Home again.
     Home,
 }
 
@@ -42,7 +35,6 @@ pub struct Chat {
     turn_text: String,
     turn_state: String,
     queue: Vec<QueuedMessage>,
-    /// Sent and not yet back as an item: kept as a bubble until it is (or the send failed).
     unsent: Vec<(String, String)>,
     #[cfg(any(target_os = "macos", test))]
     read_sent: u64,
@@ -84,13 +76,11 @@ impl Chat {
         }
     }
 
-    /// The turn's lane.
     #[must_use]
     pub(crate) fn lane(&self) -> Lane {
         Lane::of(&self.turn_state)
     }
 
-    /// Whether a message sent now waits behind the turn (`/queue`) rather than starting one (`/send`).
     #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn queues(&self) -> bool {
@@ -103,21 +93,18 @@ impl Chat {
         self.skipped_before
     }
 
-    /// Whether an earlier history page can be requested.
     #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn has_older(&self) -> bool {
         self.skipped_before > 0 && self.oldest_id().is_some()
     }
 
-    /// The earliest loaded item's id, used as the `around` anchor when paginating older history.
     #[cfg(any(target_os = "macos", test))]
     #[must_use]
     pub(crate) fn oldest_id(&self) -> Option<u64> {
         self.items.first().map(|i| i.id)
     }
 
-    /// Merges an older history [`Slice`] ahead of the loaded items without clobbering live turn state.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn prepend_older(&mut self, slice: Slice) {
         self.skipped_before = slice.skipped_before;
@@ -133,7 +120,6 @@ impl Chat {
         }
     }
 
-    /// Returns the newest item id to mark read if it advances past what was already sent.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn take_read_mark(&mut self) -> Option<u64> {
         let last = self.items.last()?.id;
@@ -145,20 +131,17 @@ impl Chat {
         }
     }
 
-    /// Records that the server accepted the read mark up to `item`.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn confirm_read_mark(&mut self, item: u64) {
         self.read_confirmed = self.read_confirmed.max(item);
     }
 
-    /// Resets the in-flight read watermark after a failed `/read` so the next event retries it.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn retry_read_mark(&mut self) {
         self.read_sent = self.read_confirmed;
     }
 
-    /// How the header bird acts: speaking while the reply streams, working while a tool runs, thinking otherwise
-    /// while the turn works, asking while it needs you.
+    /// How the header bird acts: speaking while the reply streams, working while a tool runs, thinking otherwise while the turn works, asking while it needs you.
     #[must_use]
     pub fn mood(&self) -> BirdMood {
         if self.lane() != Lane::Working {

@@ -1,7 +1,3 @@
-//! The sessions sidebar (`sessions-1440-*`): ⚙ left and + right, the pinned birds (76 pt, Chief's star, a dot
-//! while one has unread chats), then a row per chat: its bird, its name, its last line toned by state, its time,
-//! one unread dot and a chevron.
-
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
@@ -14,7 +10,6 @@ use super::style::{bird, color, dot, round};
 use crate::model::lane::Lane;
 use crate::model::sidebar::{Pinned, Row};
 
-/// The sidebar's width (the design's 400 pt column at 1440).
 const WIDTH: f32 = 400.;
 
 impl Desk {

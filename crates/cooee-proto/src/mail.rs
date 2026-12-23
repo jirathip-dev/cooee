@@ -1,5 +1,3 @@
-//! A persona's inbox settings (#220).
-
 use serde::{Deserialize, Serialize};
 
 /// A persona's `[mail]`: off unless `on`; each credential a secret's name, never its value.

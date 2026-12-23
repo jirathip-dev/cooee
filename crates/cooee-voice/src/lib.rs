@@ -1,6 +1,3 @@
-//! The voice turn reducer (legacy `ChatFeature+Call`/`+Voice`, `VoiceClient`): the composer's dictation, a call with
-//! the thread's persona and the voice level, as pure state changes and the effects the app's audio runs.
-
 #![forbid(unsafe_code)]
 
 #[cfg(test)]
@@ -138,60 +135,37 @@ pub struct Voice {
 /// What the owner or the audio did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// The mic button: start dictating, or stop and send what it heard.
     Mic,
-    /// Dictation heard more.
     Heard(Heard),
-    /// The voice level.
     Level(f32),
-    /// Call (or bring the call screen back) at Unix milliseconds `now`.
     Start(u64),
-    /// The call heard one utterance.
     Said(String),
-    /// The reply finished speaking.
     Spoken,
-    /// Mute or unmute.
     Mute,
-    /// Loudspeaker on or off.
     Speaker,
-    /// The call screen shown or hidden.
     Shown(bool),
-    /// Hang up.
     End,
-    /// The thread's stream sent an item.
     Item(Box<Item>),
 }
 
 /// What the app's audio and client do next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// Start (or restart) dictating.
     Dictate,
-    /// Stop dictating.
     StopDictating,
-    /// Start (or restart) hearing the call's utterances.
     Hear,
-    /// Stop hearing.
     StopHearing,
-    /// Start (or restart) metering the voice level.
     Meter,
-    /// Stop metering.
     StopMeter,
-    /// Send `text` as the chat's message.
     Send(String),
-    /// Send `text` to `thread` as a voice turn, queued when a turn is working.
     Say {
         thread: String,
         text: String,
         queue: bool,
     },
-    /// Speak `text`; it sends [`Event::Spoken`] when done.
     Speak(String),
-    /// Stop speaking.
     StopSpeaking,
-    /// Silence the voice.
     Hush,
-    /// Loudspeaker on or off.
     Speaker(bool),
 }
 

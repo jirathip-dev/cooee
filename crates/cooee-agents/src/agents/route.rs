@@ -139,7 +139,6 @@ pub fn lead(text: &str) -> Option<(&str, &str)> {
     (!word.is_empty()).then(|| (word, rest.trim()))
 }
 
-/// Checks `a`'s purpose: two short lines, nothing the memory guard refuses.
 pub(super) fn check_route(a: &Agent) -> Result<(), String> {
     if let Some(p) = &a.purpose {
         let line = |s: &str, max: usize| {

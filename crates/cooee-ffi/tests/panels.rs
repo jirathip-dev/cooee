@@ -1,5 +1,3 @@
-//! Roundtrip FFI tests for Wave 7 typed calls: Persona Panel, Agent Picker, Rules, Sign-ins, Devices, Connectors
-//! and Shed Terminal (including live SSE screen watch).
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use std::sync::{Arc, Mutex};

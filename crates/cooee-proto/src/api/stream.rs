@@ -1,6 +1,3 @@
-//! A thread's SSE events (`/api/v1/threads/{id}/events`) and the home stream's (`/api/v1/events`): one typed
-//! [`StreamEvent`] per legacy event name, its payload the SSE `data` line.
-
 use serde::{Deserialize, Serialize};
 
 use super::{CodecError, RoomAsk, RoomStop, codec};
@@ -17,33 +14,18 @@ pub struct TextChunk {
     pub text: String,
 }
 
-/// One event a stream sends: its SSE event name ([`StreamEvent::name`]) is the variant's kebab-case tag, its data
-/// line is the payload ([`StreamEvent::data`]).
-///
-/// The thread stream sends `item`, `text`, `state`, `queue`, `room-ask`, `room-turn` and `room-stop`, or one
-/// `reset` and ends when its cursor is too old to replay from; the home stream sends `changed` whenever a thread
-/// row may have changed. A `state` always carries the whole [`Turn`] (legacy hub tests also sent `state` with `{}`
-/// as a bare marker: that is a `Turn::default()` here, the one shape a client ever decodes).
+/// One event a stream sends: its SSE event name ([`StreamEvent::name`]) is the variant's kebab-case tag, its data line is the payload ([`StreamEvent::data`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "kebab-case")]
 pub enum StreamEvent {
-    /// An item was added or changed: the whole item, as the slice holds it.
     Item(Item),
-    /// Streamed text of the reply in progress.
     Text(TextChunk),
-    /// The turn in progress changed.
     State(Turn),
-    /// The messages queued for the turns after this one, all of them.
     Queue(Vec<Queued>),
-    /// A room member's ask opened or was answered (#178).
     RoomAsk(RoomAsk),
-    /// A room member takes its turn (#155).
     RoomTurn(RoomTurn),
-    /// A room's turns on the owner's message stopped (`done`, `cap`, `stop` or `deadline`).
     RoomStop(RoomStop),
-    /// The cursor is too old to replay from: reload the slice. Its data is `{}`.
     Reset(Empty),
-    /// The home stream: a thread row may have changed. Its data is `{}`.
     Changed(Empty),
 }
 

@@ -1,7 +1,3 @@
-//! What runs the routines (#3): the [`Runner`] ticks schedules, the consolidation and the heartbeat, takes GitHub
-//! deliveries, signed POSTs and mail, runs scripts and keeps the daily cap and the stall guard, on a [`Host`] that
-//! owns the threads (the server's hub); the HTTP listener for `[hooks]` is the server's.
-
 mod beat;
 mod book;
 mod builtin;
@@ -27,7 +23,6 @@ pub use guard::{Guarded, Guards};
 use super::{Hooks, Mark, Routines, Who};
 use crate::{Body, Thread, mail::Inbox};
 
-/// Runs `step` on `runner` now and then every `pause` after it returns, until the runner is dropped.
 fn repeat<H: Host>(
     runner: &Arc<Runner<H>>,
     pause: Duration,
@@ -64,8 +59,7 @@ pub struct Alert {
     pub item: u64,
 }
 
-/// A background run that starts a new thread: its first message, its key (the thread's `random_id`), the routine it
-/// shows and shed's approval policy, if not the agent's.
+/// A background run that starts a new thread: its first message, its key (the thread's `random_id`), the routine it shows and shed's approval policy, if not the agent's.
 #[derive(Debug, Clone, Copy)]
 pub struct Launch<'a> {
     /// The first message.
@@ -80,36 +74,23 @@ pub struct Launch<'a> {
 
 /// What the routines need of the threads: the server's hub.
 pub trait Host: Send + Sync + 'static {
-    /// Thread `thread`, when `token` is its agent's MCP token.
     fn token_of(&self, thread: &str, token: &str) -> Result<Thread, String>;
-    /// Persona `persona`'s inbox, if it has one.
     fn inbox(&self, persona: &str) -> Option<Inbox>;
-    /// Adds `body` to thread `thread`.
     fn say(&self, thread: &str, body: Body) -> Result<(), String>;
-    /// A card in `thread` saying what (tool) and its detail; approving it with Face ID runs `then`.
     fn propose_later(
         &self,
         thread: &str,
         what: (String, String),
         then: Approved,
     ) -> Result<(), String>;
-    /// A keep-running card in `thread` asking `what`, with `keep` and `stop`.
     fn ask_keep(&self, thread: &str, what: String, then: Picked) -> Result<(), String>;
-    /// Thread `id`.
     fn thread(&self, id: &str) -> Result<Thread, String>;
-    /// Whether thread `id` has items the owner hasn't seen.
     fn unseen(&self, id: &str) -> bool;
-    /// What persona `persona`'s threads said after line `mark` (with `owner_only`, only when the owner spoke), and the newest line's time: see [`crate::history::since`].
     fn news(&self, persona: &str, since: (u64, bool)) -> Result<Option<(String, u64)>, String>;
-    /// Queues `text` keyed `key` in thread `thread` as routine `routine`'s message.
     fn queue_as(&self, thread: &str, text: (&str, &str), routine: &Mark) -> Result<(), String>;
-    /// Starts a new thread as `who` with `launch`'s first message: its id.
     fn start(&self, who: &Who, launch: Launch<'_>) -> Result<String, String>;
-    /// The model and effort a background run of `agent` picks when it names none (#219): its provider's cheapest.
     fn cheapest(&self, agent: &str) -> (String, String);
-    /// Sends a passive push to the owner's devices.
     fn alert(&self, alert: &Alert);
-    /// `GET url` with `headers`: the status and the body.
     fn get(&self, url: &str, headers: &[String]) -> Result<(u16, String), String>;
 }
 
@@ -153,8 +134,6 @@ impl<H: Host> Runner<H> {
     }
 
     /// Runs [`Runner::tick`] every `beat`, from now on; with `[hooks]`, [`Runner::catch_up`] every 15 minutes (the server serves the hooks' listener).
-    /// Each stops once the runner is dropped: it holds the runner (and so its host) only while it runs a step, so a
-    /// server stopped in-process frees its hub and files.
     pub fn every(runner: &Arc<Self>, beat: Duration) {
         if runner.hooks.is_some() {
             repeat(runner, Duration::from_mins(15), |r| r.catch_up(now()));

@@ -1,5 +1,3 @@
-//! `cooee-desktop`: opens the window (macOS).
-
 use std::io::Write as _;
 use std::process::ExitCode;
 

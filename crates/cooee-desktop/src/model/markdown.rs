@@ -1,7 +1,3 @@
-//! The chat's markdown (`docs/design/chat-format`): paragraphs with **bold**, *italic* and `code`, headings, lists,
-//! tables and fenced code blocks (their language and Copy). A reply still streaming parses the same way: an
-//! unclosed fence is a code block so far.
-
 /// A run of text and how it looks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
@@ -90,8 +86,6 @@ fn cells(line: &str) -> Vec<String> {
     inner.split('|').map(|c| c.trim().to_owned()).collect()
 }
 
-/// `text`'s spans: `**bold**`, `*italic*` and `` `code` `` (nothing nests inside code; `_` stays text, so
-/// `snake_case` does).
 #[must_use]
 pub(crate) fn spans(text: &str) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::new();

@@ -1,12 +1,8 @@
-//! A heartbeat run's end (#498): its reply's last line says `NOTIFY` or `SILENT: <why>`; a `NOTIFY` under the owner's
-//! notify rule pushes, once per run.
-
 use std::path::Path;
 
 use super::runtime::Alert;
 use crate::{Body, Chat, Thread, Turn, agents, history};
 
-/// Why heartbeat run `turn` stays silent, on its `reply`'s last line and the owner's notify `rule`: empty when it pushes.
 fn silent(turn: &Turn, rule: &str, last: Option<&str>) -> String {
     match (turn.state.as_str(), last) {
         ("error", _) => format!("it failed: {}", turn.note.as_deref().unwrap_or("no reason")),
@@ -21,9 +17,7 @@ fn silent(turn: &Turn, rule: &str, last: Option<&str>) -> String {
     }
 }
 
-/// Heartbeat thread `meta`'s turn `turn` ended in `chat` (config folder `config`, data folder `data`): its run's
-/// watermark says why it stayed silent, or that it pushed; the push it sends when so (the caller checks the persona's
-/// notify level before sending it).
+/// Heartbeat thread `meta`'s turn `turn` ended in `chat` (config folder `config`, data folder `data`): its run's watermark says why it stayed silent, or that it pushed.
 #[must_use]
 pub fn ended(
     (config, data): (Option<&Path>, &Path),

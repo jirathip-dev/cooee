@@ -1,5 +1,3 @@
-//! A voice call kept in its thread: the thread cut at its calls, each with its spoken lines, length and tool steps.
-
 use crate::{Body, Item, Via};
 
 /// One spoken line of a call.

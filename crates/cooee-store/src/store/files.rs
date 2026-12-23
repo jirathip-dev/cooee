@@ -18,10 +18,8 @@ use super::{
     writer::Writer,
 };
 
-/// The on-disk format version this build writes. A file with a newer one is refused, not guessed at.
 pub(crate) const FORMAT: u32 = 2;
 
-/// `FULL` durability wherever [`cooee_base::SYNCS`]: always in a release.
 pub(super) const SYNC_PRAGMA: &str = if cooee_base::SYNCS {
     "PRAGMA synchronous = FULL;"
 } else {
@@ -54,7 +52,6 @@ impl Store {
         fs::create_dir_all(&threads).map_err(io_err(&threads))?;
         let path = dir.join("cooee.db");
         let db = Connection::open(&path).map_err(db_err(&path))?;
-        // SQLite gives `-wal` and `-shm` the database file's mode.
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(io_err(&path))?;
         db.busy_timeout(Duration::from_secs(10))
             .and_then(|()| db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL;"))
@@ -86,11 +83,10 @@ impl Store {
         };
         for entry in fs::read_dir(&store.threads).map_err(io_err(&store.threads))? {
             let file = entry.map_err(io_err(&store.threads))?.path();
-            if file.extension().is_some_and(|e| e == "jsonl") {
-                // One bad file is left in place for the user to look at; it must not stop the store opening.
-                if let Err(e) = store.import(&file) {
-                    crate::note!("skipped importing {}: {e}", file.display());
-                }
+            if file.extension().is_some_and(|e| e == "jsonl")
+                && let Err(e) = store.import(&file)
+            {
+                crate::note!("skipped importing {}: {e}", file.display());
             }
         }
         for id in store.ids()? {
@@ -128,7 +124,6 @@ impl Store {
             if l.trim_ascii().is_empty() {
                 continue;
             }
-            // Only a torn last line (a crash mid-append) is skipped; any other bad line refuses the import, keeping the file.
             match serde_json::from_slice(l) {
                 Ok(item) => put(&tx, &self.path, &id, &item)?,
                 Err(_) if n + 1 == lines.len() => {}

@@ -1,7 +1,3 @@
-//! The server a [`Cooee`] talks to, on a free port against the fake shed: by default `cooee_server` served inside
-//! the test process (no `cooee serve` + `cooee pair` + `kill` per test), or a `cooee serve` child for the tests of
-//! the binary itself (its pairing, its signals, its crash log and its instances).
-
 use std::{
     fs,
     io::{BufRead, BufReader},
@@ -18,19 +14,14 @@ use cooee_server::Stop;
 
 use super::{Cooee, Slot};
 
-/// How long a server may take to listen: past it, the test fails rather than hangs the suite.
 const START: Duration = Duration::from_secs(60);
 
 /// A running server: the [`Cooee`] that started it stops it when dropped.
 pub enum Server {
-    /// `cooee_server` on a thread of this process, until its [`Stop`]; its [`Slot`] goes back once it stops.
     InProcess(Stop, thread::JoinHandle<()>, Slot),
-    /// A `cooee serve` process (group), until `SIGTERM`.
     Child(Child),
 }
 
-/// The config `cooee serve` reads: data in `dir/data`, the shed at `shed`, root `dir/root`, no providers (unless
-/// `extra` names some) and `extra`'s lines.
 fn write_config(dir: &Path, shed: &Path, extra: &str) -> PathBuf {
     let root = dir.join("root");
     fs::create_dir_all(root.join("project")).unwrap();
@@ -53,8 +44,7 @@ fn write_config(dir: &Path, shed: &Path, extra: &str) -> PathBuf {
 }
 
 impl Cooee {
-    /// The server in-process with [`write_config`]'s config in `dir`, paired. `/status` reads crashes where a
-    /// `cooee serve` with `XDG_STATE_HOME=dir/state` would: `dir/state/cooee/crashes.jsonl`.
+    /// The server in-process with [`write_config`]'s config in `dir`, paired. `/status` reads crashes where a `cooee serve` with `XDG_STATE_HOME=dir/state` would: `dir/state/cooee/crashes.jsonl`.
     pub fn start(dir: &Path, shed: &Path, extra: &str) -> Self {
         let mut cooee = Self::unpaired(dir, shed, extra);
         let token = cooee.pair().expect("pairing");
@@ -97,8 +87,7 @@ impl Cooee {
         }
     }
 
-    /// `cooee serve` (the binary) with [`write_config`]'s config in `dir`, paired with `cooee pair`; its stderr in
-    /// `dir/cooee.err`.
+    /// `cooee serve` (the binary) with [`write_config`]'s config in `dir`, paired with `cooee pair`; its stderr in `dir/cooee.err`.
     pub fn spawned(dir: &Path, shed: &Path, extra: &str) -> Self {
         let mut cooee = Self::unpaired_with(dir, shed, &dir.join("state"), None, extra);
         let token = cooee.pair().expect("pairing");
@@ -154,7 +143,6 @@ impl Cooee {
     }
 }
 
-/// Waits for `done` at most `limit`: whether it finished.
 fn within(limit: Duration, done: impl FnOnce() + Send + 'static) -> bool {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -168,7 +156,6 @@ impl Drop for Cooee {
     fn drop(&mut self) {
         match self.server.take() {
             None => {}
-            // A stream still open drains for up to 30s: the thread is left to it rather than waited for.
             Some(Server::InProcess(stop, thread, slot)) => {
                 stop.stop();
                 within(Duration::from_secs(5), move || {
@@ -181,7 +168,6 @@ impl Drop for Cooee {
     }
 }
 
-/// `SIGTERM` to `child`'s process group, then `SIGKILL` if it outlives 5s.
 fn stop_child(mut child: Child) {
     let group = format!("-{}", child.id());
     let signal = move |sig: &str| {

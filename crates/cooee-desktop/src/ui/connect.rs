@@ -1,6 +1,3 @@
-//! Pairing (`mac-connect`, `mac-pair-code`): this Mac's cooee or another address, and the six-digit code
-//! `cooee pair` shows. Tab moves between the two fields; Return pairs.
-
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, StatefulInteractiveElement, Styled, div, px,
@@ -92,7 +89,6 @@ impl Desk {
         cx.notify();
     }
 
-    /// Pairs with the typed address and code, then keeps the server and opens it.
     pub(super) fn pair(&mut self, cx: &mut Context<Self>) {
         let url = crate::model::server::address(&self.connect.address);
         let code = self.connect.code.clone();
@@ -144,7 +140,6 @@ impl Desk {
     }
 }
 
-/// One labelled field of the form, edged in the lead colour while it's being typed into.
 fn field(p: Palette, label: &str, value: &str, placeholder: &str, on: bool) -> Div {
     let shown = if value.is_empty() {
         div()

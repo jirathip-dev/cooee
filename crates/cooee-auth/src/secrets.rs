@@ -1,5 +1,3 @@
-//! Secrets (#163, #1043): the keychain on macOS, else 0600 files; which persona used which, never a value.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
@@ -12,7 +10,6 @@ use serde::{Deserialize, Serialize};
 pub use shed_secrets::WAIT;
 use shed_secrets::{Error, Place, Secret, Store};
 
-/// The code-signing identity every install signs cooee with (q1261): an Apple-issued one, whose team the keychain keeps the item for (a self-signed one ties it to one build).
 pub(crate) const IDENTITY: &str = "Apple Development";
 
 fn store(data: &Path) -> Store {

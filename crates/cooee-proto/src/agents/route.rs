@@ -1,5 +1,3 @@
-//! What an agent is for, how Chief may reach it (#802) and who may ask it (#1000).
-
 use serde::{Deserialize, Serialize};
 
 /// What an agent is for, as Chief's routing tool lists it: a few words and one "use me for …" line.

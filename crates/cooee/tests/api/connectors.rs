@@ -1,5 +1,3 @@
-//! The connectors: the sheet, adding and removing a catalogue entry, the sign-in calls, and the open callback.
-
 use cooee_core::api::{ConnectorAdded, ConnectorsSheet, Said};
 use serde_json::json;
 
@@ -126,13 +124,11 @@ fn a_custom_mcp_url_is_added_listed_and_validated() {
             reviewed: false,
         }
     );
-    // Adding the same URL again is idempotent.
     let again: ConnectorAdded = cooee.post(
         "/connectors",
         &json!({ "url": "https://mcp.example.com/mcp" }),
     );
-    assert_eq!(again, added);
-    // A second URL on the same host disambiguates its generated name and uses SSE transport for `/sse`.
+    assert_eq!(again, added, "adding the same URL again is idempotent");
     let second: ConnectorAdded = cooee.post(
         "/connectors",
         &json!({ "url": "https://mcp.example.com/sse" }),
@@ -142,7 +138,8 @@ fn a_custom_mcp_url_is_added_listed_and_validated() {
         ConnectorAdded {
             name: "mcp-example-com-2".to_owned(),
             reviewed: false,
-        }
+        },
+        "a second URL on the same host gets its own name"
     );
     let sheet: ConnectorsSheet = cooee.typed("/connectors");
     let first = sheet
@@ -159,7 +156,6 @@ fn a_custom_mcp_url_is_added_listed_and_validated() {
         ),
         ("typed", "mcp.example.com", "none", false)
     );
-    // Plain HTTP on a non-localhost host is refused.
     let bad = cooee.send(
         "POST",
         "/connectors",
@@ -168,7 +164,6 @@ fn a_custom_mcp_url_is_added_listed_and_validated() {
     );
     assert_eq!(bad.status, 400, "{}", bad.text());
     assert!(bad.text().contains("https URL"), "{}", bad.text());
-    // Cleanup via DELETE works for custom URL connectors too.
     let del = cooee.send("DELETE", "/connectors/mcp-example-com", &[], &json!({}));
     assert_eq!(del.status, 200, "{}", del.text());
 }

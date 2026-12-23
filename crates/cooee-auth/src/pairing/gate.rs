@@ -1,12 +1,8 @@
-//! Who gets in: only this cooee's own host names and origins, then a paired device, the open pairing calls, the pair
-//! screens or a new device's stream while its request is open.
-
 use std::net::IpAddr;
 
 use super::{COOKIE, Headers};
 use crate::{Device, Devices, Peek};
 
-/// The pair screens, which an unpaired device may draw.
 pub(crate) const PAIR: [&str; 2] = ["/screens/pair", "/screens/pair/action"];
 
 /// The calls that need no paired device.
@@ -50,15 +46,10 @@ pub fn ours(names: &[String], host: &str) -> bool {
 /// What the gate does with a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pass {
-    /// A call that needs no device.
     Open,
-    /// A paired device's.
     Paired(Device),
-    /// An unpaired device drawing the pair screens.
     Unpaired,
-    /// A new device following its open request (its claim).
     Asking(String),
-    /// Refused, with its HTTP status and the reason.
     Refused(u16, &'static str),
 }
 
@@ -81,7 +72,6 @@ pub fn pass(
     let open = OPEN.contains(&path) || path.starts_with("/mcp/agent/");
     let found = match h.jar(COOKIE).map(|t| devices.find(t, now)).transpose() {
         Ok(found) => found.flatten(),
-        // An open call still goes through; it is only not known as a paired device's.
         Err(_) if open => None,
         Err(e) => {
             crate::note!("cooee: devices: {e}");
@@ -89,7 +79,6 @@ pub fn pass(
         }
     };
     match found {
-        // An open call from a paired device is still that device's (its passkey challenge is kept apart).
         Some(d) if open => Pass::Paired(d),
         None if open => Pass::Open,
         Some(d) => Pass::Paired(d),

@@ -1,5 +1,3 @@
-//! A stage of live birds: poses, touches, moves and moods over time (port of `StageScene.swift`).
-
 use crate::catalog::BirdLook;
 use crate::curve::{PoseBlend, bird_curve, drift, eased, notice};
 use crate::frame::BirdFrame;
@@ -189,7 +187,6 @@ impl StageScene {
         }
     }
 
-    /// A pointer near the bird (stage half-size units), or `None` when it leaves.
     #[cfg(test)]
     pub(crate) fn notice(&mut self, point: Option<[f32; 2]>, id: &str, time: f32) {
         let Some(live) = self.index(id).and_then(|i| self.live.get_mut(i)) else {

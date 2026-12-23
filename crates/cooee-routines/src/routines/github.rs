@@ -52,7 +52,6 @@ impl Delivery {
         Ok(Self::fetched(guid.to_owned(), event.to_owned(), payload))
     }
 
-    /// A delivery read from GitHub's delivery log over TLS with the owner's token.
     #[must_use]
     pub(crate) const fn fetched(guid: String, event: String, payload: Value) -> Self {
         Self {
@@ -62,7 +61,6 @@ impl Delivery {
         }
     }
 
-    /// Its `X-GitHub-Delivery`.
     #[must_use]
     pub(crate) fn guid(&self) -> &str {
         &self.guid
@@ -187,8 +185,6 @@ impl Fields<'_> {
         }
     }
 
-    /// Whether `path`'s value is from outside, written by whoever opened the PR or commented (`pull_request.title`):
-    /// the prompt quotes it and says so.
     pub(super) fn untrusted(&self, path: &str) -> bool {
         let Self::Event(d) = self else {
             return false;
@@ -197,7 +193,6 @@ impl Fields<'_> {
         !matches!(path, "event" | "repo") && d.payload.pointer(&at).is_some_and(Value::is_string)
     }
 
-    /// What follows the prompt: a POST's untrusted body, or, when the prompt quoted an event's field, what those are.
     pub(super) fn data(&self, quoted: bool) -> String {
         match self {
             Self::Inbound(i) => i.data(),

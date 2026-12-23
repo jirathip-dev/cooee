@@ -1,5 +1,3 @@
-//! The move of an older install's `personas/`, `profiles/` and `routines.json` into `agents/` and `routines.toml` (`cooee config migrate`): planned as data, backed up, never deleting.
-
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -232,8 +230,6 @@ impl Plan {
     }
 
     /// Does it, logging each line as it goes: stages every file, commits them by renames (the routines files, then `agents/`), then the backups.
-    ///
-    /// A failure while staging leaves the install as it was; a rerun after a later failure never overwrites what was committed.
     pub fn apply(self, mut log: impl FnMut(&str)) -> io::Result<()> {
         if self.state != State::Old {
             self.lines().iter().for_each(|l| log(l));
@@ -266,7 +262,6 @@ impl Plan {
         Ok(())
     }
 
-    /// Where each written file outside `agents/` is staged: beside it, as `<name>.migrating`.
     fn loose(&self) -> Vec<(PathBuf, PathBuf)> {
         let agents = self.config.join("agents");
         self.steps

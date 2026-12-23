@@ -1,7 +1,3 @@
-//! The HTTP side's shared pieces: the [`AppState`] every route reads, [`ApiError`] (a plain-text body, `cooee-error:
-//! 1` when cooee itself said it), and the [`Json`] extractor and response, which cross the network through core's
-//! [`codec`] so no route names the wire format.
-
 use std::{convert::Infallible, future::ready, io, path::PathBuf, sync::Arc};
 
 use axum::{
@@ -23,7 +19,6 @@ use crate::{Hub, HubError, recipe::Data, turns::Turns};
 
 pub(crate) type Result<T, E = ApiError> = std::result::Result<T, E>;
 
-/// What every route reads.
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) hub: Arc<Hub>,
@@ -33,14 +28,11 @@ pub(crate) struct AppState {
     pub(crate) connectors: Arc<Connectors>,
     pub(crate) pairing: Arc<Pairing>,
     pub(crate) data: Arc<Data>,
-    /// Crash JSONL file path (`~/.local/state/cooee/crashes.jsonl`).
     pub(crate) crashes: PathBuf,
-    /// When this server started (Unix ms).
     pub(crate) started: u64,
 }
 
 impl AppState {
-    /// What a turn runs on.
     pub(crate) fn turns(&self) -> Turns {
         Turns {
             hub: Arc::clone(&self.hub),
@@ -49,7 +41,6 @@ impl AppState {
         }
     }
 
-    /// The paired devices.
     pub(crate) fn devices(&self) -> Devices {
         Devices::new(&self.data.0)
     }
@@ -67,7 +58,6 @@ impl FromRef<AppState> for Arc<Runner<Hub>> {
     }
 }
 
-/// A failed call: its status and plain-text reason.
 #[derive(Debug)]
 pub(crate) struct ApiError {
     status: StatusCode,
@@ -76,7 +66,6 @@ pub(crate) struct ApiError {
 }
 
 impl ApiError {
-    /// cooee's own refusal: the app shows `text` as is.
     pub(crate) fn said(status: StatusCode, text: impl Into<String>) -> Self {
         Self {
             status,
@@ -178,7 +167,6 @@ internal!(
     codec::CodecError
 );
 
-/// A typed body: decoded from a request and encoded into a response through core's codec.
 pub(crate) struct Json<T>(pub(crate) T);
 
 impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Json<T> {
@@ -220,7 +208,6 @@ pub(crate) fn now() -> u64 {
     crate::now()
 }
 
-/// A plain-text answer with `status` (cooee's own words).
 pub(crate) fn plain(status: u16, text: &str) -> Result<Response> {
     Ok(ApiError::said(StatusCode::from_u16(status)?, text).into_response())
 }
@@ -229,7 +216,6 @@ pub(crate) fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> 
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
-/// What pairing reads of `headers`.
 pub(crate) fn facts(headers: &HeaderMap) -> Headers<'_> {
     Headers {
         host: header(headers, "host"),
@@ -241,7 +227,6 @@ pub(crate) fn facts(headers: &HeaderMap) -> Headers<'_> {
     }
 }
 
-/// The `If-None-Match` tags, unquoted and without `W/`.
 pub(crate) fn if_none_match(headers: &HeaderMap) -> Vec<&str> {
     header(headers, "if-none-match").map_or_else(Vec::new, |m| {
         m.split(',')
@@ -254,7 +239,6 @@ pub(crate) fn if_none_match(headers: &HeaderMap) -> Vec<&str> {
     })
 }
 
-/// The paired device a request came from.
 #[derive(Clone)]
 pub(crate) struct Paired(pub(crate) Device);
 
@@ -279,7 +263,6 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for Paired {
     }
 }
 
-/// Runs `f` on the hub off the async runtime.
 pub(crate) async fn blocking<T: Send + 'static>(
     hub: &Arc<Hub>,
     f: impl FnOnce(&Hub) -> Result<T, HubError> + Send + 'static,
@@ -290,7 +273,6 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(|e| HubError::Refused(e.to_string()))?
 }
 
-/// Runs `f` off the async runtime.
 pub(crate) async fn off<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, HubError> + Send + 'static,
 ) -> Result<T, HubError> {
@@ -299,7 +281,6 @@ pub(crate) async fn off<T: Send + 'static>(
         .map_err(|e| HubError::Refused(e.to_string()))?
 }
 
-/// A hub call's answer: its value as a typed body, or its error.
 pub(crate) struct Answer<T>(pub(crate) Result<T, HubError>);
 
 impl<T: Serialize> IntoResponse for Answer<T> {
@@ -311,13 +292,11 @@ impl<T: Serialize> IntoResponse for Answer<T> {
     }
 }
 
-/// The bearer token of `headers`, or empty.
 pub(crate) fn bearer(headers: &HeaderMap) -> String {
     let token = header(headers, "authorization").and_then(|a| a.strip_prefix("Bearer "));
     token.unwrap_or_default().to_owned()
 }
 
-/// The inline media type (image or voice-note audio) of file `name`, if it is one.
 pub(crate) fn inline_media(name: &std::path::Path) -> Option<&'static str> {
     let ext = name
         .extension()
@@ -338,7 +317,6 @@ pub(crate) fn inline_media(name: &std::path::Path) -> Option<&'static str> {
     }
 }
 
-/// `r` with the larger body limit a thread's uploads need.
 pub(crate) fn threads(r: axum::Router<AppState>) -> axum::Router<AppState> {
     r.layer(axum::extract::DefaultBodyLimit::max(64 << 20))
 }

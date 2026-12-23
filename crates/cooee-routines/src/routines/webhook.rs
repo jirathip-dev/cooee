@@ -41,7 +41,6 @@ impl Webhook {
 }
 
 impl Routine {
-    /// Its silence alert at `now`, once per silence: the minutes since its last signed POST (else its making), when that is past its webhook's `silence` and it isn't paused.
     pub(crate) fn silence(&mut self, now: u64) -> Option<u64> {
         let Trigger::Webhook(Webhook {
             silence: Some(min), ..
@@ -57,7 +56,6 @@ impl Routine {
         Some(quiet / MINUTE)
     }
 
-    /// A signed POST at `now`: the minutes it was silent, when its silence alert went out.
     pub(crate) fn hear(&mut self, now: u64) -> Option<u64> {
         let quiet = now.saturating_sub(self.heard.unwrap_or(0).max(self.made_at));
         self.heard = Some(now);
@@ -93,7 +91,6 @@ impl Inbound {
         Ok(Self::from_body(key, body))
     }
 
-    /// Builds a verified inbound delivery, preserving whether the sender supplied an `Idempotency-Key`.
     #[must_use]
     pub(crate) fn from_body(key: &str, body: &[u8]) -> Self {
         let keyed = !key.is_empty();
@@ -152,8 +149,6 @@ impl Inbound {
         }
     }
 
-    /// The key of its run at `now`: its own key, or with no `Idempotency-Key` also the time, as the same body sent
-    /// again later is a run of its own, not one adopting the first.
     #[must_use]
     pub(crate) fn run_key(&self, now: u64) -> String {
         if self.keyed {

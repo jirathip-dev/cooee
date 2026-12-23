@@ -123,7 +123,6 @@ impl Hub {
                 .collect();
             let name = format!("{stamp}-{i}-{}", safe.trim_start_matches('.'));
             let path = dir.join(&name);
-            // Owner-only, so another user on this Mac can't read an attachment.
             cooee_core::write_private(&path, &f.data).map_err(|e| refused(&path, &e))?;
             names.push(name);
         }

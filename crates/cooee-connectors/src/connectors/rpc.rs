@@ -14,8 +14,7 @@ use crate::{
     mcp::{Pick, Server, error, only, unbatched},
 };
 
-/// One thread's JSON-RPC message to a remote server it was granted: who calls, through which pick, and the
-/// server's two hooks into the thread (the grant check again for a `tools/call`, and its cards).
+/// One thread's JSON-RPC message to a remote server it was granted: who calls, through which pick, and the server's two hooks into the thread (the grant check again for a `tools/call`, and its cards).
 pub struct Call<'a> {
     /// The thread.
     pub thread: &'a str,
@@ -70,9 +69,7 @@ impl Connectors {
         })
     }
 
-    /// Forwards thread `c`'s message `msg` to its remote server (or answers it as a built-in): a `tools/call` is
-    /// checked and, for a write, asked about first (a batch is refused, so none slips past); a `tools/list` keeps
-    /// only the pick's tools, never a never. A session no call used for half an hour is let go.
+    /// Forwards thread `c`'s message `msg` to its remote server (or answers it as a built-in): a `tools/call` is checked and, for a write, asked about first (a batch is refused, so none slips past).
     pub fn rpc(&self, c: &Call<'_>, msg: &Value, now: u64) -> Result<Vec<Value>, String> {
         if let Some(refused) = unbatched(msg) {
             return Ok(vec![refused]);

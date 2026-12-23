@@ -31,7 +31,6 @@ impl Default for History {
     }
 }
 
-/// The `[history]` of config text `toml`.
 #[cfg(test)]
 pub(crate) fn keys(toml: &str) -> Result<History, toml::de::Error> {
     #[derive(Default, Deserialize)]

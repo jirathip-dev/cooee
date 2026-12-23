@@ -1,7 +1,3 @@
-//! cooee's wire types: what the server, the app (`cooee-ffi`), the desktop and the birds all read and write, and the
-//! pure words and checks on them. No disk, network, crypto or SQLite lives here, so every client builds beside the
-//! runtime (`cooee-core`) instead of behind it.
-
 #![forbid(unsafe_code)]
 
 pub mod action;

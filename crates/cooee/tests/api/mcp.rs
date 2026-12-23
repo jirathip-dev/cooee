@@ -1,10 +1,7 @@
-//! `/mcp/agent/*`: open past the gate (no paired device), but each call needs its thread's MCP token.
-
 use serde_json::json;
 
 use crate::served;
 
-/// Each own tool's route and arguments it reads its token before.
 const TOOLS: [(&str, &str); 10] = [
     ("ask", r#"{"persona":"ada","message":"hi"}"#),
     ("mail", r#"{"list":true}"#),

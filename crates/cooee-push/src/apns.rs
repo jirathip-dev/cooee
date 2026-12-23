@@ -107,7 +107,6 @@ impl Push {
     }
 }
 
-/// Apple APNs hard limits: 64 bytes for `apns-collapse-id`, 4096 bytes for regular notification payloads.
 const MAX_APNS_COLLAPSE_ID_BYTES: usize = 64;
 const MAX_APNS_PAYLOAD_BYTES: usize = 4096;
 const MAX_TRIMMED_TITLE_BYTES: usize = 256;

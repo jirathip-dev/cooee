@@ -1,5 +1,3 @@
-//! A script routine's run (#691): its command under a time limit, its output posted, or its failure waking the agent.
-
 use std::{
     io::Read,
     os::unix::process::CommandExt,
@@ -21,7 +19,6 @@ const LIMIT: Duration = Duration::from_secs(30);
 
 const CAP: usize = 4000;
 
-/// How long a run waits, once its command has ended, for output something it left running still holds open.
 const GRACE: Duration = Duration::from_millis(500);
 
 #[derive(Debug)]
@@ -30,7 +27,6 @@ pub(super) struct Ran {
     said: String,
 }
 
-/// Reads `out` on its own thread, keeping its first bytes in the buffer it returns and saying when it closed.
 fn read(mut out: Option<ChildStdout>) -> (Arc<Mutex<Vec<u8>>>, Receiver<()>) {
     let (said, (tx, rx)) = (Arc::<Mutex<Vec<u8>>>::default(), mpsc::channel());
     let buf = Arc::clone(&said);
@@ -72,8 +68,6 @@ pub(super) fn exec(cmd: &str, limit: Duration) -> Result<Ran, String> {
             }
         }
     };
-    // Something the script left running (`daemon &`) can hold its output open long after it ends: the run waits a
-    // moment for the rest, then goes on with what it has, so it never holds the runner (and every tick) past its end.
     done.recv_timeout(GRACE).ok();
     let text =
         String::from_utf8_lossy(&said.lock().unwrap_or_else(PoisonError::into_inner)).into_owned();

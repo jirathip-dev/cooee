@@ -1,6 +1,3 @@
-//! Voice and attachment calls on [`CooeeClient`]: `POST /threads/{id}/send|queue` with `via: voice`,
-//! `GET /threads/{id}/files/{name}` for voice note playback, and `GET /speech` for the model/voice catalog.
-
 use cooee_proto::Via;
 use cooee_proto::api::{Message, Tag};
 use cooee_voice;
@@ -10,7 +7,6 @@ use super::threads::thread_path;
 use crate::voice::SpeechCatalog;
 use crate::{FfiError, runtime};
 
-/// Maximum downloaded attachment size (16 MiB) for voice note audio playback.
 const MAX_FILE_BYTES: usize = 16 << 20;
 
 fn safe_file_name(name: &str) -> Result<&str, FfiError> {

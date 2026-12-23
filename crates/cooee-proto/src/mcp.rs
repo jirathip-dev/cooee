@@ -1,5 +1,3 @@
-//! A persona's pick from the MCP registry (#56).
-
 use serde::{Deserialize, Serialize};
 
 /// A profile's pick (`[[mcp]]` in its file): a server, and the tools it may use (none: all).

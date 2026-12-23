@@ -1,5 +1,3 @@
-//! Legacy `ChatVoiceTests` and `CallPartsTests`, against the pure reducer.
-
 use super::*;
 use crate::{Via, action::Kind};
 

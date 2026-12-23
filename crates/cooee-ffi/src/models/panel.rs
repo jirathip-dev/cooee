@@ -1,5 +1,3 @@
-//! Typed Persona Panel, Persona Edit, Agent Picker, Routines, Skills and Memory models for Swift.
-
 use cooee_proto::PersonaBird;
 use cooee_proto::action::Kind;
 use cooee_proto::agents::{Agent, Role};
@@ -79,7 +77,6 @@ impl From<Agent> for PersonaDetail {
 }
 
 impl PersonaDetail {
-    /// Converts an edited persona back into core's [`Agent`] wire body for `PUT /personas/{id}` or `POST /personas`.
     #[must_use]
     pub(crate) fn into_agent(self) -> Agent {
         Agent {

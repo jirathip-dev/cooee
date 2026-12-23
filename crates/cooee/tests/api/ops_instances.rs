@@ -1,5 +1,3 @@
-//! End-to-end crash isolation across named instances while retaining the shared generic monitoring log.
-
 use std::{fs, net::TcpListener, path::Path, process::Command};
 
 use cooee_core::{api::Status, ops::CrashRecord};

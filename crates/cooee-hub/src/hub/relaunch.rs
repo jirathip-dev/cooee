@@ -81,7 +81,6 @@ impl Hub {
         let terminal = format!("cooee-{id}-{:x}", now());
         let session = self.start_terminal(id, (&terminal, folder), agent, recipe)?;
         let mut live = lock(&live);
-        // Starting took a while: a turn may have begun, or the thread moved or closed, meanwhile.
         if busy(&live) || live.meta.closed || live.meta.terminal != old {
             drop(live);
             self.discard(&terminal);

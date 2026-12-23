@@ -1,5 +1,3 @@
-//! Streaming reply arbitration, buffering, suppression, and per-reply playback ownership for [`TurnMachine`].
-
 use crate::spoken::SpokenLine;
 
 use super::machine::{ActiveReply, TurnCommand, TurnMachine};

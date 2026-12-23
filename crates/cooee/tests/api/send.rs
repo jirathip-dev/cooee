@@ -1,5 +1,3 @@
-//! `cooee send` against a served instance: it reaches the thread through `/api/v1` and `--wait` reads the reply.
-
 use std::{
     fs,
     process::{Command, Stdio},
@@ -13,7 +11,6 @@ use crate::{
     threads::{chat, create, eventually, item, yours},
 };
 
-/// Points the config at the port `cooee` was served on (it was written with `port = 0`).
 fn at_served_port(cooee: &Cooee) {
     let port = cooee.addr.rsplit(':').next().unwrap();
     let toml = fs::read_to_string(&cooee.config).unwrap();

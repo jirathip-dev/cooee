@@ -1,5 +1,3 @@
-//! The Secrets wire types: the saved names (never values), and the Face ID-guarded view, save and remove.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{pairing::Assertion, secrets::Listed};

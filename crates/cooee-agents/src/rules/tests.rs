@@ -1,5 +1,3 @@
-//! The rule book's matching, proposals and plain words.
-
 use std::path::{Path, PathBuf};
 
 use super::*;

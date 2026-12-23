@@ -1,5 +1,3 @@
-//! The book: listing, making (an agent's `create_routine`, a proposal for one that reaches outside), editing and deleting routines.
-
 use std::sync::{Arc, PoisonError};
 
 use super::{Host, Runner, now};
@@ -38,7 +36,7 @@ impl<H: Host> Runner<H> {
         Ok(done)
     }
 
-    /// `create_routine` by thread `id`'s agent (`token`: its MCP token): a schedule is stored, then its chat gets the `Created routine` line; a GitHub, webhook or script one only raises a card, and is stored when the owner approves it with Face ID.
+    /// `create_routine` by thread `id`'s agent (`token`: its MCP token): a schedule is stored, then its chat gets the `Created routine` line.
     pub fn create(
         self: &Arc<Self>,
         (id, token): (&str, &str),

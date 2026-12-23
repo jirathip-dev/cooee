@@ -1,6 +1,3 @@
-//! One persona asking another (`ask_persona`), without the hub: who may be asked, how deep asks may chain, the ask
-//! card each outcome draws and the words a reply, the owner's notes and a late reply come back in.
-
 use crate::{
     Body,
     agents::route::{Mode, WhoCanMessage},
@@ -45,8 +42,7 @@ pub fn card((target, name, message): (&str, &str, &str), thread: &str, outcome: 
     }
 }
 
-/// Whether `name` (who takes messages from `who`, working in `mode`) may be asked; `chief`: the asker is Chief,
-/// `asker`: the asker's persona exists. A `not_allowed` refusal also draws its card.
+/// Whether `name` (who takes messages from `who`, working in `mode`) may be asked; `chief`: the asker is Chief, `asker`: the asker's persona exists. A `not_allowed` refusal also draws its card.
 pub fn may_ask(
     name: &str,
     (who, mode): (WhoCanMessage, Option<Mode>),
@@ -84,7 +80,6 @@ pub fn depth(asked_by: &str, up: impl Fn(&str) -> String) -> usize {
     depth
 }
 
-/// Refuses an ask from a thread `depth` deep.
 #[cfg(test)]
 fn deep(depth: usize) -> Result<(), Refused> {
     if depth >= DEPTH {

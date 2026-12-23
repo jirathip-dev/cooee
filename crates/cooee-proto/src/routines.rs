@@ -1,5 +1,3 @@
-//! The routines' types a client or an agent's file names: a schedule, a daily cap, a routine's mark and its edit.
-
 mod cron;
 
 use serde::{Deserialize, Serialize};

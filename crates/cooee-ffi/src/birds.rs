@@ -1,12 +1,3 @@
-//! The birds for Swift: [`BirdStage`] draws `cooee-birds` onto the app's `CAMetalLayer`, [`BirdOffscreen`] draws
-//! to RGBA pixels (widgets, icons, the smoke tests). Swift owns the layer and the frame clock; every pixel comes
-//! from the one WGSL renderer, never a Swift Metal pipeline.
-//!
-//! [`BirdOffscreen`] is `async`: opening the GPU and reading an image back wait on it, so that runs on the bridge's
-//! blocking threads, never the caller's (the main actor). [`BirdStage`] is a frame's work and stays synchronous,
-//! like any Metal draw: its calls block until the frame is encoded and presented, so drive it from the render
-//! loop's thread, not from the main actor's other work.
-
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cooee_birds::{
@@ -18,8 +9,7 @@ use cooee_proto::{BirdMood, BirdSpecies};
 use crate::voice::BirdTouchKind;
 use crate::{FfiError, runtime};
 
-/// One frame's bird: which bird (species and colorway), its mood, the time into the mood, the voice level and the
-/// appearance.
+/// One frame's bird: which bird (species and colorway), its mood, the time into the mood, the voice level and the appearance.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct StageFrame {
     pub species: BirdSpecies,
@@ -70,8 +60,7 @@ pub struct BirdStage {
 
 #[uniffi::export]
 impl BirdStage {
-    /// A stage on the `CAMetalLayer` at address `layer` (`Unmanaged.passUnretained(layer).toOpaque()`), its
-    /// drawable `width`×`height` pixels. The surface retains the layer; `layer` must be a live `CAMetalLayer`.
+    /// A stage on the `CAMetalLayer` at address `layer` (`Unmanaged.passUnretained(layer).toOpaque()`), its drawable `width`×`height` pixels. The surface retains the layer; `layer` must be a live `CAMetalLayer`.
     #[uniffi::constructor]
     pub fn new(layer: u64, width: u32, height: u32) -> Result<Arc<Self>, FfiError> {
         let instance =
@@ -131,7 +120,6 @@ impl BirdStage {
     }
 }
 
-/// The surface on the `CAMetalLayer` at `layer`.
 #[cfg(target_vendor = "apple")]
 #[allow(
     unsafe_code,
@@ -149,8 +137,7 @@ fn layer_surface(
         });
     }
     let target = wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(ptr);
-    // SAFETY: Swift passes the address of a live `CAMetalLayer` (the constructor's contract); wgpu retains the
-    // layer for the surface's lifetime, so it outlives this call's borrow.
+    // SAFETY: Swift provides a live CAMetalLayer. wgpu retains it for the surface lifetime.
     unsafe { instance.create_surface_unsafe(target) }
         .map_err(|e| FfiError::Birds { why: e.to_string() })
 }
@@ -174,8 +161,7 @@ struct Offscreen {
 
 #[uniffi::export]
 impl BirdOffscreen {
-    /// A device for offscreen birds of at most `max_side` pixels a side (the GPU's own limit if that's lower):
-    /// a widget or icon asks for what it shows, so a wrong size can't read back hundreds of megabytes.
+    /// A device for offscreen birds of at most `max_side` pixels a side (the GPU's own limit if that's lower): a widget or icon asks for what it shows, so a wrong size can't read back hundreds of megabytes.
     #[uniffi::constructor]
     pub async fn new(max_side: u32) -> Result<Arc<Self>, FfiError> {
         runtime::off_thread(move || {

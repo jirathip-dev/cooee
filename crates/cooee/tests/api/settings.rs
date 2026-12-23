@@ -1,5 +1,3 @@
-//! Sign-ins and secrets: the accounts with their state, a login's calls, and the Face ID-guarded secrets.
-
 use cooee_core::{
     api::{Empty, SecretCall, SecretList, SignIn},
     logins::View,

@@ -1,5 +1,3 @@
-//! A persona's Rules and Skills wire types: each rule in plain words, the approval mode, and skill drafts and links.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

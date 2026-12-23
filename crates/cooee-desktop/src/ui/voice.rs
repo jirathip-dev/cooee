@@ -1,6 +1,3 @@
-//! Voice dictation (`mic`) and live persona call (`call`) driven by `cooee_voice::Voice` and macOS
-//! speech synthesis (`/usr/bin/say`) for spoken call replies.
-
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
@@ -53,13 +50,11 @@ impl VoiceUi {
         self.voice.call.is_some()
     }
 
-    /// Cancels an active dictation without sending.
     pub(crate) fn cancel_dictation(&mut self) {
         self.voice.dictation = None;
         self.dictation_started = None;
     }
 
-    /// Ends any active call and silences speech.
     pub(crate) fn end_call(&mut self) {
         if self.voice.call.is_some() {
             let effects = self.voice.reduce(VoiceEvent::End);
@@ -69,7 +64,6 @@ impl VoiceUi {
         }
     }
 
-    /// Polls whether `/usr/bin/say` finished speaking, returning `true` if call state changed.
     pub(crate) fn poll_speaker(&mut self) -> bool {
         let done = self
             .speaker
@@ -122,7 +116,6 @@ impl VoiceUi {
 }
 
 impl Desk {
-    /// Toggles composer dictation (`mic`): starts listening, or stops and sends any dictated text.
     pub(super) fn toggle_mic(&mut self, cx: &mut Context<Self>) {
         if self.chat.is_none() && self.new_chat.is_none() {
             self.error = Some("Pick a chat or click + before using the mic.".into());
@@ -148,7 +141,6 @@ impl Desk {
         cx.notify();
     }
 
-    /// Starts or toggles a live voice call on the open chat (`call`).
     pub(super) fn toggle_call(&mut self, cx: &mut Context<Self>) {
         let Some(chat) = self.chat.as_ref() else {
             self.error = Some("Pick a chat to start a call.".into());
@@ -167,7 +159,6 @@ impl Desk {
         cx.notify();
     }
 
-    /// Feeds an incoming thread item into the active call so agent replies are spoken aloud.
     pub(super) fn voice_on_item(&mut self, item: Item, cx: &mut Context<Self>) {
         if self.voice.in_call() {
             let effects = self.voice.voice.reduce(VoiceEvent::Item(Box::new(item)));
@@ -193,7 +184,6 @@ impl Desk {
         }
     }
 
-    /// Renders the live call banner above the chat when a call is active.
     pub(super) fn call_bar_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let call = self.voice.voice.call.as_ref()?;
         let p = self.palette;
@@ -279,7 +269,6 @@ impl Desk {
             )
     }
 
-    /// Renders the dictation status strip above the composer while `mic` is active.
     pub(super) fn dictation_bar_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.voice.dictating() {
             return None;

@@ -1,6 +1,3 @@
-//! Speech catalog and pick types shared by `GET /api/v1/speech`, `cooee-ffi`, and Apple Settings
-//! (port of legacy `Speech.swift` and `routes/speech.rs` validation, extended with TTS voices).
-
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};

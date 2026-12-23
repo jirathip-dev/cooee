@@ -1,14 +1,9 @@
-//! Formatting and APNs size-bounding helpers for inbound alert notifications.
-
 use super::{AlertBatch, AlertEvent, AlertPayload, GenericAlert};
 
-/// Maximum UTF-8 byte length for APNs `apns-collapse-id` tags (Apple's hard limit is 64 bytes).
 pub(super) const MAX_ALERT_TAG_BYTES: usize = 64;
 
-/// Maximum JSON-encoded byte budget for an alert notification title.
 pub(super) const MAX_ALERT_TITLE_BYTES: usize = 256;
 
-/// Maximum JSON-encoded byte budget for an alert notification body (keeps APNs payload well under 4 KiB).
 pub(super) const MAX_ALERT_BODY_BYTES: usize = 1024;
 
 const HASH_SUFFIX_LEN: usize = 8;
@@ -41,8 +36,6 @@ pub(super) fn payload_tag(payload: &AlertPayload) -> String {
     bound_tag(&raw)
 }
 
-/// Bounds `raw` to `<= MAX_ALERT_TAG_BYTES` UTF-8 bytes and strips HTTP header control chars.
-/// Long tags keep a UTF-8 prefix plus `-<8-hex-sha256>` so distinct long sources stay distinct.
 pub(super) fn bound_tag(raw: &str) -> String {
     let clean: String = raw
         .chars()
@@ -58,7 +51,6 @@ pub(super) fn bound_tag(raw: &str) -> String {
     format!("{prefix}-{suffix}")
 }
 
-/// Bounds `raw` so both its UTF-8 length and its JSON-escaped length stay `<= max_bytes`.
 pub(super) fn bound_text(raw: &str, max_bytes: usize) -> String {
     let mut used = 0usize;
     let mut fits = true;

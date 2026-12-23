@@ -1,6 +1,3 @@
-//! Starting a thread (`POST /api/v1/threads`) and answering an approval: the request bodies, their serde names and
-//! defaults exactly as the legacy server read them.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -86,8 +83,7 @@ pub struct Start {
     pub files: Vec<File>,
 }
 
-/// The owner's answer to an approval card: its item, the option picked, a value (a secret, a thread) and, when the
-/// option needs Face ID, the passkey's assertion.
+/// The owner's answer to an approval card: its item, the option picked, a value (a secret, a thread) and, when the option needs Face ID, the passkey's assertion.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Approve {
     /// The approval's item id.

@@ -1,5 +1,3 @@
-//! Whisper tokenizer repo resolution and local presence checks for offline `WhisperKit` inference.
-
 use std::fs;
 use std::path::Path;
 
@@ -27,9 +25,7 @@ pub fn has_local_tokenizer_files(dir: &Path) -> bool {
         .all(|name| fs::metadata(dir.join(name)).is_ok_and(|meta| meta.is_file() && meta.len() > 0))
 }
 
-/// Resolves the `OpenAI` Hugging Face tokenizer repository (`openai/whisper-*`) for a downloaded
-/// `WhisperKit` variant using `config.json` dimensions first (matching `WhisperKit`'s
-/// `ModelUtilities.detectVariant`) and falling back to the variant folder name.
+/// Resolves the `OpenAI` Hugging Face tokenizer repository (`openai/whisper-*`) for a downloaded `WhisperKit` variant using `config.json` dimensions first (matching `WhisperKit`'s `ModelUtilities.detectVariant`) and falling back to the variant folder name.
 #[must_use]
 pub fn infer_tokenizer_repo(variant_name: &str, model_dir: &Path) -> &'static str {
     if let Some(repo) = infer_from_config(&model_dir.join("config.json")) {

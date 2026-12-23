@@ -87,8 +87,6 @@ fn check_call((thread, server): (&str, &str), msg: &Value) -> Result<(), String>
     .map(drop)
 }
 
-/// Runs command server `g` for the agent's lines on `input`, its answers to `out`: a `tools/list` answer keeps only
-/// the allowed tools, a `tools/call` runs only once `check` passes.
 pub(super) fn run<W: Write + Send + 'static>(
     g: &Child,
     input: impl BufRead,

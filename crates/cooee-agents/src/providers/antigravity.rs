@@ -1,4 +1,3 @@
-//! Google Antigravity (`antigravity-acp`), cooee's Gemini provider.
 
 use std::sync::Arc;
 

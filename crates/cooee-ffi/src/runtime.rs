@@ -1,10 +1,3 @@
-//! The bridge's own tokio runtime: every request and stream runs on it, so Swift's `async` calls just await a
-//! handle and never need a Rust executor of their own.
-//!
-//! A call's work is aborted when its awaiting future is dropped (Swift cancelled the task), so nothing it does
-//! outlives the call. A stream's listener call runs in [`blocking`], so a Swift listener that blocks hands its
-//! worker over instead of stalling every other request and stream.
-
 use std::{future::Future, sync::OnceLock};
 
 use tokio::runtime::{Builder, Runtime};
@@ -27,7 +20,6 @@ fn runtime() -> Result<&'static Runtime, FfiError> {
         .map_err(|why| FfiError::Local { why: why.clone() })
 }
 
-/// Spawns `work` on the runtime.
 pub(crate) fn spawn<F>(work: F) -> Result<JoinHandle<F::Output>, FfiError>
 where
     F: Future + Send + 'static,
@@ -36,7 +28,6 @@ where
     Ok(runtime()?.spawn(work))
 }
 
-/// Aborts its task when dropped: the future awaiting it went away.
 struct AbortOnDrop(AbortHandle);
 
 impl Drop for AbortOnDrop {
@@ -45,8 +36,6 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Runs `work` on the runtime and awaits it from any executor (Swift's, a test's); dropping the returned future
-/// aborts `work` at its next `.await`.
 pub(crate) async fn run<T, F>(work: F) -> Result<T, FfiError>
 where
     F: Future<Output = Result<T, FfiError>> + Send + 'static,
@@ -59,8 +48,6 @@ where
         .map_err(|e| FfiError::Local { why: e.to_string() })?
 }
 
-/// Runs `f`, which blocks (the GPU), on the runtime's blocking threads and awaits it from any executor: the caller's
-/// thread never waits on it. Dropping the future stops waiting; `f` itself runs to the end.
 pub(crate) async fn off_thread<T, F>(f: F) -> Result<T, FfiError>
 where
     F: FnOnce() -> Result<T, FfiError> + Send + 'static,
@@ -74,8 +61,6 @@ where
     .await
 }
 
-/// Runs `f`, which may block (a Swift listener), handing this runtime worker's other tasks to a fresh thread while it
-/// does. Off the runtime it just runs `f`.
 pub(crate) fn blocking<R>(f: impl FnOnce() -> R) -> R {
     tokio::task::block_in_place(f)
 }
@@ -132,7 +117,6 @@ mod tests {
     fn a_blocked_listener_doesnt_stall_the_runtime() {
         let (entered_tx, entered_rx) = mpsc::channel();
         let release = Arc::new((Mutex::new(false), Condvar::new()));
-        // Block more listener calls than there are workers, then ask for more work.
         let blocked: Vec<_> = (0..4)
             .map(|_| {
                 let entered_tx = entered_tx.clone();

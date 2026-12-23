@@ -1,7 +1,3 @@
-//! The paired devices of one data folder (`devices.json`, 0600, only hashes on disk): a 6-digit code, a new device's
-//! request a paired one (or `cooee pair approve` on this Mac) answers by check word, and the passkeys that sign a device
-//! back in and approve new ones.
-
 use std::{
     fs, io,
     os::unix::fs::MetadataExt,
@@ -62,10 +58,8 @@ struct Request {
     answer: Option<(bool, String)>,
 }
 
-/// The requests that may wait for an answer at once (another is refused until one is answered, cancelled or runs out).
 pub(crate) const REQUESTS: usize = 4;
 
-/// How long a request holds, in milliseconds.
 pub(crate) const ASK_TTL: u64 = 5 * 60 * 1000;
 
 /// What a new device's claim finds: its request gone (expired, cancelled or never made), still waiting, declined (by which device), or its token.

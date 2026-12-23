@@ -2,8 +2,6 @@ use std::{fs, io, path::Path};
 
 use super::{Server, var};
 
-/// Config `text` with its `mcp` entries (`[[mcp]]` tables and their subtables, or an inline `mcp = [..]`) replaced by
-/// `tables`, every other line kept; text that isn't TOML is an error, so nothing in it is lost.
 pub(super) fn with_tables(text: &str, tables: &[String]) -> io::Result<String> {
     let mut doc: toml_edit::DocumentMut = text
         .parse()

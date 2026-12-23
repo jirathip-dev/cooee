@@ -1,7 +1,3 @@
-//! Composer v2's pill (`composer-v2`'s Mac frames): `+` (menu with Attach file and commands), attached file chips,
-//! the growing field, the slash list and `/model` picker above it, and interactive `mic` / `call` controls (becoming
-//! Send while there is text or attachments). Keys also route to a focused Secret card input when active.
-
 mod popovers;
 
 use cooee_proto::Via;
@@ -157,7 +153,6 @@ impl Desk {
         }
     }
 
-    /// Return's work: a command runs, a message is sent, or the draft stays intact if no chat is selected.
     fn submit(&mut self, cx: &mut Context<Self>) {
         let has_chat = self.chat.is_some();
         let has_new = self.new_chat.is_some();

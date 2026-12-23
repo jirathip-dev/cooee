@@ -1,5 +1,3 @@
-//! A provider's login as Settings › Sign-ins follows it.
-
 use serde::{Deserialize, Serialize};
 
 use crate::shed_proto::Account;

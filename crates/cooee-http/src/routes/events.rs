@@ -1,8 +1,3 @@
-//! The typed SSE streams: a thread's page events (`/threads/{id}/events`, replayed after `Last-Event-ID` or
-//! `?since=`; a too-old cursor gets one `reset` and the stream ends) and the home stream (`/events`, also at the
-//! legacy `/home/events`) of `changed`. Each event's name is [`StreamEvent::name`] and its data
-//! [`StreamEvent::data`], through core's codec; the legacy blocks `/stream` is gone.
-
 use std::{convert::Infallible, sync::Arc};
 
 use axum::{

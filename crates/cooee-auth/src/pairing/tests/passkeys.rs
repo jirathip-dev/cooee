@@ -1,5 +1,3 @@
-//! The passkey ceremonies: saving a key, signing back in, a forged or unknown key, and each check a ceremony makes.
-
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use p256::{
     SecretKey,
@@ -10,7 +8,6 @@ use sha2::Sha256;
 
 use super::*;
 
-/// A fake platform authenticator: one P-256 passkey signing for [`HOST`], as legacy's tests/support/passkey.rs.
 pub(super) struct Authenticator {
     key: SigningKey,
     id: String,
@@ -200,7 +197,6 @@ fn terminal_unlock_needs_a_passkey_is_per_device_and_expires_after_ten_idle_minu
     assert!(!p.terminal_open(&dev_a.id, 3));
     assert!(!p.touch_terminal(&dev_a.id, 3));
 
-    // Unknown passkey fails and keeps the device locked.
     let bad = Authenticator::new(12).get(&p.owned_challenge(3).unwrap());
     assert!(
         p.unlock_terminal(&d, &h, &dev_a.id, &bad, 3)
@@ -209,7 +205,6 @@ fn terminal_unlock_needs_a_passkey_is_per_device_and_expires_after_ten_idle_minu
     );
     assert!(!p.terminal_open(&dev_a.id, 3));
 
-    // Valid passkey unlocks device A only, not device B.
     let good = key.get(&p.owned_challenge(10).unwrap());
     assert_eq!(
         p.unlock_terminal(&d, &h, &dev_a.id, &good, 10).unwrap(),
@@ -218,12 +213,10 @@ fn terminal_unlock_needs_a_passkey_is_per_device_and_expires_after_ten_idle_minu
     assert!(p.terminal_open(&dev_a.id, 10));
     assert!(!p.terminal_open(&dev_b.id, 10));
 
-    // Activity refreshes the 10-minute idle deadline.
     let mid = 10 + TERMINAL_IDLE / 2;
     assert!(p.touch_terminal(&dev_a.id, mid));
     assert!(p.terminal_open(&dev_a.id, mid + TERMINAL_IDLE - 1));
 
-    // Ten idle minutes lock the terminal until a fresh passkey unlocks it again.
     let expired = mid + TERMINAL_IDLE;
     assert!(!p.terminal_open(&dev_a.id, expired));
     assert!(!p.touch_terminal(&dev_a.id, expired));

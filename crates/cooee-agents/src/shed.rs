@@ -1,5 +1,3 @@
-//! shed: cooee's one client of its terminals and ACP agents (never installs, updates or restarts shed).
-
 use std::{
     collections::BTreeMap,
     fmt,

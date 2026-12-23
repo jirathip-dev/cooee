@@ -1,5 +1,3 @@
-//! Security, codesign, atomic swap, rollback, startup-ack, and crash-recovery tests.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,3 @@
-//! The threads: start, list, Home, a thread's page (and its `ETag`), its live extras, files and search.
-
 use std::{sync::mpsc, time::Duration};
 
 use cooee_core::{

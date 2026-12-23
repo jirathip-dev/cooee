@@ -1,5 +1,3 @@
-//! A new bird hatching from its egg (port of `BirdHatch.swift`).
-
 use crate::curve::{bird_curve::bump, eased};
 use crate::frame::BirdFrame;
 use serde::{Deserialize, Serialize};
@@ -25,7 +23,6 @@ const SINK: f32 = 2.2;
 impl Hatch {
     pub(crate) const SECONDS: f32 = 2.5;
     pub(crate) const POP: f32 = 1.6;
-    /// Each beat and the second it lands on.
     pub(crate) const BEATS: [(f32, HatchBeat); 8] = [
         (0.15, HatchBeat::Wobble),
         (0.45, HatchBeat::Wobble),
@@ -37,7 +34,6 @@ impl Hatch {
         (2.3, HatchBeat::Blink),
     ];
 
-    /// The beats landing in `(after, upto]` seconds, so a frame loop can fire each one once.
     #[cfg(test)]
     #[must_use]
     fn beats_between(after: f32, upto: f32) -> Vec<HatchBeat> {

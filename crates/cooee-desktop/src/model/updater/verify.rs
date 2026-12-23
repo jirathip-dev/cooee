@@ -1,5 +1,3 @@
-//! SHA-256 checksum and tar archive path-traversal verification for the pure-Rust updater.
-
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
@@ -13,13 +11,11 @@ use super::{APP_BUNDLE_NAME, SHA256SUMS_ASSET};
 
 const HASH_BUF_LEN: usize = 64 * 1024;
 
-/// Computes lowercase hex SHA-256 of an in-memory byte slice.
 #[must_use]
 pub(crate) fn sha256_hex(data: &[u8]) -> String {
     encode_hex(&Sha256::digest(data))
 }
 
-/// Streams a file from disk and returns its lowercase hex SHA-256 digest.
 pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file =
         fs::File::open(path).map_err(|e| format!("opening {} for SHA-256: {e}", path.display()))?;
@@ -47,7 +43,6 @@ fn encode_hex(bytes: &[u8]) -> String {
     out
 }
 
-/// Parses `SHA256SUMS` lines (`<64-hex>  <name>` or `<64-hex> *<name>`) into `(hex_lower, name)`.
 #[must_use]
 pub(crate) fn parse_sha256sums(text: &str) -> Vec<(String, String)> {
     text.lines()
@@ -69,7 +64,6 @@ fn expected_sha256(sums_text: &str, asset_name: &str) -> Result<String, String> 
         .ok_or_else(|| format!("{SHA256SUMS_ASSET} has no entry for {normalized}"))
 }
 
-/// Verifies a downloaded file at `path` against `asset_name`'s digest in `SHA256SUMS`.
 pub(crate) fn verify_sha256sums_file(
     sums_text: &str,
     asset_name: &str,
@@ -85,7 +79,6 @@ pub(crate) fn verify_sha256sums_file(
     Ok(())
 }
 
-/// Verifies in-memory `data` against `asset_name`'s digest in `SHA256SUMS`.
 #[cfg(test)]
 pub(crate) fn verify_sha256sums_bytes(
     sums_text: &str,
@@ -102,7 +95,6 @@ pub(crate) fn verify_sha256sums_bytes(
     Ok(())
 }
 
-/// Validates every entry listed by `tar -tzf` to prevent path traversal or stray files outside `Cooee.app`.
 pub(crate) fn validate_tar_entries(listing: &str) -> Result<(), String> {
     let mut count = 0usize;
     for raw in listing.lines() {
@@ -140,7 +132,6 @@ pub(crate) fn validate_tar_entries(listing: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `tar -tzf` and returns the listing for path validation.
 pub(crate) fn list_tar_entries(tarball: &Path) -> io::Result<String> {
     let out = Command::new("/usr/bin/tar")
         .arg("-tzf")

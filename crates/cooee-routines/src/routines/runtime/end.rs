@@ -1,5 +1,3 @@
-//! Ending routines: an agent's `stop_routine`, the owner's answer to a keep-running card, and a routine's trigger and end in words.
-
 use super::{Host, Runner};
 use crate::{
     Body,

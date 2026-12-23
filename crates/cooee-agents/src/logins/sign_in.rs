@@ -1,5 +1,3 @@
-//! A provider's login terminal: started on shed, watched, typed into, ended, and its account read back.
-
 use std::{sync::Arc, thread, time::Duration};
 
 use crate::{
@@ -10,7 +8,6 @@ use crate::{
 
 use super::{Login, LoginError, Logins, View, lock};
 
-/// How long a login terminal may run, in seconds (shed ends it then).
 pub(crate) const LOGIN_TIMEOUT: f64 = 600.0;
 
 const DEFAULT: &str = "default";

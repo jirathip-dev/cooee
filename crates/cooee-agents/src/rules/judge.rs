@@ -1,5 +1,3 @@
-//! A session's verdict on an action: the persona's mode, as its provider can keep it, then its rules.
-
 use std::path::Path;
 
 use super::{Rules, Verdict};

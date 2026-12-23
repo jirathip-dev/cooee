@@ -1,5 +1,3 @@
-//! Observability end-to-end: root `GET /status` heartbeat, `crashes.jsonl`, and signed `POST /hooks/alerts`.
-
 use std::{
     fs,
     io::{Read, Write},

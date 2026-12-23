@@ -1,5 +1,3 @@
-//! A heartbeat run (#498, #897): its prompt, its outcome's stall count, its keep-running card and its row in Settings › routines.
-
 use std::sync::Arc;
 
 use crate::api::RoutineRow;

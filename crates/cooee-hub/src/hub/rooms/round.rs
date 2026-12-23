@@ -1,5 +1,3 @@
-//! A room's round (#155): the owner's message, each member's turn, its reply, a stop and the deadline.
-
 use std::sync::{Arc, Mutex};
 
 use cooee_core::{

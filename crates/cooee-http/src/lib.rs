@@ -1,6 +1,3 @@
-//! cooee's typed `/api/v1` over the hub: the routes, the gate in front of them, the wire's shared pieces, and the
-//! crash log `/status` reports.
-
 #![forbid(unsafe_code)]
 
 pub mod crash;

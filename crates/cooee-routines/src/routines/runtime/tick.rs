@@ -1,5 +1,3 @@
-//! The tick: ending what ended, silence alerts, each due time run once; and what a run's outcome does to its routine.
-
 use std::sync::{Arc, PoisonError};
 
 use super::{Host, Launch, Runner, alert};
@@ -161,7 +159,6 @@ impl<H: Host> Runner<H> {
     }
 }
 
-/// The chat a routine's notes and cards go to: its own, else the one that made it.
 pub(super) fn chat(r: &Routine) -> &str {
     match &r.place {
         Place::Chat { thread } => thread,

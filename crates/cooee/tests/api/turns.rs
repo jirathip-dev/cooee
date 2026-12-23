@@ -1,5 +1,3 @@
-//! A thread's turns: send, the queue, stop and close, retry/restart/forget, an approval card, reactions and reads.
-
 use cooee_core::{Body, Item, Queued};
 use serde_json::json;
 

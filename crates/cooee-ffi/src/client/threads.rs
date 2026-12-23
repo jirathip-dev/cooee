@@ -1,7 +1,3 @@
-//! A paired client's chat calls (port of the legacy `Home`, `Threads`, `Sending` and `Cards` endpoints): Sessions,
-//! a thread's page, starting a chat, sending or queueing a message, taking one back or sending it now, stopping the
-//! turn, answering a card, and marking what was read.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use cooee_proto::api::{
     Approve, Challenge, Created, Empty, File, Home, Message, ModelPick, QueuedRef, ReadMark, Slice,
@@ -14,7 +10,6 @@ use super::{Conn, CooeeClient};
 use crate::models::{ChatItem, QueuedMessage, Sessions, ThreadPage};
 use crate::{FfiError, runtime};
 
-/// A thread id as a path segment: ASCII letters, digits, `-`, `_` and `.` (never empty or leading `.`).
 pub(crate) fn thread_path(id: &str, rest: &str) -> Result<String, FfiError> {
     let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
     if id.is_empty() || id.starts_with('.') || !id.chars().all(fits) {
@@ -109,8 +104,7 @@ impl CooeeClient {
         .await
     }
 
-    /// `POST /threads`: a new chat with `persona` (empty: a plain `agent` thread), its first message keyed
-    /// `random_id`; answers its id.
+    /// `POST /threads`: a new chat with `persona` (empty: a plain `agent` thread), its first message keyed `random_id`; answers its id.
     pub async fn start(
         &self,
         persona: String,
@@ -213,8 +207,7 @@ impl CooeeClient {
         unit_call(self.conn.clone(), "/passkeys".into(), passkey).await
     }
 
-    /// `POST /threads/{id}/approve`: answers card `item` with `option` (and a secret's or a thread pick's `value`,
-    /// plus a Face ID passkey `Assertion` when the option requires proof).
+    /// `POST /threads/{id}/approve`: answers card `item` with `option` (and a secret's or a thread pick's `value`, plus a Face ID passkey `Assertion` when the option requires proof).
     pub async fn answer(
         &self,
         thread: String,
@@ -239,8 +232,7 @@ impl CooeeClient {
         unit_call(self.conn.clone(), path, ReadMark { item }).await
     }
 
-    /// `POST /threads/{id}/model`: switches the thread's model and, when given, its effort (empty: default; `None`
-    /// keeps the thread's saved effort); answers the note item.
+    /// `POST /threads/{id}/model`: switches the thread's model and, when given, its effort (empty: default; `None` keeps the thread's saved effort); answers the note item.
     pub async fn pick_model(
         &self,
         thread: String,

@@ -37,8 +37,6 @@ impl Setup {
         })
     }
 
-    /// The `--yes` pre-check: reads the config and its folders as [`Self::chief`] will (the config step only adds
-    /// `port` and `allowed_hosts`), so what fails here would fail there, before anything was changed.
     pub(super) fn chief_flags(&self, path: &Path) -> Result<(), String> {
         if !self.yes || self.chief_agent.is_some() {
             return Ok(());
@@ -110,7 +108,6 @@ impl Setup {
     }
 }
 
-/// Where Chief lives: the config's folder, and the data folder it names (else the instance's default).
 fn folders<'a>(config: &Config, path: &'a Path) -> Result<(&'a Path, PathBuf), String> {
     let data = config.data_dir().ok_or("chief: no data folder")?;
     Ok((path.parent().unwrap_or(path), data))

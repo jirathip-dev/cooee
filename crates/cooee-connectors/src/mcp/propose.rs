@@ -48,8 +48,7 @@ impl Proposal {
         }
     }
 
-    /// Its card's line (`add MCP server web (stdio): why`), its exact command or URL, and the server, once it checks
-    /// and `registry` has none of its name; nothing runs.
+    /// Its card's line (`add MCP server web (stdio): why`), its exact command or URL, and the server, once it checks and `registry` has none of its name; nothing runs.
     pub fn checked(self, registry: &[Server]) -> Result<(String, String, Server), String> {
         let why: String = self.why.trim().chars().take(300).collect();
         let s = self.server();
@@ -63,8 +62,7 @@ impl Proposal {
     }
 }
 
-/// A proposal's approval item: `tool`, its form (`mcp`, `routine`, `tool`, `keep`) and detail, and its `options`
-/// as `(id, name)`; Approve (`mcp`, `routine`) needs Face ID ([`crate::Item::proof`]).
+/// A proposal's approval item: `tool`, its form (`mcp`, `routine`, `tool`, `keep`) and detail, and its `options` as `(id, name)`; Approve (`mcp`, `routine`) needs Face ID ([`crate::Item::proof`]).
 #[must_use]
 pub fn card((tool, form, detail): (String, &str, String), options: &[(&str, &str)]) -> Body {
     let option = |(o, name): &(&str, &str)| ApprovalOption {
@@ -85,9 +83,7 @@ pub fn card((tool, form, detail): (String, &str, String), options: &[(&str, &str
     }
 }
 
-/// The MCP servers a thread's agent launches with: cooee's own, then each picked server through `exe`'s proxy, all
-/// reaching cooee at `url` with the thread's token; a picked server that is off, or whose references don't
-/// resolve, refuses the launch.
+/// The MCP servers a thread's agent launches with: cooee's own, then each picked server through `exe`'s proxy, all reaching cooee at `url` with the thread's token.
 pub fn entries(
     (thread, url, exe): (&str, &str, &str),
     (servers, picked): (&[Server], &[String]),

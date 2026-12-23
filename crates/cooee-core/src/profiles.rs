@@ -1,5 +1,3 @@
-//! Agent profiles (`profiles/*.toml`), the shape personas had before `agents/` (#56, #76): read to migrate them.
-
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},

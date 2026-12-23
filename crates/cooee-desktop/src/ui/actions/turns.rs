@@ -1,6 +1,3 @@
-//! Turn actions: sending or queueing messages with attachments, starting new chats, stopping turns,
-//! picking models (`/model`), and queue actions (`send now` / `remove`).
-
 use cooee_proto::Via;
 use cooee_proto::api::{Created, File, Message, ModelPick, QueuedRef, Start, Tag};
 use gpui::Context;
@@ -11,7 +8,6 @@ use super::super::link::{random_id, segment};
 use crate::model::composer::AttachedFile;
 
 impl Desk {
-    /// Sends `text` and `files` to the open chat (queued behind a working turn), or starts the new chat.
     pub(in crate::ui) fn send(
         &mut self,
         text: String,
@@ -104,7 +100,6 @@ impl Desk {
         );
     }
 
-    /// A post to the open chat's `route` with `body`, its answer ignored (the stream shows what changed).
     pub(in crate::ui) fn post<B: serde::Serialize + Send + Sync + 'static>(
         &mut self,
         route: &str,
@@ -126,7 +121,6 @@ impl Desk {
         self.post("cancel", (), cx);
     }
 
-    /// Picks `model` for the open chat (`POST /threads/{id}/model`; empty resets to agent default).
     pub(in crate::ui) fn pick_model(&mut self, model: String, cx: &mut Context<Self>) {
         self.model_picker = None;
         self.post(
@@ -139,7 +133,6 @@ impl Desk {
         );
     }
 
-    /// Opens the inline model picker populated from `GET /models`.
     pub(in crate::ui) fn open_model_picker(&mut self, cx: &mut Context<Self>) {
         self.composer_menu = false;
         self.call(
@@ -152,7 +145,6 @@ impl Desk {
         );
     }
 
-    /// The queue's **send now** (`steer`) or **remove** (`unqueue`).
     pub(in crate::ui) fn requeue(&mut self, random_id: String, now: bool, cx: &mut Context<Self>) {
         self.post(
             if now { "steer" } else { "unqueue" },

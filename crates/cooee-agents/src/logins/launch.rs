@@ -1,5 +1,3 @@
-//! What a persona's session launches with: its account, settings, variables, efforts and model (#503, #909, #928).
-
 use std::{fs, path::Path};
 
 use crate::{

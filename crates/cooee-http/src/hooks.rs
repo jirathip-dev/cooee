@@ -1,7 +1,3 @@
-//! `[hooks] bind`'s own listener (legacy `routines/hooks.rs`): `POST /hooks/github`, `POST /hooks/in/{id}`,
-//! `POST /hooks/mail/{persona}` and `POST /hooks/alerts`, each signed and answered by core's routines runner;
-//! no gate, no devices, no other route, so the public webhook URL reaches nothing else.
-
 use std::sync::Arc;
 
 use axum::{

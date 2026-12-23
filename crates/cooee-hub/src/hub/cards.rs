@@ -155,8 +155,7 @@ impl Hub {
         Ok(item)
     }
 
-    /// The owner's model and effort for thread `id` (#553 row 34): kept on the thread and said in it; they apply from the agent's next start.
-    /// `effort: None` keeps the thread's saved effort.
+    /// The owner's model and effort for thread `id` (#553 row 34): kept on the thread and said in it, `None` keeping its saved effort; they apply from the agent's next start.
     pub fn pick(&self, id: &str, model: &str, effort: Option<&str>) -> Result<Item, HubError> {
         let live = self.live(id)?;
         let mut live = lock(&live);

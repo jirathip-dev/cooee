@@ -1,14 +1,11 @@
-//! Pure clock-driven voice call turn reducer: VAD edges, pause timers, barge-in, pending-take
-//! tracking, and delegation of streaming reply arbitration to [`super::reply`].
-
 use crate::spoken::{SentenceStream, SpokenLine, VoiceEngine};
 
-/// Snapshot of a voice v2 call turn machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "explicit orthogonal flags matching VoiceTurn.State"
 )]
+/// Snapshot of a voice v2 call turn machine.
 pub struct TurnSnapshot {
     pub wait_ms: u32,
     pub speaking: bool,

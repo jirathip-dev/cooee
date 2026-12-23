@@ -1,5 +1,3 @@
-//! The gate: this cooee's own names and origins, then a paired device, the open calls, the pair screens or a request.
-
 use std::net::{IpAddr, Ipv4Addr};
 
 use super::*;

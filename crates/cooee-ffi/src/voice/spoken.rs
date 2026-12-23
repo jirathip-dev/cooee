@@ -1,5 +1,3 @@
-//! `UniFFI` exports for spoken-line cleaning and incremental streaming TTS sentence chunking.
-
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cooee_voice::{self, SentenceStream};

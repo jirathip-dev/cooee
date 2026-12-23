@@ -1,5 +1,3 @@
-//! Settings › Storage, the app's own timings and Chief's MCP calls: `/storage`, `/perf`, `/mcp/agent/chief*`.
-
 use serde::{Deserialize, Serialize};
 
 use crate::storage::{Retained, Storage};
@@ -22,8 +20,7 @@ pub struct Timing {
     pub ms: u64,
 }
 
-/// `POST /mcp/agent/chief/tools` and `/mcp/agent/chief`: Chief's thread and its MCP call (`{tool, arguments}`),
-/// which is MCP's own free-form JSON.
+/// `POST /mcp/agent/chief/tools` and `/mcp/agent/chief`: Chief's thread and its MCP call (`{tool, arguments}`), which is MCP's own free-form JSON.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ChiefAsk {
     /// The calling thread.

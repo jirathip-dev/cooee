@@ -1,5 +1,3 @@
-//! `UniFFI` exports for `GET /api/v1/speech` catalog types, pick reconciliation, and voice note helpers.
-
 use super::VoiceEngine;
 
 /// One `WhisperKit` STT model offered by the server.

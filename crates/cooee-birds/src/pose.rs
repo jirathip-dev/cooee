@@ -1,5 +1,3 @@
-//! Shader poses and the states that pick them (port of `BirdPose.swift`'s `BirdPose`).
-
 use cooee_proto::BirdMood;
 use serde::{Deserialize, Serialize};
 
@@ -71,7 +69,6 @@ impl From<LaneState> for BirdPose {
 }
 
 impl From<BirdMood> for BirdPose {
-    /// `Sleeping` has no pose of its own: it rests idle and [`mood_drift`] makes it sleepy.
     fn from(mood: BirdMood) -> Self {
         match mood {
             BirdMood::Idle | BirdMood::Sleeping => Self::Idle,
@@ -83,7 +80,6 @@ impl From<BirdMood> for BirdPose {
     }
 }
 
-/// The drift (`mood.x`, -1 sleepy to 1 perky) a mood forces, if any.
 #[must_use]
 pub(crate) const fn mood_drift(mood: BirdMood) -> Option<f32> {
     match mood {

@@ -17,12 +17,8 @@ use rusqlite::Connection;
 use super::{StoreError, error::db_err, items::put};
 use crate::Item;
 
-/// How long the writer waits between fire-and-forget (`queue`) writes before syncing; waiting
-/// jobs (`append` / `flush`) bypass this immediately.
 const COALESCE: Duration = Duration::from_millis(10);
-/// Cap on coalesce waits per batch so a slow trickle still flushes promptly without a clock read.
 const MAX_WAITS: u8 = 8;
-/// Upper bound on jobs collected into one transaction so memory stays bounded under load.
 const MAX_BATCH: usize = 512;
 
 type Done = mpsc::Sender<Result<(), StoreError>>;
@@ -82,7 +78,6 @@ impl Writer {
             *lock(&self.pending).entry(id.clone()).or_default() += 1;
         }
         if self.jobs.send(job).is_err() {
-            // Nothing will store it, so a later read must not wait on it.
             if let Some(id) = id
                 && let Some(n) = lock(&self.pending).get_mut(&id)
             {
@@ -108,7 +103,6 @@ impl Writer {
 }
 
 impl Drop for Writer {
-    /// Stores every queued item before the store goes, so a clean shutdown keeps them.
     fn drop(&mut self) {
         self.flush();
     }

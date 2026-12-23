@@ -1,5 +1,3 @@
-//! Startup acknowledgement and crash-recovery routines for interrupted `.app` swaps.
-
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -24,8 +22,6 @@ struct SwapAckRecord {
     ack_pid: u32,
 }
 
-/// Checks environment variables set by `open -n --env` and writes the verified startup
-/// acknowledgement file for `live_app` when launched as a pending update replacement.
 pub(crate) fn acknowledge_startup_if_pending(live_app: &Path) -> Result<bool, String> {
     let Ok(tx_id) = std::env::var(UPDATE_TX_ID_ENV) else {
         return Ok(false);
@@ -41,8 +37,6 @@ pub(crate) fn acknowledge_startup_if_pending(live_app: &Path) -> Result<bool, St
     acknowledge_pending_update(live_app, tx_id, ack_token)
 }
 
-/// Validates a pending [`SwapState::AwaitingStartupAck`] transaction belonging to `live_app`
-/// and writes the single-use startup acknowledgement file so the installer may commit.
 pub(crate) fn acknowledge_pending_update(
     live_app: &Path,
     tx_id: &str,
@@ -80,7 +74,6 @@ pub(crate) fn acknowledge_pending_update(
     Ok(true)
 }
 
-/// Acquires the update lock if free and recovers any interrupted swap journals for `live_app`.
 pub(crate) fn recover_interrupted_swaps(live_app: &Path) -> Result<usize, String> {
     let paths = InstallPaths::from_live_app(live_app)?;
     let Some(lock) = UpdateLock::try_acquire(&paths)? else {
@@ -89,7 +82,6 @@ pub(crate) fn recover_interrupted_swaps(live_app: &Path) -> Result<usize, String
     recover_interrupted_swaps_locked(&paths, lock.uid())
 }
 
-/// Recovers any interrupted swap transactions while the caller holds [`UpdateLock`].
 pub(crate) fn recover_interrupted_swaps_locked(
     paths: &InstallPaths,
     expected_uid: u32,

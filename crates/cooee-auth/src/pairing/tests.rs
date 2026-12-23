@@ -1,5 +1,3 @@
-//! Codes and their tries, the passkey ceremonies and signatures, cookies and the gate.
-
 use base64::Engine as _;
 use p256::{
     SecretKey,

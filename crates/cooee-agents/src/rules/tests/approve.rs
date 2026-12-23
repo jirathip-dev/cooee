@@ -1,5 +1,3 @@
-//! A harness's request decided by rule or mode, its three-button card and the owner's tap.
-
 use serde_json::json;
 
 use super::*;

@@ -54,7 +54,6 @@ impl Iterator for Stream {
 
 /// How the connectors reach the web: the server supplies one (curl, no redirect followed); a test, a fake.
 pub trait Net: Send + Sync {
-    /// `method` on `url` with `headers` (`Name: value`) and `body`: the whole answer.
     fn fetch(
         &self,
         method: &str,
@@ -63,7 +62,6 @@ pub trait Net: Send + Sync {
         body: Option<&[u8]>,
     ) -> Result<Reply, String>;
 
-    /// As [`Net::fetch`], the answer streamed.
     fn stream(
         &self,
         method: &str,

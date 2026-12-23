@@ -1,7 +1,3 @@
-//! The typed values Swift sees. Each comes from `cooee-core`'s own wire type: the plain ones are `UniFFI` `remote`
-//! declarations of the core type itself, the rest small records made from it (`UniFFI` has no `usize`, and the card
-//! tree's shed types stay in Rust until the chat UI types them).
-
 mod body;
 mod card;
 mod events;
@@ -49,8 +45,7 @@ pub struct Server {
     pub token: Option<String>,
 }
 
-/// How a thread's stream is doing (the legacy `Sync`): `Live` again after a drop, `Reconnecting` while the server
-/// can't be reached, `Offline` while this device has no network.
+/// How a thread's stream is doing (the legacy `Sync`): `Live` again after a drop, `Reconnecting` while the server can't be reached, `Offline` while this device has no network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ConnectionState {
     Live,
@@ -61,23 +56,13 @@ pub enum ConnectionState {
 /// What a typed code did (`POST /pair`). `Paired` carries the token the server set as its cookie.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum PairResult {
-    Paired {
-        token: String,
-    },
-    /// Wrong: `left` tries this minute.
-    Wrong {
-        left: u32,
-    },
-    /// No code is open: run `cooee pair` again.
+    Paired { token: String },
+    Wrong { left: u32 },
     Expired,
-    /// Too many tries from this address: wait `wait` seconds.
-    Limited {
-        wait: u64,
-    },
+    Limited { wait: u64 },
 }
 
 impl PairResult {
-    /// The outcome the server sent, with the token from its `Set-Cookie` when it paired.
     pub(crate) fn new(outcome: &api::PairOutcome, token: Option<String>) -> Self {
         match outcome {
             api::PairOutcome::Paired => Self::Paired {
@@ -95,16 +80,9 @@ impl PairResult {
 /// A new device's request as `POST /pair/claim` answers it. `Paired` carries the token.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ClaimResult {
-    Paired {
-        token: String,
-    },
-    /// Not answered yet: ask again soon.
+    Paired { token: String },
     Waiting,
-    /// Declined by the device named `by`.
-    Declined {
-        by: String,
-    },
-    /// The request ran out: ask again.
+    Declined { by: String },
     Gone,
 }
 

@@ -1,5 +1,3 @@
-//! Integration tests for Wave 9 surface & push FFI calls (`/glance`, `/island`, `/push/*`).
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};

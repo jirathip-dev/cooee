@@ -1,5 +1,3 @@
-//! Rooms, Settings › Folders and › Storage, the app's timings and Chief's MCP calls.
-
 use std::{fs, path::PathBuf};
 
 use cooee_core::{
@@ -14,7 +12,6 @@ use crate::{
     threads::eventually,
 };
 
-/// `cooee serve` with personas Ada, Bo and Cy on `fake-acp`, whose agents start.
 fn with_personas(name: &str) -> (Cooee, FakeShed) {
     let dir = scratch(name);
     for n in ["Ada", "Bo", "Cy"] {
@@ -68,7 +65,6 @@ fn folders_list_roots_and_make_a_new_folder() {
     assert_eq!(listing.roots.len(), 1);
     let made: PathBuf = cooee.post("/folders/new", &json!({ "parent": root, "name": "fresh" }));
     assert!(made.ends_with("fresh") && made.is_dir());
-    // Not a scratch folder: `TMPDIR` may itself be inside the home folder.
     let r = cooee.send("POST", "/roots", &[], &json!({ "path": "/" }));
     assert_eq!(
         r.status,

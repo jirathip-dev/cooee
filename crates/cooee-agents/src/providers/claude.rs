@@ -1,4 +1,3 @@
-//! Claude Code (`claude-acp`).
 
 use std::sync::Arc;
 

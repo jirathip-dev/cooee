@@ -1,5 +1,3 @@
-//! The server's own state: `/api/v1/health` (is it up) and `/api/v1/status` (the heartbeat a client polls).
-
 use serde::{Deserialize, Serialize};
 
 /// `GET /api/v1/health`: it answers, and which cooee it is.
@@ -12,9 +10,6 @@ pub struct Health {
 }
 
 /// `GET /status` and `GET /api/v1/status`: the heartbeat, open to any client of this cooee's names.
-///
-/// Includes generic service heartbeat fields (`service`, `version`, `started_at`, `status`, `message`,
-/// `crashed`) alongside Cooee's own client fields (`ok`, `started`, `now`, `paired`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Status {
     /// Service name (`"cooee"`).

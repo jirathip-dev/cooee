@@ -1,6 +1,3 @@
-//! The passkey ceremonies (`WebAuthn`, ES256): a challenge, the client data and authenticator data checks, a saved
-//! key's P-256 point, an assertion's signature, signing a device back in and approving with Face ID.
-
 use std::{io, sync::PoisonError};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
@@ -27,7 +24,6 @@ pub fn b64(s: &str) -> Vec<u8> {
     B64.decode(s.trim_end_matches('=')).unwrap_or_default()
 }
 
-/// The 65-byte uncompressed P-256 point of a P-256 SPKI, else `None`.
 #[must_use]
 pub(crate) fn spki_point(spki: &[u8]) -> Option<&[u8]> {
     const P256: [u8; 26] = [
@@ -54,8 +50,7 @@ impl Pairing {
         self.challenge_by(false, now)
     }
 
-    /// A new challenge for a paired device, good for 5 minutes: kept apart from the unpaired callers' (the 32
-    /// newest of each are kept), so no flood of open challenges can push out the owner's mid Face ID.
+    /// A new challenge for a paired device, good for 5 minutes: kept apart from the unpaired callers' (the 32 newest of each are kept), so no flood of open challenges can push out the owner's mid Face ID.
     pub fn owned_challenge(&self, now: u64) -> io::Result<String> {
         self.challenge_by(true, now)
     }
@@ -88,8 +83,6 @@ impl Pairing {
         found.map(|i| all.remove(i)).is_some()
     }
 
-    /// Checks a ceremony of `kind` from request `h`: its challenge (used up), its origin, its relying party and that
-    /// the user was present and verified; the owner's reason when not.
     pub(crate) fn ceremony(
         &self,
         h: &Headers<'_>,
@@ -184,8 +177,7 @@ impl Pairing {
         Ok(Ok(()))
     }
 
-    /// Verifies passkey assertion `a` against any registered owner passkey and unlocks Shed Terminal for paired
-    /// `device` for [`TERMINAL_IDLE`].
+    /// Verifies passkey assertion `a` against any registered owner passkey and unlocks Shed Terminal for paired `device` for [`TERMINAL_IDLE`].
     pub fn unlock_terminal(
         &self,
         devices: &Devices,

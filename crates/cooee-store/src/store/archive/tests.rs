@@ -179,7 +179,6 @@ fn a_retain_writes_its_month_files_without_blocking_reads_or_writes() {
     let seen = std::rc::Rc::clone(&ran);
     MID.with_borrow_mut(|m| {
         *m = Some(Box::new(move |store: &Store| {
-            // Both would wait on the db lock or the write transaction if retain still held them.
             assert_eq!(store.items("old").unwrap().len(), 3);
             let changed = at(item(1, "you", "edited while archiving"), 40 * DAY - 2);
             store.append("open", &changed).unwrap();
@@ -189,7 +188,6 @@ fn a_retain_writes_its_month_files_without_blocking_reads_or_writes() {
     let moved = store.retain(75 * DAY, &keys(""));
     MID.with_borrow_mut(|m| *m = None);
     assert!(ran.get());
-    // Item 1 of "open" changed after it was read, so it stays hot; item 2 is archived.
     assert_eq!(moved.unwrap().items, 4);
     assert_eq!(hot_rows(&store, "old"), 0);
     let items = store.items("open").unwrap();
@@ -222,7 +220,6 @@ fn a_remove_waits_for_a_running_retain() {
         *m = Some(Box::new(move |_: &Store| {
             mid.send(()).unwrap();
             entered_rx.recv().unwrap();
-            // Both rewrite month files: a remove in this window could drop the lines just written.
             let waited = done_rx.recv_timeout(std::time::Duration::from_millis(150));
             assert_eq!(waited, Err(mpsc::RecvTimeoutError::Timeout));
             assert!(!early.load(Ordering::SeqCst), "remove ran during retain");

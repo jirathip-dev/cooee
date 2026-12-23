@@ -1,6 +1,3 @@
-//! What a chat row holds, typed for its view ([`ItemBody`]): the owner's message, the agent's reply, a tool row by
-//! kind of action and state, a card, or a one-line note. Swift draws it and never re-reads the item's JSON.
-
 use cooee_proto::action::Kind;
 use cooee_proto::{Body, ChatCard, Item};
 
@@ -26,31 +23,32 @@ impl ToolStatus {
     }
 }
 
-/// What a row holds.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 #[allow(
     clippy::large_enum_variant,
     reason = "UniFFI hands Swift the values, so a card can't be boxed"
 )]
+/// What a row holds.
 pub enum ItemBody {
-    /// The owner's message: its text, its files' names, and whether it was spoken.
     You {
         text: String,
         files: Vec<String>,
         voice: bool,
     },
-    /// The agent's reply, in markdown.
-    Agent { text: String },
-    /// A tool call: what it did, to what, and how it went.
+    Agent {
+        text: String,
+    },
     Tool {
         kind: Kind,
         subject: String,
         status: ToolStatus,
     },
-    /// A card: the persona's own, or one waiting on the owner.
-    Card { card: CardView },
-    /// Anything else, as one quiet line (a note, a link, a routine's run, an ended session).
-    Note { text: String },
+    Card {
+        card: CardView,
+    },
+    Note {
+        text: String,
+    },
 }
 
 impl ItemBody {

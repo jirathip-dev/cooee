@@ -1,4 +1,3 @@
-//! Integration tests for `cooee`: HTTP API, CLI setup/update, and tool commands.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

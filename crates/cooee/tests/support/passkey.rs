@@ -1,6 +1,3 @@
-//! A fake platform authenticator (legacy `tests/support/passkey.rs`): one P-256 passkey signing for this server's
-//! origin, so a test can save it and approve with "Face ID".
-
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use cooee_core::{
     api::{Challenge, Said},

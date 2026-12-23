@@ -1,5 +1,3 @@
-//! An account's sign-in state as cooee surfaces it (Settings › Sign-ins).
-
 use crate::shed_proto;
 
 /// An account's sign-in state as cooee surfaces it, derived from shed's `flow` and `drift`.

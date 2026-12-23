@@ -1,6 +1,3 @@
-//! The layers around every route: the gate (only this cooee's names, then a paired device or an open call), request
-//! timing for `perf.log`, `ETag`s on typed GETs, and gzip.
-
 use std::{net::SocketAddr, sync::Arc};
 
 use crate::http::{ApiError, Paired, Result, facts, if_none_match, now};
@@ -22,13 +19,11 @@ pub const API: &str = "/api/v1";
 mod gzip;
 pub(crate) use gzip::gzip;
 
-/// The gate's names and the paired devices.
 pub(crate) struct Gate {
     pub(crate) names: Vec<String>,
     pub(crate) devices: Devices,
 }
 
-/// `path` below [`API`] (`/` alone when it is the root, unchanged when it isn't under it).
 pub(crate) fn below(path: &str) -> &str {
     match path.strip_prefix(API) {
         Some("") => "/",
@@ -37,13 +32,8 @@ pub(crate) fn below(path: &str) -> &str {
     }
 }
 
-/// The open calls past core's: the health check, the status heartbeat, and the HMAC-signed alerts webhook.
 const OPEN: [&str; 3] = ["/health", "/status", "/hooks/alerts"];
 
-/// Trusts `X-Forwarded-For` only from a loopback peer (Tailscale serve, or this Mac): a caller reaching cooee
-/// directly is counted by its own address, so it can't get a fresh pairing-tries bucket per request. A
-/// dual-stack listener sees an IPv4 peer as `::ffff:a.b.c.d`, so the peer is read in its canonical form. With
-/// no peer known at all, the header is dropped rather than trusted.
 fn own_address(req: &mut Request) {
     let peer = req
         .extensions()
@@ -107,11 +97,8 @@ pub(crate) async fn timing(req: Request, next: Next) -> Response {
     response
 }
 
-/// The most of a response the server holds whole to squeeze or tag it; a bigger one, or one of unknown size, is
-/// sent as it comes.
 pub(crate) const HELD: usize = 16 << 20;
 
-/// Whether `body` is known to fit in [`HELD`].
 pub(crate) fn held(body: &Body) -> bool {
     let Ok(max) = u64::try_from(HELD) else {
         return false;

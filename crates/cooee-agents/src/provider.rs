@@ -1,5 +1,3 @@
-//! A provider's behaviour over shed's records: how a harness is told what cooee wants, and how its calls read.
-
 use std::{fmt, path::Path, path::PathBuf, sync::Arc};
 
 use serde::Deserialize;

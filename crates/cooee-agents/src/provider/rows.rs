@@ -1,5 +1,3 @@
-//! One tool row whatever the agent: each provider's own way to say a call reads as the same action.
-
 use std::path::PathBuf;
 
 use serde_json::{Value, json};

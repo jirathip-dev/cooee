@@ -1,9 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// Failed runs in a row that pause a routine (#897).
 pub(crate) const FAILS: u8 = 3;
 
-/// Runs in a row whose results went unread that pause a routine (#897).
 pub(crate) const UNREAD: u8 = 5;
 
 /// Why a routine paused itself (#897).

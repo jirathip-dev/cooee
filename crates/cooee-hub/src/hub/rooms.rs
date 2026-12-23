@@ -189,7 +189,6 @@ impl Hub {
         }
     }
 
-    /// Sets how a member's session starts (once).
     pub(crate) fn set_starter(&self, starter: Starter) {
         self.areas.rooms.starter.set(starter).ok();
     }

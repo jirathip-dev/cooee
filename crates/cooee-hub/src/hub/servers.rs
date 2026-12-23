@@ -103,7 +103,6 @@ impl Hub {
         })
     }
 
-    /// Adds `s` to the registry, off (an agent's proposal, or the phone's `+ server`, both after Face ID).
     pub(crate) fn add_mcp(&self, s: Server) -> Result<String, HubError> {
         self.edit_mcp(|list| {
             if list.iter().any(|o| o.name == s.name) {

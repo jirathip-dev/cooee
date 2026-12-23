@@ -1,7 +1,3 @@
-//! The threads (legacy `routes/threads.rs`): the list and Home (`/threads`, `/home`), starting one, a thread's
-//! page and its live extras (`/threads/{id}/messages`, `/threads/{id}/alive`), its files, and search. A thread's
-//! turns are in [`turns`], its settings in [`meta`], its event streams in [`super::events`].
-
 mod meta;
 mod turns;
 
@@ -63,7 +59,6 @@ async fn list(State(app): State<AppState>) -> Result<Answer<Vec<Summary>>> {
     Ok(Answer(blocking(&app.hub, |hub| Ok(hub.list())).await))
 }
 
-/// Home's rows: legacy `/screens/home`'s data, typed.
 pub(crate) fn home_of(hub: &Hub) -> Home {
     let threads = hub.list();
     let all = hub.personas();

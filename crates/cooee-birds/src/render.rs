@@ -1,8 +1,3 @@
-//! `wgpu` pipelines for the bird and waveform fragments (port of `MetalCore` + `MetalCore+Make.swift`).
-//!
-//! [`BirdRenderer`] draws into any [`wgpu::TextureView`]: an offscreen texture (see [`crate::headless`]) or a
-//! surface texture from a caller-made [`wgpu::Surface`] (`CAMetalLayer` via `cooee-ffi`, a GPUI window handle).
-
 mod surface;
 
 pub use surface::BirdSurface;
@@ -133,9 +128,6 @@ fn uniform_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
 }
 
 /// The bird and waveform pipelines for one target format.
-///
-/// Output is premultiplied alpha on a transparent clear, in display-encoded (non-sRGB) values, so pick a
-/// `*Unorm` format such as `Bgra8Unorm` (the reference) or `Rgba8Unorm`.
 pub struct BirdRenderer {
     format: wgpu::TextureFormat,
     bird: Pass,
@@ -171,7 +163,6 @@ impl BirdRenderer {
         self.format
     }
 
-    /// Clears `target` and draws a bird into it, submitting the work.
     pub(crate) fn draw_bird(
         &self,
         device: &wgpu::Device,

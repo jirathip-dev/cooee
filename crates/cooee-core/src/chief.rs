@@ -38,7 +38,6 @@ pub fn create(config: &Path, data: &Path, agent: &str) -> io::Result<Agent> {
         return Ok(a);
     }
     let d = config.join("agents").join(ID);
-    // A folder with no `agent.toml` is a create that stopped partway: it is finished, not refused.
     if d.join("agent.toml").exists() {
         return Err(refused(format!(
             "{} is a persona of yours: rename its folder, then run cooee setup again",
@@ -59,7 +58,6 @@ pub fn create(config: &Path, data: &Path, agent: &str) -> io::Result<Agent> {
         }),
         ..Agent::default()
     };
-    // `agent.toml` last: until it is there, `find` sees no Chief and a retry writes every file again.
     for (file, bytes) in agents::files(&a).into_iter().rev() {
         crate::write_private(&d.join(file), &bytes)?;
     }
@@ -115,7 +113,6 @@ pub fn archived(config: &Path) -> Vec<String> {
 pub const PERSONA_KEYS: &str =
     "name character instructions avatar agent model effort who_can_message purpose mode";
 
-/// The only config keys Chief may propose: none starts a program, names a secret, a path or what cooee trusts, opens the server to other hosts, or changes how long an approval waits.
 pub(crate) const CHIEF_KEYS: &str = "port auto_update update_channel perf logs history fresh";
 
 /// A change that waits on the owner's card.

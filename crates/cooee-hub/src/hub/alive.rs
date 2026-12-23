@@ -1,6 +1,3 @@
-//! A chat's live extras (legacy `screens/chat/alive.rs` and `pill.rs`, typed): the working row, the toast the
-//! newest item plays, the state row, reactions' tallies and the persona's skills.
-
 #[cfg(test)]
 use cooee_core::api::Tally;
 use cooee_core::{
@@ -28,7 +25,6 @@ pub fn status(slice: &Slice, since: Option<u64>) -> Option<Activity> {
     })
 }
 
-/// The reactions on `items`, one tally per emoji in the order first seen.
 #[cfg(test)]
 pub(crate) fn tally<'a>(items: impl Iterator<Item = &'a Item>) -> Vec<Tally> {
     let mut out: Vec<Tally> = vec![];
@@ -116,7 +112,6 @@ pub fn state(slice: &Slice) -> Option<StateRow> {
 }
 
 impl Hub {
-    /// The skills of thread `meta`'s persona, by name: the composer's + menu.
     #[must_use]
     pub(crate) fn skills_of(&self, meta: &Thread) -> Vec<String> {
         let home = self

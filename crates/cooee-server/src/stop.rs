@@ -1,5 +1,3 @@
-//! How a server ends: Ctrl+C or `SIGTERM` for `cooee serve`, a [`Stop`] for one served in-process.
-
 use std::{
     io,
     net::SocketAddr,
@@ -12,8 +10,7 @@ use std::{
 
 use cooee_core::Config;
 
-/// Stops the [`serve_until`] it is given to (and its hooks listener); a stop before it
-/// listens still counts.
+/// Stops the [`serve_until`] it is given to (and its hooks listener); a stop before it listens still counts.
 #[derive(Clone, Default)]
 pub struct Stop(Arc<(AtomicBool, tokio::sync::Notify)>);
 
@@ -37,9 +34,7 @@ impl Stop {
     }
 }
 
-/// [`serve`](crate::serve) inside this process until `stop` is stopped, for embedding and the in-process test harness: without
-/// its process-wide parts (no panic hook, perf log, or Ctrl+C/`SIGTERM` handling); `/status` reads the last crash
-/// from `crashes`.
+/// [`serve`](crate::serve) inside this process until `stop` is stopped, for embedding and the in-process test harness: without its process-wide parts (no panic hook, perf log, or Ctrl+C/`SIGTERM` handling).
 pub fn serve_until(
     config: &Config,
     crashes: PathBuf,
@@ -53,7 +48,6 @@ pub fn serve_until(
     crate::serve::serve_with(config, (&data, crashes), Until::Stop(stop.clone()), ready)
 }
 
-/// What ends a server: Ctrl+C or `SIGTERM` (`cooee serve`), or a [`Stop`] (in-process).
 #[derive(Clone)]
 pub(crate) enum Until {
     Signal,

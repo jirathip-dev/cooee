@@ -1,6 +1,3 @@
-//! What the window asks its server: connection lifecycle, Home refreshes, opening chats (with stale-response
-//! guards), loading older history pages, read marks, and per-frame bird render jobs.
-
 pub(super) mod approve;
 mod turns;
 
@@ -15,7 +12,6 @@ use super::{Desk, now_ms};
 use crate::model::chat::Chat;
 use crate::model::sidebar::Sidebar;
 
-/// The header bird's side in pixels (88 pt at 2×), and the sidebar's pinned (76 pt) and row birds.
 const HEADER: u32 = 176;
 const PINNED: u32 = 152;
 const ROW: u32 = 80;
@@ -61,7 +57,6 @@ impl Desk {
         self.error = None;
     }
 
-    /// Runs `call` with the client and hands its answer to `then` on the window.
     pub(super) fn call<T: 'static>(
         &self,
         cx: &mut Context<Self>,
@@ -124,7 +119,6 @@ impl Desk {
         );
     }
 
-    /// Starts a new chat with the default persona, cancelling any in-flight chat open.
     pub(super) fn new_chat(&mut self) {
         let persona = self
             .sidebar
@@ -140,7 +134,6 @@ impl Desk {
         self.new_chat_for(persona);
     }
 
-    /// Starts a new chat with `persona`, cancelling any in-flight chat open.
     pub(super) fn new_chat_for(&mut self, persona: Option<String>) {
         self.guard.begin_new_chat();
         if let Some(link) = self.link.as_mut() {
@@ -156,8 +149,6 @@ impl Desk {
         self.new_chat = persona;
     }
 
-    /// Opens chat `id`: its newest page, then its stream from the page's cursor.
-    /// Stale responses from superseded chat switches are ignored.
     pub(super) fn open(&mut self, id: String, cx: &mut Context<Self>) {
         if let Some(link) = self.link.as_mut() {
             link.unwatch();
@@ -203,7 +194,6 @@ impl Desk {
         );
     }
 
-    /// Loads the previous 50 items before the earliest loaded item in the open chat.
     pub(super) fn load_older(&mut self, cx: &mut Context<Self>) {
         if self.loading_older {
             return;
@@ -265,7 +255,6 @@ impl Desk {
         );
     }
 
-    /// The birds to draw this frame: the open chat's header bird every frame, the sidebar's with it.
     pub(super) fn bird_jobs(&self) -> Vec<Job> {
         let mut jobs = Vec::new();
         if let Some(chat) = &self.chat {

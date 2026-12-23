@@ -1,5 +1,3 @@
-//! A chat's fallback card at a usage limit (#76): who else may go on, which of them are capped, and the pick.
-
 use std::iter;
 
 use super::{AUTO, Capped, Seat};
@@ -145,7 +143,6 @@ pub fn cap(capped: &mut Vec<Capped>, agent: &str, account: &str, resets: &str) {
     });
 }
 
-/// Forgets `agent` on `account` among a thread's `capped` seats (it replied): whether it was there.
 #[cfg(test)]
 pub(crate) fn uncap(capped: &mut Vec<Capped>, agent: &str, account: &str) -> bool {
     let before = capped.len();

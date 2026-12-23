@@ -1,8 +1,3 @@
-//! The chat's typed cards (`chat-card-*`, `chat-cards-more-*`): core's [`ChatCard`] drawn as the design's cards. A
-//! card waiting on the owner answers through `/approve` on its target thread (the member's session for room asks,
-//! or the open chat otherwise), attaching a typed secret for secret cards and signing a device passkey assertion
-//! when an option requires Face ID proof.
-
 use cooee_proto::{Asked, ChartKind, ChatCard};
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -138,7 +133,6 @@ impl Desk {
             .into_any_element()
     }
 
-    /// An owner card's buttons, or its settled line.
     fn answers(
         &self,
         i: usize,
@@ -233,7 +227,6 @@ fn buttons(options: impl Iterator<Item = (String, bool)>, p: crate::model::theme
         .children(options.map(|(label, lead)| button(label, lead, p)))
 }
 
-/// A chart as bars: each x label's first series value against the largest (a line or pie draws the same here).
 fn chart(c: &cooee_proto::Chart, p: crate::model::theme::Palette) -> Div {
     let values: Vec<f64> = c.series.first().map_or_default(|s| s.values.clone());
     let max = values
@@ -281,7 +274,6 @@ fn chart(c: &cooee_proto::Chart, p: crate::model::theme::Palette) -> Div {
         .children(bars)
 }
 
-/// A card's text lines, each with its font when it isn't the body's.
 fn lines(card: &ChatCard) -> Vec<(String, Option<&'static str>)> {
     match card {
         ChatCard::Prose { markdown } => vec![(markdown.clone(), None)],

@@ -1,5 +1,3 @@
-//! Pairing, requests, passkeys and the file's lock and cache.
-
 use std::{fs, os::unix::fs::FileExt};
 
 use super::*;
@@ -143,7 +141,6 @@ fn a_full_list_of_waiting_requests_refuses_another_and_keeps_the_first() {
     }
     assert_eq!(d.ask("x", 1).unwrap(), Err(ASK_TTL / 1000));
     assert_eq!(d.collect(&first, 1).unwrap(), Claim::Waiting);
-    // An answered or cancelled request frees its place.
     let id = d.asking(1).unwrap()[0].id.clone();
     assert!(d.answer(&id, false, "iPhone", 1).unwrap());
     let (_, other) = d.ask("x", 1).unwrap().unwrap();

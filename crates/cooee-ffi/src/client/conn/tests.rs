@@ -130,7 +130,6 @@ async fn an_answer_past_the_cap_is_refused_with_or_without_a_length_and_a_refusa
         );
     }
     assert_eq!(conn.get("/fits").await.unwrap().body.len(), 1024);
-    // A refusal that big is still the refusal (not retried as a decode), just without its words.
     let refused = conn.get("/refused").await.err();
     let want = FfiError::Http {
         status: 403,

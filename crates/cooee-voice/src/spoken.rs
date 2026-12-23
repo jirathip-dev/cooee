@@ -1,6 +1,3 @@
-//! Spoken reply preparation and incremental streaming TTS sentence chunking
-//! (port of legacy `Spoken.swift` plus Slice 2 streaming sentence feed for Kokoro / System voices).
-
 use serde::{Deserialize, Serialize};
 
 use super::plain;
@@ -24,8 +21,7 @@ pub struct SpokenLine {
     pub voice: Option<String>,
 }
 
-/// Strips fenced code blocks, list/heading/quote prefixes, inline markdown, and URLs, returning a [`SpokenLine`]
-/// (or `None` when nothing speakable remains).
+/// Strips fenced code blocks, list/heading/quote prefixes, inline markdown, and URLs, returning a [`SpokenLine`] (or `None` when nothing speakable remains).
 #[must_use]
 pub fn spoken_line(
     markdown: &str,
@@ -59,7 +55,6 @@ pub fn spoken_line(
 
 fn strip_block_prefix(line: &str) -> &str {
     let trimmed = line.trim_start();
-    // Headings: up to 6 `#` followed by whitespace.
     let hashes = trimmed.bytes().take_while(|&b| b == b'#').count();
     if (1..=6).contains(&hashes)
         && let Some(rest) = trimmed.get(hashes..)
@@ -67,7 +62,6 @@ fn strip_block_prefix(line: &str) -> &str {
     {
         return stripped.trim_start();
     }
-    // Bullets or blockquote: `- `, `* `, `+ `, `> `.
     if let Some(first) = trimmed.chars().next()
         && matches!(first, '-' | '*' | '+' | '>')
         && let Some(rest) = trimmed.get(1..)
@@ -75,7 +69,6 @@ fn strip_block_prefix(line: &str) -> &str {
     {
         return stripped.trim_start();
     }
-    // Ordered list: `1. ` or `1) `.
     let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
     if digits > 0
         && let Some(rest) = trimmed.get(digits..)
@@ -108,8 +101,7 @@ fn detect_language(text: &str, preferred: &[String]) -> String {
         .unwrap_or_else(|| "en".to_owned())
 }
 
-/// Incremental sentence chunker for streaming TTS: feeds LLM text deltas and yields complete [`SpokenLine`]s
-/// as soon as sentence boundaries arrive, skipping fenced code blocks.
+/// Incremental sentence chunker for streaming TTS: feeds LLM text deltas and yields complete [`SpokenLine`]s as soon as sentence boundaries arrive, skipping fenced code blocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SentenceStream {
     languages: Vec<String>,
@@ -138,7 +130,6 @@ impl SentenceStream {
         }
     }
 
-    /// Cleans a complete markdown reply using this stream's configured languages and voice.
     #[must_use]
     pub(crate) fn speak_full(&self, markdown: &str) -> Option<SpokenLine> {
         self.make_line(markdown)
@@ -217,7 +208,6 @@ impl SentenceStream {
         }
         let mut chars = self.buffer.chars();
         let last = chars.next_back()?;
-        // Immediate CJK/fullwidth sentence stops.
         if matches!(last, '。' | '！' | '？') {
             return Some(self.buffer.len());
         }
@@ -225,7 +215,6 @@ impl SentenceStream {
             return None;
         }
         let prev = chars.next_back()?;
-        // ASCII sentence stop followed by whitespace: `. `, `! `, `? ` (avoiding `1. ` list markers).
         if matches!(prev, '!' | '?') || (prev == '.' && !is_list_number(trimmed)) {
             return Some(self.buffer.len());
         }
@@ -233,7 +222,6 @@ impl SentenceStream {
         if matches!(prev, ',' | ';' | ':') && count >= Self::SOFT_CLAUSE_CHARS {
             return Some(self.buffer.len());
         }
-        // Space-delimited clause split for Thai (no sentence-ending punctuation) and long unpunctuated runs.
         if !prev.is_whitespace()
             && ((has_thai(trimmed) && count >= Self::SOFT_THAI_CHARS)
                 || count >= Self::SOFT_SPACE_CHARS)
@@ -302,7 +290,6 @@ mod tests {
     #[test]
     fn sentence_stream_splits_thai_clauses_on_spaces_before_end_of_reply() {
         let mut s = SentenceStream::new(vec!["en".into()], VoiceEngine::System, None);
-        // Short Thai phrase stays buffered until enough clause text has accumulated.
         assert_eq!(s.push("สวัสดีครับ "), Vec::new());
         let emitted = s.push(
             "สรุปรายงานไตรมาสสองรายได้รวมเพิ่มขึ้นสิบสองเปอร์เซ็นต์เมื่อเทียบกับปีก่อน และอัตรากำไรขั้นต้นดีขึ้นมาก ",

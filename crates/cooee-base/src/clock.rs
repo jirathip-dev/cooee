@@ -20,7 +20,6 @@ pub fn sleep(d: Duration) {
     thread::sleep(d);
 }
 
-/// Unix seconds now.
 #[must_use]
 pub fn unix_now() -> u64 {
     now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())

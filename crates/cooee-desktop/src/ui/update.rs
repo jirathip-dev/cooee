@@ -1,6 +1,3 @@
-//! Non-blocking GPUI updater integration: background Tokio check/install worker, subtle
-//! sidebar update indicator, and Settings panel update controls.
-
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -19,7 +16,6 @@ use crate::model::updater::{
     should_run_startup_update_check,
 };
 
-/// Event emitted from the background updater task to the GPUI window.
 #[derive(Debug)]
 enum UpdateEvent {
     State(UpdateState),
@@ -27,7 +23,6 @@ enum UpdateEvent {
     QuitForRelaunch { tag: String },
 }
 
-/// Window-owned state for the non-blocking in-app updater.
 pub(super) struct UpdaterUi {
     pub state: UpdateState,
     tx: Sender<UpdateEvent>,
@@ -48,7 +43,6 @@ impl Default for UpdaterUi {
 }
 
 impl UpdaterUi {
-    /// Drains pending background updater events; returns `true` if UI state changed.
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
         while let Ok(ev) = self.rx.try_recv() {
@@ -62,7 +56,6 @@ impl UpdaterUi {
                     self.state = UpdateState::UpToDate { latest_tag };
                 }
                 UpdateEvent::SilentCheckDone(Err(_)) => {
-                    // Silent startup checks fail quietly so offline launches stay noise-free.
                     if matches!(self.state, UpdateState::Checking) {
                         self.state = UpdateState::Idle;
                     }
@@ -97,7 +90,6 @@ fn updater_runtime() -> Result<&'static Runtime, String> {
 }
 
 impl Desk {
-    /// Runs a silent background update check on launch when packaged as a release `.app` bundle.
     pub(super) fn maybe_startup_update_check(&mut self) {
         let disabled =
             std::env::var_os(NO_UPDATE_CHECK_ENV).is_some_and(|v| !v.is_empty() && v != "0");
@@ -107,7 +99,6 @@ impl Desk {
         }
     }
 
-    /// Triggers an explicit or silent background check against GitHub Releases.
     pub(super) fn start_update_check(&mut self, silent: bool) {
         if !silent && !self.updater.state.begin_check() {
             return;
@@ -139,7 +130,6 @@ impl Desk {
         });
     }
 
-    /// Downloads, verifies, swaps, and relaunches `update` in the background.
     pub(super) fn install_available_update(
         &mut self,
         update: AvailableUpdate,
@@ -185,7 +175,6 @@ impl Desk {
         });
     }
 
-    /// Subtle non-blocking sidebar indicator shown only when an update is available or installing.
     pub(super) fn sidebar_update_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.palette;
         let inner = match &self.updater.state {
@@ -235,7 +224,6 @@ impl Desk {
         )
     }
 
-    /// Updates card rendered inside Settings (`⚙`).
     pub(super) fn settings_updates(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let build = BuildInfo::current().display_version();

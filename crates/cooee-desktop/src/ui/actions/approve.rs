@@ -1,5 +1,3 @@
-//! Approval card submission and WebAuthn ES256 device passkey proof for protected cards and pairing approvals.
-
 use std::sync::Arc;
 
 use cooee_auth::pairing::DeviceKey;
@@ -14,11 +12,8 @@ use super::super::Desk;
 use super::super::link::segment;
 use crate::model::server;
 
-/// The secret name under which this Mac's persistent P-256 approval passkey is stored.
 const PASSKEY_SECRET: &str = "desktop.passkey";
 
-/// Builds a WebAuthn ES256 passkey assertion using this device's persistent P-256 key,
-/// registering the key with the server on first use.
 pub(crate) async fn prove_passkey(client: Arc<CooeeClient>) -> Result<Assertion, FfiError> {
     let url = client.server().url;
     let key = DeviceKey::load_or_create(&server::folder(), PASSKEY_SECRET)
@@ -35,7 +30,6 @@ pub(crate) async fn prove_passkey(client: Arc<CooeeClient>) -> Result<Assertion,
         .map_err(|why| FfiError::Local { why })
 }
 
-/// Registers this device's P-256 passkey with the server if not already registered.
 pub(crate) async fn register_device_passkey(client: Arc<CooeeClient>) -> Result<(), FfiError> {
     let url = client.server().url;
     let key = DeviceKey::load_or_create(&server::folder(), PASSKEY_SECRET)
@@ -51,8 +45,6 @@ pub(crate) async fn register_device_passkey(client: Arc<CooeeClient>) -> Result<
 }
 
 impl Desk {
-    /// Answers card `item` on `thread` (the member's session for room asks, or the open chat otherwise),
-    /// attaching `value` for secret cards and signing a passkey assertion when `face_id` is required.
     pub(in crate::ui) fn approve(
         &mut self,
         thread: String,

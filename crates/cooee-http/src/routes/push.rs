@@ -1,6 +1,3 @@
-//! Alerts: this device's APNs token (`/push/apns`), its Live Activity tokens (`/push/activity`), its endpoints and a
-//! test alert, and what the widgets and the island show (`GET /glance`, `/island`).
-
 use std::{io, sync::Arc};
 
 use axum::{Router, extract::State, http::StatusCode};
@@ -15,7 +12,6 @@ use crate::{
     routing::{delete, get, post},
 };
 
-/// A token's save: invalid input is the owner's mistake (400), anything else cooee's (500).
 fn saved(done: io::Result<()>, said: &str) -> Result<Json<Said>> {
     match done {
         Ok(()) => Ok(Json(Said::new(said))),

@@ -1,6 +1,3 @@
-//! Relaunching a thread's agent: in another folder (`POST /threads/{id}/folder`) or as another agent
-//! (`POST /threads/{id}/agent`, the persona following it; a failed switch says so in the chat).
-
 use std::path::{Path as FsPath, PathBuf};
 
 use axum::{

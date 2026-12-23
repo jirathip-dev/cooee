@@ -1,8 +1,3 @@
-//! Pairing by request against a fake cooee: asking shows the check word, a claim polls `Waiting` then `Paired`
-//! (keeping the cookie's token), cancelling says what the server said, and a `Paired` without a cookie is an
-//! error that keeps the token already held. A pairing Swift cancelled before it answered keeps no token, one that
-//! answered while Swift had stopped awaiting it keeps the token (the server already paired), a `404`
-//! from a host that isn't cooee is a refusal (not a decode error), and a token that can't be a header isn't retried.
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 use std::sync::Arc;
@@ -61,7 +56,6 @@ async fn cancel(body: axum::body::Bytes) -> Response {
         .into_response()
 }
 
-/// Pairs every code, but never sets the cookie.
 async fn pair(body: axum::body::Bytes) -> Response {
     let PairCode { .. } = codec::decode(&body).unwrap();
     codec::encode(&PairOutcome::Paired).unwrap().into_response()
@@ -147,7 +141,6 @@ async fn a_pairing_that_answered_keeps_its_token_though_nobody_awaited_the_answe
             _ = &mut call => panic!("the claim answered before it was left"),
             () = gate.arrived.notified() => {}
         }
-        // Swift stops awaiting: the answer lands with nobody polling, then the call is dropped.
         gate.release.notify_one();
         tokio::time::timeout(Duration::from_secs(5), async {
             while c.server().token.is_none() {

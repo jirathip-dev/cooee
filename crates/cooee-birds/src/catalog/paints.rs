@@ -1,5 +1,3 @@
-//! The plumage paint tables, verbatim from `BirdCatalog.swift`.
-
 use super::BirdColorway;
 
 pub(super) const SIDES: [f32; 4] = [-0.48, -0.26, 0.26, 0.48];

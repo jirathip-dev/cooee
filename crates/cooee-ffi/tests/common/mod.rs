@@ -1,5 +1,3 @@
-//! What the client tests share: a fake server on a free port, a client of it, and a listener that records
-//! everything a stream told it.
 #![allow(dead_code, reason = "each test file uses only some helpers")]
 
 use std::sync::mpsc::{Receiver, Sender, channel};

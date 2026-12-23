@@ -1,6 +1,3 @@
-//! An agent's `mail` tool (#220): list, search, read or send on its persona's inbox; a send goes at once only when a
-//! rule allows `mail/<to>`, else on the owner's approved card.
-
 use std::{
     collections::HashMap,
     path::Path,
@@ -72,8 +69,7 @@ impl Codes {
 /// What approving a send's card does.
 pub type Send = Box<dyn FnOnce() -> Result<String, String> + std::marker::Send>;
 
-/// Persona `persona`'s agent's `mail` `a`, on its inbox in `data`: a read's code is kept in `codes`; a send asks
-/// `decide` for the rule on `mail/<to>`, and on `ask` raises `card` (what, detail) whose approval sends it.
+/// Persona `persona`'s agent's `mail` `a`, on its inbox in `data`: a read's code is kept in `codes`; a send asks `decide` for the rule on `mail/<to>`, and on `ask` raises `card` (what, detail) whose approval sends it.
 pub fn answer(
     data: &Path,
     persona: &Agent,

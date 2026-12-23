@@ -1,21 +1,3 @@
-//! A thread's events and the home stream (port of the legacy `Client.events` and `homeChanges`), running on the
-//! bridge's runtime and delivered to a Swift [`EventListener`] until the [`Subscription`] is cancelled or dropped.
-//!
-//! A thread's stream resumes from its last event id (`?since=`, plus `Last-Event-ID` after the first attempt),
-//! waits the client's retry between attempts, reports `Reconnecting`/`Offline` as it goes down (a failure or the
-//! server closing it cleanly; once per change, not per retry) and `Live` once back, ends after a `reset`, and gives up on a refusal (any non-`2xx` below `500`). A
-//! frame that doesn't decode is skipped, its id still taken as the cursor: one bad event never turns into a
-//! reconnect that replays it forever.
-//!
-//! The home stream rides out an outage, a clean close or a passing refusal (`5xx`, `429`, `403`), as the legacy
-//! one did, with one `Reconnecting` and one `Changed` as it goes down (Home may be stale) and the server's own
-//! `changed` on reconnect; any other event name it sends (a `hello`, a future one) is skipped, as on a thread's
-//! stream. It ends on a `401` (this device isn't paired any more), a `404` (no cooee there) or a `Local` error (the
-//! request can't be built on this device): retrying those can't help.
-//!
-//! Either stream ends with `on_end(Some(Local))` if its task panics (a listener that panicked), so the app never
-//! takes a dead stream for a live one.
-
 mod gate;
 mod link;
 mod refusal;
@@ -34,12 +16,8 @@ use link::Link;
 /// What Swift implements to hear a stream.
 #[uniffi::export(with_foreign)]
 pub trait EventListener: Send + Sync {
-    /// An event, in order.
     fn on_event(&self, event: StreamEvent);
-    /// The connection changed.
     fn on_connection(&self, state: ConnectionState);
-    /// The stream ended for good: a thread's after a `reset` (`None`) or a refusal, the home stream's after a `401`,
-    /// a `404` or a `Local` error; either one's with `Local` if it panicked.
     fn on_end(&self, error: Option<FfiError>);
 }
 
@@ -52,8 +30,7 @@ pub struct Subscription {
 
 #[uniffi::export]
 impl Subscription {
-    /// Stops the stream without waiting: once it returns no listener call starts (one already running on another
-    /// thread may finish; a listener may cancel from inside its own call).
+    /// Stops the stream without waiting: once it returns no listener call starts (one already running on another thread may finish; a listener may cancel from inside its own call).
     pub fn cancel(&self) {
         self.gate.close();
         self.task.abort();
@@ -73,7 +50,6 @@ impl Drop for Subscription {
 }
 
 impl Subscription {
-    /// Runs `stream` against `listener` behind a fresh gate, telling the listener it ended if the stream panics.
     fn start<F>(
         listener: Arc<dyn EventListener>,
         stream: impl FnOnce(Arc<dyn EventListener>) -> F,
@@ -119,7 +95,6 @@ impl CooeeClient {
     }
 }
 
-/// Where a thread stream stands between attempts.
 struct Cursor {
     last: String,
     attempt: u32,
@@ -144,7 +119,6 @@ async fn thread(conn: Conn, id: String, since: String, l: Arc<dyn EventListener>
     }
 }
 
-/// One connection: `Ok(true)` when it ended on a `reset`, `Ok(false)` when the server closed it.
 async fn attempt(
     conn: &Conn,
     id: &str,
@@ -175,7 +149,6 @@ async fn attempt(
     Ok(false)
 }
 
-/// Retries until cancelled, or until a refusal [`home_gives_up`] on.
 async fn home(conn: Conn, l: Arc<dyn EventListener>) {
     let mut link = Link::new();
     loop {
@@ -193,8 +166,6 @@ async fn home(conn: Conn, l: Arc<dyn EventListener>) {
     }
 }
 
-/// Whether the home stream ends on `e`: a `401` (unpaired), a `404` (not a cooee) or a `Local` error (a request
-/// this device can't build), which no retry fixes.
 const fn home_gives_up(e: &FfiError) -> bool {
     matches!(
         e,
@@ -205,7 +176,6 @@ const fn home_gives_up(e: &FfiError) -> bool {
     ) || matches!(e, FfiError::Local { .. })
 }
 
-/// One connection, reloading Home on each `changed` (by name: its data is only an etag) and skipping any other event.
 async fn home_attempt(conn: &Conn, l: &dyn EventListener, link: &mut Link) -> Result<(), FfiError> {
     let mut response = open(conn.request(reqwest::Method::GET, "/events")).await?;
     link.set(l, ConnectionState::Live);
@@ -220,7 +190,6 @@ async fn home_attempt(conn: &Conn, l: &dyn EventListener, link: &mut Link) -> Re
     Ok(())
 }
 
-/// Sends `request` for a stream, its refusal an error (read from a capped, time-boxed body).
 pub(crate) async fn open(request: reqwest::RequestBuilder) -> Result<reqwest::Response, FfiError> {
     let response = request.header("accept", "text/event-stream").send().await?;
     let status = response.status().as_u16();
@@ -232,7 +201,6 @@ pub(crate) async fn open(request: reqwest::RequestBuilder) -> Result<reqwest::Re
     Ok(response)
 }
 
-/// `Offline` when this device has no network, else `Reconnecting`.
 const fn down(e: &FfiError) -> ConnectionState {
     if let FfiError::Network { offline: true, .. } = e {
         ConnectionState::Offline
@@ -241,7 +209,6 @@ const fn down(e: &FfiError) -> ConnectionState {
     }
 }
 
-/// `s` percent-encoded for a path segment or query value (unreserved bytes kept).
 fn escape(s: &str) -> String {
     s.bytes()
         .map(|b| {

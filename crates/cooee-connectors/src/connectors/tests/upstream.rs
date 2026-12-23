@@ -15,7 +15,6 @@ use crate::{
 
 const BASE: &str = "http://127.0.0.1:9";
 
-/// Fixed Unix ms for deterministic tests (Allow grants live for ten minutes).
 const fn now() -> u64 {
     1_700_000_000_000
 }

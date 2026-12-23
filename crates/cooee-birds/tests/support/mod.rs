@@ -1,7 +1,3 @@
-//! Contact sheets and PNG golden comparison for the headless render tests.
-//!
-//! `COOEE_RECORD=1 cargo test -p cooee-birds --test golden` rewrites `tests/golden/*.png`.
-
 use cooee_birds::Image;
 use std::path::PathBuf;
 
@@ -130,7 +126,6 @@ pub fn check_golden(name: &str, image: &Image) -> Result<(), String> {
     let total: u64 = pairs.clone().map(|(a, b)| u64::from(a.abs_diff(*b))).sum();
     let far = pairs.filter(|(a, b)| a.abs_diff(**b) > 6).count();
     let channels = u64::try_from(image.rgba.len().max(1)).unwrap_or(1);
-    // Mean channel difference in hundredths, and the share of channels off by more than 6 in thousandths.
     let mean = total * 100 / channels;
     let far = u64::try_from(far).unwrap_or(u64::MAX) * 1000 / channels;
     if mean > 20 || far > 2 {

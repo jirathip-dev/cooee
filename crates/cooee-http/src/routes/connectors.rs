@@ -1,8 +1,3 @@
-//! The connectors: the Connectors sheet (`GET /connectors`, which also carries what legacy's connectors screen
-//! showed), adding a catalogue entry, removing one, signing an account in (a pasted token, the owner's own OAuth
-//! client, the open `/connectors/callback` an OAuth sign-in comes back to) and out, a flow's state, and
-//! `/mcp/agent/rpc`, a thread's JSON-RPC to a remote server it was granted.
-
 use std::sync::Arc;
 
 use axum::{
@@ -240,7 +235,6 @@ async fn signout(
     Ok(Answer(out.await.map(Said::new)))
 }
 
-/// The sign-in server's redirect back: a query, as OAuth sends it.
 #[derive(Default, Deserialize)]
 struct Back {
     state: Option<String>,
@@ -274,8 +268,6 @@ async fn callback(
     }
 }
 
-/// Thread `thread`'s message `msg` to `server`, through the hub's grant: a `tools/call` is checked again and a
-/// write raises its card in the thread.
 fn piped(
     hub: &Hub,
     c: &Connectors,

@@ -1,5 +1,3 @@
-//! `UniFFI` bridge for `cooee-core`'s composer dictation reducer (`Voice`, `Heard`, `Level`).
-
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cooee_voice::{Effect, Event, Heard, Level, Voice};

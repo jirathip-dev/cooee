@@ -1,7 +1,3 @@
-//! The crash log: a panic or fatal error appends one [`CrashRecord`] JSON line to
-//! `~/.local/state/cooee/crashes.jsonl` (owner-only, single write, <= 8 KiB) and appends the human-readable
-//! backtrace to `<data>/crash.log` before the default hook runs; `/status` and `/api/v1/status` report the last one.
-
 use std::{
     backtrace::Backtrace,
     fs,
@@ -20,10 +16,8 @@ pub const FILE: &str = "crash.log";
 /// The crash JSONL log's filename (`~/.local/state/cooee/crashes.jsonl`).
 pub const JSONL_FILE: &str = CRASHES_FILE;
 
-/// The size past which the next crash first moves the log to `*.1` (replacing the older one).
 pub(crate) const ROTATE: u64 = 1024 * 1024;
 
-/// How much of the log's end `last` reads first.
 const TAIL: u64 = 64 * 1024;
 
 struct Targets {
@@ -45,8 +39,7 @@ pub fn catch(data: &Path) {
     catch_at(data, default_jsonl(data));
 }
 
-/// From now on, logs each panic and fatal error for `config`'s instance, writing to both the
-/// instance's own crash log and the shared generic monitoring log (`~/.local/state/cooee/crashes.jsonl`).
+/// From now on, logs each panic and fatal error for `config`'s instance, writing to both the instance's own crash log and the shared generic monitoring log (`~/.local/state/cooee/crashes.jsonl`).
 pub fn catch_for(config: &cooee_core::Config, data: &Path) {
     let jsonl = config
         .state_dir()
@@ -111,8 +104,6 @@ fn record_all(targets: &Targets, record: &CrashRecord) {
     }
 }
 
-/// Opens `path` for reading and appending, enforcing owner-only (`0o600`) permissions even on
-/// pre-existing files (where `OpenOptionsExt::mode` alone has no effect).
 fn open_owner_only(path: &Path) -> Option<fs::File> {
     let f = fs::OpenOptions::new()
         .create(true)
@@ -163,13 +154,6 @@ fn read_range(f: &mut fs::File, start: u64, end: u64) -> Option<Vec<u8>> {
     Some(buf)
 }
 
-/// Recovers an interrupted final JSONL line in `f` before appending a new record.
-///
-/// If the file is non-empty and lacks a trailing `\n`:
-/// - When the trailing bytes form a valid [`CrashRecord`], keeps them and returns `true` so the
-///   caller prepends `\n`.
-/// - Otherwise (an interrupted write), truncates `f` back to the end of the last complete line
-///   (or `0` if none) and returns `false` (falling back to `true` if truncation fails).
 fn recover_jsonl_tail(f: &mut fs::File) -> bool {
     let Ok(len) = f.seek(SeekFrom::End(0)) else {
         return false;
@@ -190,7 +174,6 @@ fn recover_jsonl_tail(f: &mut fs::File) -> bool {
     f.set_len(line_start).is_err()
 }
 
-/// Appends one `CrashRecord` JSON line to `jsonl` (owner-only `0o600`, single `write_all`, rotated past [`ROTATE`]).
 fn record_to(jsonl: &Path, record: &CrashRecord) {
     if let Some(parent) = jsonl.parent().filter(|p| !p.as_os_str().is_empty()) {
         drop(fs::create_dir_all(parent));
@@ -262,14 +245,12 @@ fn write_legacy(path: &Path, info: &PanicHookInfo<'_>, at: u64, trace: &str) {
     }
 }
 
-/// The last `--- <at>` header in `text`.
 fn header(text: &str) -> Option<u64> {
     text.lines()
         .rev()
         .find_map(|l| l.strip_prefix("--- ")?.split(' ').next()?.parse().ok())
 }
 
-/// The last `CrashRecord` timestamp (Unix ms) in `text` belonging to `instance`.
 fn last_jsonl_ts_for(text: &str, instance: &str) -> Option<u64> {
     text.lines().rev().find_map(|l| {
         let rec = CrashRecord::parse_line(l)?;
@@ -277,7 +258,6 @@ fn last_jsonl_ts_for(text: &str, instance: &str) -> Option<u64> {
     })
 }
 
-/// The log's last `from_end` bytes (all of it when shorter), as text.
 fn tail(f: &mut fs::File, len: u64, from_end: u64) -> Option<String> {
     f.seek(SeekFrom::Start(len.saturating_sub(from_end))).ok()?;
     let mut bytes = Vec::new();
@@ -313,7 +293,6 @@ pub fn last_at(data: &Path, jsonl: &Path) -> u64 {
     last_for(data, jsonl, cooee_core::ops::SERVICE)
 }
 
-/// When either `jsonl` (`crashes.jsonl`) or `data/crash.log` last logged a crash for `instance` (Unix ms; 0: never).
 #[must_use]
 pub(crate) fn last_for(data: &Path, jsonl: &Path, instance: &str) -> u64 {
     let jsonl_ts = scan_last(jsonl, |t| last_jsonl_ts_for(t, instance));

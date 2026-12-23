@@ -1,8 +1,3 @@
-//! Shed Terminal routes (`/terminals`, `/terminals/unlock`, `/terminals/shell`, `/terminals/{name}/*`): enforces
-//! per-device passkey unlock (10-minute idle TTL), lists running shed terminals (owner shells first, agents
-//! read-only, login terminals hidden), starts/closes owner shells, sends input/keys/resize, snapshots screen, and
-//! streams live `screen` SSE updates.
-
 use std::{
     collections::BTreeMap,
     convert::Infallible,
@@ -288,7 +283,6 @@ async fn watch(
     let (tx, rx) = mpsc::channel::<Event>(32);
     thread::spawn(move || {
         for item in updates {
-            // Intentionally check without touching: quiet keepalive ticks must not extend the idle lock indefinitely.
             if !pairing.terminal_open(&device, now()) {
                 tx.blocking_send(Event::default().event("locked").data("{}"))
                     .ok();

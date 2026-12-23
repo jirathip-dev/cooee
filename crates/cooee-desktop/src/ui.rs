@@ -1,6 +1,3 @@
-//! The GPUI window (macOS): the sessions sidebar beside the open chat (`docs/design/v1`'s `sessions-1440-*` and
-//! `chat-1440-*`), or the pairing screen until this Mac is paired with a cooee.
-
 mod actions;
 mod birds;
 mod cards;
@@ -40,7 +37,6 @@ use crate::model::updater::{
 use birds::Birds;
 use link::{Heard, Link};
 
-/// How often the window takes its streams' events and the birds' frames: 30 a second.
 const FRAME: Duration = Duration::from_millis(33);
 
 /// Opens the window and runs until it closes.
@@ -73,7 +69,6 @@ pub struct Desk {
     home: Option<Home>,
     sidebar: Sidebar,
     chat: Option<Chat>,
-    /// The persona a new chat (`+`) starts with, while one is being written.
     new_chat: Option<String>,
     guard: NavGuard,
     loading_older: bool,
@@ -94,7 +89,6 @@ pub struct Desk {
     started: Instant,
 }
 
-/// Unix milliseconds now.
 pub(super) fn now_ms() -> u64 {
     let since = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -162,7 +156,6 @@ impl Desk {
         desk
     }
 
-    /// Takes what the streams heard and the birds drew, and asks for the next birds.
     fn tick(&mut self, cx: &mut Context<Self>) {
         let mut changed = self.voice.poll_speaker();
         changed |= self.updater.poll();

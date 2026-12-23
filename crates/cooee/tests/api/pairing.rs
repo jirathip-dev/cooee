@@ -1,5 +1,3 @@
-//! Pairing: a typed code, a new device's request approved or declined, and the passkeys.
-
 use cooee_core::{
     Asking,
     api::{Challenge, ClaimState, PairAsked, PairOutcome, PasskeyRow, Said},
@@ -107,7 +105,6 @@ fn a_flood_of_requests_to_pair_is_refused_and_keeps_the_first() {
         );
         assert!(r.text().contains("This device asked to pair too often"));
     }
-    // Other addresses fill the rest, then are refused while those wait.
     assert_eq!((ask(2).status, ask(3).status), (200, 200));
     for n in 4..20 {
         let r = ask(n);
@@ -122,7 +119,6 @@ fn a_flood_of_requests_to_pair_is_refused_and_keeps_the_first() {
         "the first request is still there: {}",
         r.text()
     );
-    // Declining one frees its place, and a refused address wasn't charged for it.
     let id = asks.last().unwrap().id.clone();
     let r = cooee.send(
         "POST",
@@ -142,7 +138,6 @@ fn a_paired_devices_challenge_outlives_a_flood_of_open_ones() {
     for _ in 0..40 {
         let _: Challenge = stranger.post("/passkey/challenge", &json!({}));
     }
-    // Spending it: a ceremony past the challenge check fails later, on its site, not "ran out".
     let client = json!({ "type": "webauthn.get", "challenge": mine.challenge, "origin": "https://evil.example" });
     let client = base64::Engine::encode(
         &base64::engine::general_purpose::URL_SAFE_NO_PAD,

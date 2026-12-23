@@ -1,5 +1,3 @@
-//! Ambient idle life: blinks, glances, head turns, hops (port of `BirdLife.swift`).
-
 mod ambient;
 
 pub use ambient::{Ambient, WINDOW};
@@ -93,7 +91,6 @@ impl Personality {
         }
     }
 
-    /// The default temperament (the budgie's).
     #[must_use]
     pub(crate) fn standard() -> Self {
         use BirdMove::{Flutter, Glance, HeadTurn, Hop, WeightShift};
@@ -201,7 +198,6 @@ impl Seeded {
         self.coin(0.5) * 2.0 - 1.0
     }
 
-    /// 1 with `chance`, else 0.
     pub(crate) fn coin(&mut self, chance: f32) -> f32 {
         if self.unit() < chance { 1.0 } else { 0.0 }
     }

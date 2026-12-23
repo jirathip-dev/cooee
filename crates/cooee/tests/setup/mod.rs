@@ -1,5 +1,3 @@
-//! The CLI's own tests: flags, `setup`, `doctor`, `update`, `config init --git` and the shed client, no HTTP server.
-
 mod cli;
 mod config_git;
 mod existing;

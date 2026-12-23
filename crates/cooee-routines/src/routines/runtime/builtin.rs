@@ -1,5 +1,3 @@
-//! The built-in routines every persona has: its consolidation (#219) and its heartbeat (#498), run as the persona on its provider's cheapest model unless it names one.
-
 use std::{path::PathBuf, sync::Arc};
 
 use super::{Host, Launch, Runner};
@@ -15,7 +13,6 @@ pub(super) struct BeatRead {
     pub(super) unread: bool,
 }
 
-/// What the heartbeat picked: the news to read, its run's key and the thread of its last run.
 type Pick = Option<(String, String, Option<String>)>;
 
 fn beat(at: u64, run: &str, text: &str) -> Beat {
@@ -28,8 +25,6 @@ fn beat(at: u64, run: &str, text: &str) -> Beat {
     }
 }
 
-/// Whether the heartbeat at `due` runs, on watermark `w` as `read` left it: its news and run, or none; a thread to
-/// ask in when its unread streak paused it.
 fn pick(
     w: &mut Watermark,
     read: BeatRead,

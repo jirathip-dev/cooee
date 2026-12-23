@@ -1,6 +1,3 @@
-//! A persona's inbox (#220): its `[mail]` settings, listing, searching and reading mail with its verification code
-//! hidden, a catch-all router's kept mail and the IMAP/SMTP backend; [`ask`] answers an agent's `mail` tool.
-
 mod ask;
 mod backend;
 mod message;
@@ -54,11 +51,8 @@ pub struct Mail {
 
 /// Where a persona's mail is read and sent.
 pub trait Backend: Send {
-    /// Every mail, newest first.
     fn mails(&self) -> Result<Vec<Mail>, String>;
-    /// Mail `id`'s text, marked read.
     fn open(&self, id: &str) -> Result<String, String>;
-    /// Sends `text` to `to` under `subject`.
     fn send(&self, to: &str, subject: &str, text: &str) -> Result<(), String>;
 }
 

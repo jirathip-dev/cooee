@@ -20,9 +20,7 @@ use super::{Hub, HubError, Out, STUCK, lock, now};
 /// What a page subscription starts with: replayed events, or a reset (the page reloads its slice).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Resume {
-    /// The events after the cursor, oldest first; then the live ones follow.
     Replay(Vec<Out>),
-    /// The cursor is too old: send [`StreamEvent::Reset`] and end the stream.
     Reset,
 }
 
@@ -32,10 +30,6 @@ pub(super) struct State {
 }
 
 impl Hub {
-    /// Reattaches and follows shed's events until the stream ends; `last` is the newest seq seen, `said` the last
-    /// error noted (so a lasting one is noted once). The follower worker calls it again a second later. It holds
-    /// the hub only for one event at a time, looking each second while shed is quiet, so a dropped hub is freed
-    /// (and its stream closed) while shed still runs; false once the hub is gone.
     pub(super) fn follow(hub: &Weak<Self>, last: &mut Option<u64>, said: &mut String) -> bool {
         let Some(h) = hub.upgrade() else { return false };
         let stream = h.reattach().and_then(|since| h.shed.events(last.or(since)));

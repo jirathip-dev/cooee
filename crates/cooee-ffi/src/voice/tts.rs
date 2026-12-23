@@ -1,7 +1,3 @@
-//! `UniFFI` loopback Kokoro streaming TTS client in Rust (`reqwest` + Int16 PCM -> f32 decoding).
-//!
-//! Keeps all HTTP networking in Rust per Ardia rule 1; Swift only schedules the decoded PCM chunks.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +7,6 @@ use serde::Serialize;
 use crate::{FfiError, runtime};
 
 const KOKORO_SAMPLE_RATE: u32 = 24_000;
-/// 100 ms of 24 kHz mono Int16 PCM (2,400 samples * 2 bytes).
 const CHUNK_BYTES: usize = 4_800;
 
 /// Receives decoded mono float32 PCM chunks from [`KokoroClient::synthesize`].

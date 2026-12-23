@@ -1,5 +1,3 @@
-//! Headless `wgpu` renders of every species, pose, mood, hatch beat and waveform, checked against PNG goldens.
-
 mod support;
 
 use cooee_birds::{
@@ -38,9 +36,6 @@ struct Rig {
 }
 
 impl Rig {
-    /// Shares one `wgpu::Instance`, device, and compiled `BirdRenderer` across the test binary:
-    /// avoids 5 redundant WGSL/Metal pipeline compiles and keeps Vulkan Loader < 1.4.344 safe
-    /// from concurrent `wgpu::Instance` enumeration/teardown.
     fn get() -> Result<MutexGuard<'static, Self>, String> {
         let rig = SHARED_RIG.get_or_init(|| {
             let gpu = Gpu::new().map_err(|e| e.to_string())?;

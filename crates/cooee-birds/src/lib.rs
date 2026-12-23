@@ -1,10 +1,3 @@
-//! Pure-Rust `wgpu` procedural 3D SDF bird renderer and animation rig.
-//!
-//! Ported 1:1 from `assets/birds/shaders/` (WGSL in [`shaders`]) and `assets/birds/metal-ref/` (the rig:
-//! [`catalog`], [`pose`], [`frame`], [`curve`], [`life`], [`moves`], [`hatch`], [`scene`], [`effect`]).
-//! [`render::BirdRenderer`] draws into any texture view; [`headless::Gpu`] renders offscreen to pixels and
-//! [`render::BirdSurface`] presents to a caller-made surface (`CAMetalLayer`, GPUI window).
-
 pub mod catalog;
 pub mod curve;
 pub mod effect;

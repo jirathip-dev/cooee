@@ -1,10 +1,6 @@
-//! The connection state a stream last told its listener, so it hears only a change: an outage retried every 2s for
-//! ten minutes is one `Reconnecting`, not three hundred.
-
 use super::EventListener;
 use crate::models::ConnectionState;
 
-/// The state last reported (`Live` until a stream first goes down: a first connect isn't reported).
 pub(super) struct Link(ConnectionState);
 
 impl Link {
@@ -12,12 +8,10 @@ impl Link {
         Self(ConnectionState::Live)
     }
 
-    /// Whether it was live until now.
     pub(super) const fn is_live(&self) -> bool {
         matches!(self.0, ConnectionState::Live)
     }
 
-    /// Tells `l` of `state` unless that's what it last heard.
     pub(super) fn set(&mut self, l: &dyn EventListener, state: ConnectionState) {
         if self.0 != state {
             self.0 = state;

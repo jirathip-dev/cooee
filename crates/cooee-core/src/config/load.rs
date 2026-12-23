@@ -44,8 +44,7 @@ impl Config {
         })
     }
 
-    /// The shared state folder for host-level monitoring logs: `$XDG_STATE_HOME/cooee`,
-    /// else `$HOME/.local/state/cooee`.
+    /// The shared state folder for host-level monitoring logs: `$XDG_STATE_HOME/cooee`, else `$HOME/.local/state/cooee`.
     #[must_use]
     pub fn shared_state_dir() -> Option<PathBuf> {
         let base = crate::env_var("XDG_STATE_HOME")
@@ -59,8 +58,7 @@ impl Config {
         Some(base.join("cooee"))
     }
 
-    /// This instance's state folder: `$XDG_STATE_HOME/cooee` for the default instance (`cooee`),
-    /// else `$XDG_STATE_HOME/cooee/<instance>` (falling back to `$HOME/.local/state/...`).
+    /// This instance's state folder: `$XDG_STATE_HOME/cooee` for the default instance (`cooee`), else `$XDG_STATE_HOME/cooee/<instance>` (falling back to `$HOME/.local/state/...`).
     #[must_use]
     pub fn state_dir(&self) -> Option<PathBuf> {
         let root = Self::shared_state_dir()?;
@@ -117,8 +115,6 @@ impl Config {
     }
 }
 
-/// Checks `[[providers]]` as [`crate::provider::specs`] reads them, before shed's catalog is known: a row that
-/// names no `agent` may be a partial override of a provider only the catalog has, which fills it in at runtime.
 fn check_providers(rows: Option<&[toml::Table]>) -> Result<(), String> {
     let rows = rows.map(|rows| {
         rows.iter()

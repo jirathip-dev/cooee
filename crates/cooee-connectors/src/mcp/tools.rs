@@ -1,12 +1,8 @@
-//! cooee's own MCP tools: each one's name, its schema, the agent route it calls and what it says when that route
-//! answers with no text.
-
 mod persona;
 mod routine;
 
 use serde_json::{Value, json};
 
-/// One own tool: its name, its shape, its route and its fixed answer (empty: the route's text).
 pub(crate) struct Own(
     pub &'static str,
     pub fn() -> Value,

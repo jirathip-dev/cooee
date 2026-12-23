@@ -1,5 +1,3 @@
-//! One rule: parsed from the owner's words, proposed by Always allow, read back in plain words and matched.
-
 use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize as _;
@@ -171,9 +169,7 @@ pub fn commands(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every command `line` could run, for a deny or ask rule to catch: each command, its quotes, `$(..)`, backticks and
-/// brackets opened, from each of its words on, so `env cargo publish`, `sudo ..`, `VAR=1 ..`, `sh -c '..'` and
-/// `$(..)` all reach `cargo publish`. It errs toward a match (`echo cargo publish` asks too), never toward a miss.
+/// Every command `line` could run, for a deny or ask rule to catch; it errs toward a match, never toward a miss.
 #[must_use]
 pub fn reached(line: &str) -> Vec<String> {
     let opened: String = line
@@ -202,8 +198,6 @@ pub fn spaced(line: &str) -> String {
     line.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// One step of a glob: a plain char, a `*` that stays inside a `sep` part, a `**` that crosses them, or a
-/// `**` + `sep` that starts a part and eats nothing or whole parts.
 #[derive(Clone, Copy)]
 enum Step {
     Char(char),
@@ -215,8 +209,6 @@ enum Step {
 fn steps(p: &str, sep: Option<char>) -> Vec<Step> {
     let mut out = Vec::new();
     let mut chars = p.chars().peekable();
-    // Whether the next char starts a part: at the pattern's start or just after a `sep`. A `**/` inside a part
-    // (`a**/b`) is a crossing `**` then a plain `sep`, so the `sep` must still be there.
     let mut at_part = true;
     while let Some(c) = chars.next() {
         let starts = std::mem::replace(&mut at_part, Some(c) == sep);
@@ -234,15 +226,10 @@ fn steps(p: &str, sep: Option<char>) -> Vec<Step> {
     out
 }
 
-/// Whether `s` matches glob `p` (`*` stays inside a `sep` part, `**` crosses them). It fills a table of
-/// (step, subject index) from the end, one row at a time, with no recursion: O(pattern × subject) time and
-/// O(subject) memory (two rows, reused), so neither a many-star pattern nor a very long subject can stall or overflow the stack.
 fn glob(p: &str, s: &str, sep: Option<char>) -> bool {
     let s: Vec<char> = s.chars().collect();
     let n = s.len();
-    // `next[j]`: whether the steps after this one match `s[j..]`. Past the last step only the empty tail does.
     let mut next: Vec<bool> = (0..=n).map(|j| j == n).collect();
-    // Every cell of `row` is written before it is read, so the old row is reused as is.
     let mut row = vec![false; n + 1];
     for step in steps(p, sep).into_iter().rev() {
         let mut part_end = None;
@@ -261,7 +248,6 @@ fn glob(p: &str, s: &str, sep: Option<char>) -> bool {
                     next.get(j).copied().unwrap_or(false)
                         || (c.is_some() && row.get(j + 1).copied().unwrap_or(false))
                 }
-                // Eats nothing, or everything up to and past the next `sep` and stays.
                 Step::Parts => {
                     next.get(j).copied().unwrap_or(false)
                         || part_end.is_some_and(|k| row.get(k + 1).copied().unwrap_or(false))
@@ -307,7 +293,6 @@ mod tests {
 
     #[test]
     fn a_very_long_subject_gets_an_answer_not_a_stack_overflow() {
-        // The recursive matcher went one stack frame deeper per char a star ate, so this aborted the process.
         let long = "a".repeat(2_000_000);
         assert!(glob("*", &long, None));
         assert!(glob("**", &long, Some('/')));
@@ -322,7 +307,6 @@ mod tests {
         assert!(glob("a:**:z", "a:z", colons));
         assert!(!glob("a:**:z", "a:bz", colons));
         assert!(!glob("a:*:z", "a:b:c:z", colons));
-        // With `:` as the sep, `/` is a plain char: `**/` is a crossing `**` then a literal `/`.
         assert!(!glob("a/**/z", "a/z", colons));
         assert!(glob("a/**/z", "a/b/z", colons));
     }
@@ -334,7 +318,6 @@ mod tests {
         assert!(glob("a**/b", "a/b", dirs));
         assert!(glob("a**/b", "ax/y/b", dirs));
         assert!(!glob("x/a**/b", "x/ab", dirs));
-        // At a part's start it still eats nothing or whole parts.
         assert!(glob("x/**/b", "x/b", dirs));
         assert!(glob("**/**/b", "b", dirs));
     }

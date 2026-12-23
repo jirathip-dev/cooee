@@ -1,15 +1,11 @@
-//! A chat card as Swift draws it ([`CardView`]), made from core's [`ChatCard`]: a persona's own card (prose, a
-//! choice, a table, a chart, a form) or one waiting on the owner ([`AskCard`]: an approval, a run card, a secret, a
-//! config change, a proposal, a thread pick), flattened so a view reads one record whatever its kind.
-
 use cooee_proto::{Asked, ChartKind, ChatCard, Input};
 
 /// A card in the chat.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum CardView {
-    /// Markdown.
-    Prose { markdown: String },
-    /// 2 to 4 options, the recommended one first; `answered` is the line under it once the owner picked.
+    Prose {
+        markdown: String,
+    },
     Choice {
         question: String,
         options: Vec<CardOption>,
@@ -17,28 +13,26 @@ pub enum CardView {
         other: Option<String>,
         answered: Option<String>,
     },
-    /// A comparison.
     Table {
         title: String,
         columns: Vec<String>,
         rows: Vec<Vec<String>>,
     },
-    /// A bar, line or pie chart.
     Chart {
         title: String,
         kind: ChartKind,
         x: Vec<String>,
         series: Vec<ChartSeries>,
     },
-    /// Fields and a submit button.
     Form {
         title: String,
         fields: Vec<FormField>,
         submit: String,
         answered: Option<String>,
     },
-    /// A card waiting on the owner.
-    Ask { ask: AskCard },
+    Ask {
+        ask: AskCard,
+    },
 }
 
 /// One option of a persona's choice.
@@ -68,17 +62,11 @@ pub struct FormField {
 /// What kind of card waits on the owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AskKind {
-    /// An agent's or a persona's approval.
     Approval,
-    /// A command to run.
     Run,
-    /// A masked secret, behind Face ID.
     Secret,
-    /// A config change.
     Config,
-    /// cooee's own proposal.
     Proposal,
-    /// A pick of a thread.
     Thread,
 }
 
@@ -92,8 +80,7 @@ pub struct AskOption {
     pub face_id: bool,
 }
 
-/// A card waiting on the owner, whatever its kind: `detail` is its body (the subject for an approval, the command
-/// for a run card, the secret's name, the diff for a config change, a proposal's or thread pick's detail).
+/// A card waiting on the owner, whatever its kind: `detail` is its body (the subject for an approval, the command for a run card, the secret's name, the diff for a config change, a proposal's or thread pick's detail).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AskCard {
     pub kind: AskKind,
@@ -118,7 +105,6 @@ pub struct AskCard {
 }
 
 impl CardView {
-    /// The card Swift draws for `card`; `answered` is the line a persona's card shows once answered.
     pub(crate) fn new(card: &ChatCard, answered: Option<String>) -> Self {
         match card {
             ChatCard::Prose { markdown } => Self::Prose {
@@ -184,7 +170,6 @@ fn field(f: &cooee_proto::Field) -> FormField {
     }
 }
 
-/// The parts every ask kind may carry.
 #[derive(Default)]
 struct Parts {
     folder: Option<String>,

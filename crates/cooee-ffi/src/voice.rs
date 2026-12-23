@@ -1,6 +1,3 @@
-//! `UniFFI` voice v2 bridge: VAD hysteresis gate, throttled audio meter, barge-in turn machine,
-//! spoken-line cleaner, streaming TTS sentence chunker, speech catalog, voice notes, and bird audio/haptics.
-
 pub mod audio;
 pub mod catalog;
 pub mod dictation;

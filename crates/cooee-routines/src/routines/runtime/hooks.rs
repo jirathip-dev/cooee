@@ -1,5 +1,3 @@
-//! `POST /hooks/github`'s answer: a signed delivery, once per guid, runs each routine it matches on a worker.
-
 use std::sync::Arc;
 
 use super::{Host, Runner};

@@ -1,6 +1,3 @@
-//! End-to-end update installer: download tarball + `SHA256SUMS`, verify SHA-256 and tar paths,
-//! verify Developer ID signature on macOS, atomically swap `Cooee.app`, and relaunch.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,7 +15,6 @@ use super::{
     APP_BUNDLE_NAME, APP_EXECUTABLE_NAME, AvailableUpdate, InstallStage, SHA256SUMS_ASSET,
 };
 
-/// Result of a completed in-app update installation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct InstallOutcome {
     pub tag: String,
@@ -33,7 +29,6 @@ impl Drop for StageDirGuard {
     }
 }
 
-/// Downloads, verifies, extracts, atomically swaps, and relaunches `update` for `live_app`.
 pub(crate) async fn install_update<F>(
     update: &AvailableUpdate,
     live_app: &Path,
@@ -137,8 +132,6 @@ fn verify_extracted_bundle(staged_app: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Launches the swapped macOS `.app` bundle via `/usr/bin/open -n -a`, passing the
-/// startup acknowledgement transaction ID and token through `--env`.
 pub(crate) fn relaunch_app_bundle(
     live_app: &Path,
     tx_id: &str,

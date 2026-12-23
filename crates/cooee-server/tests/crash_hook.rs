@@ -1,5 +1,3 @@
-//! Integration test verifying that the installed panic hook and fatal recorder write valid `CrashRecord` JSON lines.
-
 use std::{fs, panic, path::PathBuf};
 
 use cooee_core::ops::{CrashKind, CrashRecord, MAX_RECORD_BYTES};

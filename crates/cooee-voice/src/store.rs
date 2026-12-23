@@ -1,11 +1,3 @@
-//! Persistent on-disk store for `WhisperKit` speech models and the device's `SpeechPick`.
-//!
-//! Layout under `root`:
-//! - `<root>/pick.json` — persisted [`SpeechPick`] (chosen variant name and last resolved metadata)
-//! - `<root>/models/<owner>/<repo>/<variant>/` — downloaded model files
-//! - `<root>/models/<owner>/<repo>/<variant>/fetched` — atomic JSON marker written once all files complete
-//! - `<root>/tokenizers/` — tokenizer cache directory shared across variants
-
 mod tokenizer;
 
 use std::fs;
@@ -55,7 +47,6 @@ impl SpeechStore {
         self.root.join("tokenizers")
     }
 
-    /// Validates a Hugging Face `owner/repo` pair, returning `(owner, repo)`.
     fn validate_repo(repo: &str) -> Result<(&str, &str), String> {
         let mut parts = repo.split('/');
         let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -82,8 +73,7 @@ impl SpeechStore {
         Ok(self.root.join("models").join(owner).join(repo).join(name))
     }
 
-    /// Canonical local folder for a Hugging Face tokenizer repo matching `WhisperKit`'s
-    /// `HubApi` layout: `<root>/tokenizers/models/<owner>/<repo>`.
+    /// Canonical local folder for a Hugging Face tokenizer repo matching `WhisperKit`'s `HubApi` layout: `<root>/tokenizers/models/<owner>/<repo>`.
     pub fn tokenizer_repo_dir(&self, tokenizer_repo: &str) -> Result<PathBuf, String> {
         let (owner, repo) = Self::validate_repo(tokenizer_repo)?;
         Ok(self.tokenizer_dir().join("models").join(owner).join(repo))
@@ -148,8 +138,7 @@ impl SpeechStore {
         Ok((pick, notice))
     }
 
-    /// Returns `variant`'s folder if a valid `fetched` marker matching `variant` (and any recorded
-    /// offline tokenizer files) exists on disk.
+    /// Returns `variant`'s folder if a valid `fetched` marker matching `variant` (and any recorded offline tokenizer files) exists on disk.
     #[must_use]
     pub fn ready_dir(&self, variant: &SpeechVariant) -> Option<PathBuf> {
         let dir = self.model_dir(variant).ok()?;
@@ -172,8 +161,7 @@ impl SpeechStore {
         self.mark_fetched_with_tokenizer(variant, None)
     }
 
-    /// Creates `variant`'s folder and atomically writes its `fetched` JSON marker with an optional
-    /// external tokenizer repo reference verified on subsequent `ready_dir` checks.
+    /// Creates `variant`'s folder and atomically writes its `fetched` JSON marker with an optional external tokenizer repo reference verified on subsequent `ready_dir` checks.
     pub fn mark_fetched_with_tokenizer(
         &self,
         variant: &SpeechVariant,

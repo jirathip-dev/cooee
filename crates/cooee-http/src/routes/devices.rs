@@ -1,6 +1,3 @@
-//! The paired devices (`GET /devices`, `/devices/remove`, `/devices/rename`) and what an unpaired device's pair
-//! sheet reads (`GET /pair`: the host, whether it is paired, its open request).
-
 use axum::{
     Router,
     extract::{Query, State},
@@ -70,7 +67,6 @@ struct ClaimQuery {
     claim: Option<String>,
 }
 
-/// `GET /pair` is an open call, so the gate attaches no device: read the cookie here.
 async fn pair_info(
     State(app): State<AppState>,
     headers: HeaderMap,

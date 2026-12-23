@@ -1,6 +1,3 @@
-//! Settings › Storage (`GET /storage`, `POST /storage/prune`) and the app's own timings for `perf.log`
-//! (`POST /perf`).
-
 use std::sync::Arc;
 
 use axum::{

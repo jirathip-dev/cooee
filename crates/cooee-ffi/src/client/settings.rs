@@ -1,5 +1,3 @@
-//! Settings v2 calls on [`CooeeClient`]: Sign-ins, inline shed CLI login, Devices, Pairing approvals and Passkeys.
-
 use cooee_proto::Asking;
 use cooee_proto::api::{
     AccountRef, DeviceRef, DeviceRename, DeviceRow, Empty, LoginCode, LoginStart, PairAnswer,

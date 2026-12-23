@@ -1,6 +1,3 @@
-//! `axum::routing`'s methods with their handlers' types erased: every handler is one [`Erased`] behind a pointer, so
-//! axum's service stack is built once for all of them, not again for each one's arguments.
-
 use std::{pin::Pin, sync::Arc};
 
 use axum::{
@@ -12,7 +9,6 @@ use axum::{
 
 type Reply = Pin<Box<dyn Future<Output = Response> + Send>>;
 
-/// A handler of state `S`, its own type erased.
 struct Erased<S>(Arc<dyn Fn(Request, S) -> Reply + Send + Sync>);
 
 impl<S> Clone for Erased<S> {

@@ -1,5 +1,3 @@
-//! Signed inbound alert webhook payloads (`POST /hooks/alerts`) with HMAC-SHA256 verification.
-
 mod format;
 mod sign;
 #[cfg(test)]
@@ -18,10 +16,8 @@ pub const ALERT_WEBHOOK_SECRET: &str = "ALERT_WEBHOOK_SECRET";
 /// Why an inbound alert webhook request was rejected.
 #[derive(Debug, thiserror::Error)]
 pub enum AlertError {
-    /// Missing or invalid `X-Signature-256: sha256=<hex>` header.
     #[error("the signature doesn't check out")]
     BadSignature,
-    /// Malformed JSON or unsupported alert payload.
     #[error("invalid alert payload: {0}")]
     InvalidBody(String),
 }
@@ -129,13 +125,9 @@ pub struct GenericAlert {
 /// A verified inbound alert webhook payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AlertPayload {
-    /// Dead-man's switch heartbeat (`kind: "alive"`).
     Alive(AlertEvent),
-    /// A single structured event (`signal`, `check`, `host`, `reminder`, `job`, or `alert`).
     Event(AlertEvent),
-    /// A grouped batch (`kind: "batch"`).
     Batch(AlertBatch),
-    /// A generic alert JSON payload without a `kind` discriminator.
     Generic(GenericAlert),
 }
 

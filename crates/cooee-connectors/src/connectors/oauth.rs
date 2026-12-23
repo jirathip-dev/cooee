@@ -6,7 +6,6 @@ use sha2::{Digest as _, Sha256};
 
 use super::HttpsUrl;
 
-/// A PKCE pair (S256) made from `random` bytes: the verifier, kept, and its challenge, sent.
 #[must_use]
 pub(crate) fn pkce(random: &[u8]) -> (String, String) {
     let verifier = B64.encode(random);
@@ -54,13 +53,11 @@ fn well_known(url: &str, doc: &str) -> [String; 2] {
     ]
 }
 
-/// Where `url`'s protected-resource metadata may be, in the order to try (RFC 9728).
 #[must_use]
 pub(crate) fn resource_metadata(url: &HttpsUrl) -> [String; 2] {
     well_known(url.as_str(), "oauth-protected-resource")
 }
 
-/// The sign-in server a resource's metadata `doc` names first.
 pub(crate) fn issuer_of(doc: &Value) -> Result<HttpsUrl, String> {
     let first = doc
         .get("authorization_servers")
@@ -70,7 +67,6 @@ pub(crate) fn issuer_of(doc: &Value) -> Result<HttpsUrl, String> {
         .map_err(|e| format!("the server names no sign-in server: {e}"))
 }
 
-/// Where `issuer`'s metadata may be, in the order to try (RFC 8414, then `OpenID`'s).
 #[must_use]
 pub(crate) fn issuer_metadata(issuer: &HttpsUrl) -> [String; 2] {
     let [oauth, _] = well_known(issuer.as_str(), "oauth-authorization-server");
@@ -115,7 +111,6 @@ impl Endpoints {
     }
 }
 
-/// What the owner opens to sign in: `authorize` asked for a code for `client` at `redirect`, with the PKCE `challenge`, `state`, `scopes` and the MCP server's `resource` (none when empty).
 #[must_use]
 pub(crate) fn authorize_url(
     authorize: &HttpsUrl,

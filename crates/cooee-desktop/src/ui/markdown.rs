@@ -1,6 +1,3 @@
-//! The agent's markdown in the chat (`chat-1440-*`): paragraphs with bold, italic and code runs, code blocks with
-//! their copy button, and tables.
-
 use gpui::{
     AnyElement, ClipboardItem, Context, FontStyle, FontWeight, HighlightStyle, InteractiveElement,
     IntoElement, ParentElement, StatefulInteractiveElement, Styled, StyledText, div, px,
@@ -116,7 +113,6 @@ impl Desk {
     }
 }
 
-/// A paragraph's spans as one text: bold, italic and code runs, with the streaming cursor at its end.
 fn styled(spans: &[Span], cursor: bool, fg: u32) -> StyledText {
     let mut text = String::new();
     let mut runs = Vec::new();

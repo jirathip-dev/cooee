@@ -1,6 +1,3 @@
-//! Sign-ins: each provider account with its state and usage (`GET /signins`, `/signins/{provider}/{name}`), and a
-//! login's start, screen, code, cancel and sign-out (`/logins/*`), on core's `Logins`.
-
 use axum::{
     Router,
     extract::{Path, State},
@@ -39,7 +36,6 @@ fn title(a: &Account) -> String {
     format!("{} · {who}", a.provider)
 }
 
-/// Account `a` as Settings lists it.
 pub(super) fn sign_in(a: Account) -> SignIn {
     let resets_at = a
         .limited_until

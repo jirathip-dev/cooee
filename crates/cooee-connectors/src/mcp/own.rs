@@ -11,7 +11,6 @@ use super::{
     tools::{ALL, Own},
 };
 
-/// Asks cooee at a path with a body: its JSON answer.
 type Ask<'a> = &'a dyn Fn(&str, &Value) -> Result<Value, String>;
 
 fn own_tools() -> Value {

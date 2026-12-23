@@ -5,24 +5,20 @@ fn voice_gate_requires_higher_confidence_and_longer_hold_to_barge_in() {
     let turns = Turns::default();
     assert_eq!(turns.wait_ms(), 780);
     let mut gate = VoiceGate::new(turns);
-    // Idle onset: 5 * 32ms = 160ms at p=0.6 opens.
     for _ in 0..4 {
         assert_eq!(gate.feed(0.6, 32, false), None);
     }
     assert_eq!(gate.feed(0.6, 32, false), Some(VadEdge::Speech));
     assert!(gate.is_open());
-    // Silence trail: 4 * 32ms = 128ms >= 120ms closes.
     for _ in 0..3 {
         assert_eq!(gate.feed(0.2, 32, false), None);
     }
     assert_eq!(gate.feed(0.2, 32, false), Some(VadEdge::Silence));
     assert!(!gate.is_open());
 
-    // While playing: p=0.7 never trips barge-in.
     for _ in 0..20 {
         assert_eq!(gate.feed(0.7, 32, true), None);
     }
-    // p=0.85 needs 240ms (8 * 32ms = 256ms).
     for _ in 0..7 {
         assert_eq!(gate.feed(0.85, 32, true), None);
     }
@@ -40,7 +36,6 @@ fn turn_machine_ignores_short_pause_and_stale_timers_and_handles_barge_in() {
             generation: 1
         }]
     );
-    // User resumes before pause elapses: generation increments to 2.
     assert_eq!(tm.reduce(TurnEvent::Speech), [TurnCommand::CancelPause]);
     assert_eq!(
         tm.reduce(TurnEvent::Silence),
@@ -49,7 +44,6 @@ fn turn_machine_ignores_short_pause_and_stale_timers_and_handles_barge_in() {
             generation: 2
         }]
     );
-    // Stale timer from generation 1 does nothing.
     assert_eq!(tm.reduce(TurnEvent::Elapsed(1)), []);
     assert!(tm.snapshot().waiting);
     assert_eq!(
@@ -58,7 +52,6 @@ fn turn_machine_ignores_short_pause_and_stale_timers_and_handles_barge_in() {
     );
     assert!(!tm.snapshot().speaking);
 
-    // Agent replies, user barges in -> hush, late reply dropped, Whisper used once ready.
     assert_eq!(
         tm.reduce(TurnEvent::Reply("Hello".into())),
         [TurnCommand::Play("Hello".into())]
@@ -105,7 +98,6 @@ fn turn_machine_recovers_after_failure_on_next_speech_or_reply() {
     );
     assert_eq!(tm.snapshot().failure.as_deref(), Some("recognizer busy"));
 
-    // Subsequent speech clears the failure and resumes turn-taking.
     assert_eq!(tm.reduce(TurnEvent::Speech), [TurnCommand::CancelPause]);
     assert_eq!(tm.snapshot().failure, None);
     assert!(tm.snapshot().speaking);
@@ -122,7 +114,6 @@ fn turn_machine_recovers_after_failure_on_next_speech_or_reply() {
         [TurnCommand::Take { use_whisper: false }]
     );
 
-    // A subsequent failure also clears when the agent replies.
     tm.reduce(TurnEvent::Failed("transient network".into()));
     assert_eq!(tm.snapshot().failure.as_deref(), Some("transient network"));
     assert_eq!(

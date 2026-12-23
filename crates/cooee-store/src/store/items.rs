@@ -241,7 +241,6 @@ pub(super) fn put(tx: &Transaction, path: &Path, id: &str, item: &Item) -> Resul
     Ok(())
 }
 
-/// `w` matched literally by `LIKE … ESCAPE '\'`, as the archive's `contains` does.
 fn like_escaped(w: &str) -> String {
     w.replace('\\', "\\\\")
         .replace('%', "\\%")

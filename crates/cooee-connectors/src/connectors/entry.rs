@@ -111,7 +111,6 @@ pub enum Builtin {
 }
 
 impl Builtin {
-    /// What its sign-in URL adds: Google answers a refresh token only to an offline, consented sign-in.
     #[must_use]
     pub(crate) const fn authorize_extra(self) -> &'static [(&'static str, &'static str)] {
         match self {
@@ -214,7 +213,6 @@ impl TryFrom<RawTools> for Tools {
 }
 
 impl Tools {
-    /// What `tool` is: a tool in no list is a write.
     #[must_use]
     pub(crate) fn class(&self, tool: &str) -> Class {
         let has = |l: &[String]| l.iter().any(|t| t == tool);

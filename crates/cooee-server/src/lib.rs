@@ -1,6 +1,3 @@
-//! cooee's server: it opens the hub and serves the typed HTTP, SSE and hooks until it is told to stop. The hub is
-//! `cooee-hub`, the routes `cooee-http`, push `cooee-push`; what the CLI and an embedder call is re-exported here.
-
 mod serve;
 mod stop;
 

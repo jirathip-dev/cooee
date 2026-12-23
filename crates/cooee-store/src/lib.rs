@@ -1,6 +1,3 @@
-//! cooee's threads: a chat's log folded from shed's events ([`Chat`]), its SQLite store with the month archives,
-//! history search over it, and the timings log.
-
 #![forbid(unsafe_code)]
 
 pub mod chat;

@@ -1,5 +1,3 @@
-//! What a persona's sessions launch with: its variables, plain and secret (#163, #1043).
-
 use std::path::Path;
 
 use super::Agent;

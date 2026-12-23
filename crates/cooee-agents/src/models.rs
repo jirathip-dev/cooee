@@ -1,5 +1,3 @@
-//! The models each agent and account's sessions last reported (#193): short names, newest of a family, a gone pin's fallback.
-
 use std::{fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
@@ -37,7 +35,6 @@ fn words(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// Model `id`'s short name: its alphabetic words (`acme-5.1-coder` → `acme-coder`).
 #[must_use]
 pub(crate) fn family(id: &str) -> String {
     let alpha = words(id).into_iter();

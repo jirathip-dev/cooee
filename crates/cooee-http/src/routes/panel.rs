@@ -1,7 +1,3 @@
-//! The persona panel as typed data (legacy `screens/persona.rs`): `GET /personas/{id}/panel` (its routines and
-//! heartbeat, memory, skills and the library's), and its actions: teach it from a chat, add a library skill, pick
-//! its connectors, test a webhook routine; `GET /personas/{id}/chat` lists the teach actions a chat offers.
-
 use std::path::{Path as Dir, PathBuf};
 
 use axum::{
@@ -92,7 +88,6 @@ fn row(r: &Routine, (url, next, when): (Option<String>, Option<String>, String))
     }
 }
 
-/// The panel of persona `id`.
 pub(super) async fn panel(app: &AppState, id: String) -> Result<PersonaPanel, HubError> {
     let all = on::runner(app, |r| {
         let t = now();
@@ -221,7 +216,6 @@ async fn add_skill(
     Ok(Answer(panel(&app, id).await))
 }
 
-/// Puts persona `id` on connector picks `picks`: a newly picked one must be a registry server.
 async fn pick(
     State(app): State<AppState>,
     Path(id): Path<String>,

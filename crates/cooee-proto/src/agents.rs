@@ -1,5 +1,3 @@
-//! An agent (a persona) as `agent.toml` and `/personas` hold it, and what its replies' cards may be.
-
 mod agent;
 pub mod route;
 mod runs;

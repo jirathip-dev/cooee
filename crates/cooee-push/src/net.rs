@@ -1,6 +1,3 @@
-//! The curl-backed client (#4): every outbound HTTP call the server makes (APNs, the connectors, routines' fetches)
-//! goes through `curl -K -`, its config on stdin so no secret shows in `ps`; it never follows a redirect.
-
 use std::{
     fmt::Write as _,
     fs,
@@ -47,8 +44,6 @@ fn quoted(v: &str) -> Result<String, String> {
     ))
 }
 
-/// The schemes `url` may use: https, and plain http only to this Mac (a local MCP server, the tests), so a bearer
-/// token never crosses the network in the clear.
 fn protocols(url: &str) -> &'static str {
     let Some(rest) = url
         .get(..7)
@@ -157,7 +152,6 @@ fn start(
 /// One POST: its URL, its header lines and its body.
 pub type Post = (String, Vec<String>, Vec<u8>);
 
-/// Sends `posts` in parallel (at most 300 at once), each within `max_time` seconds: each one's answer, in order.
 pub(crate) fn post_all(
     posts: &[Post],
     max_time: u64,
@@ -239,7 +233,6 @@ pub fn fetch(
     }
 }
 
-/// A streamed answer's body lines; dropping it kills curl and removes its spooled body.
 struct Body {
     lines: Lines<BufReader<ChildStdout>>,
     child: Child,

@@ -1,6 +1,3 @@
-//! The typed SSE streams: a thread's events live and replayed after a cursor, a reset for a stale one, and the
-//! home stream's `changed`.
-
 use cooee_core::{Body, api::StreamEvent};
 use serde_json::json;
 

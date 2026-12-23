@@ -22,7 +22,6 @@ pub fn redact(text: &str) -> String {
 }
 
 fn redact_params(link: &str, out: &mut String) {
-    // The first part is the host and path, which are never a parameter's name.
     for (i, part) in link.split_inclusive(['?', '&', '#']).enumerate() {
         match part.split_once('=') {
             Some((k, v))
@@ -31,7 +30,6 @@ fn redact_params(link: &str, out: &mut String) {
                         .iter()
                         .any(|s| k.to_ascii_lowercase().contains(s)) =>
             {
-                // The value ends at the link's end: `&`, `#`, or the bracket or quote closing it.
                 let value = v
                     .find(['&', '#', ')', ']', '>', '"', '\''])
                     .unwrap_or(v.len());

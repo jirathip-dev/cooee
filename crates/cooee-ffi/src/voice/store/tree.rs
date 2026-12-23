@@ -1,5 +1,3 @@
-//! Hugging Face Hub tree listing for `WhisperKit` models and companion tokenizer repositories.
-
 use std::path::PathBuf;
 
 use cooee_voice::store::{OPTIONAL_TOKENIZER_FILES, REQUIRED_TOKENIZER_FILES};

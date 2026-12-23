@@ -24,7 +24,6 @@ fn finish_silence_pause(tm: &mut TurnMachine) {
 fn overlapping_previous_reply_playback_does_not_suppress_new_reply_on_noise() {
     let mut tm = TurnMachine::new(300);
 
-    // Reply 1 streams and lands its final item, but audio playback has NOT drained yet.
     let c1 = tm.reduce(TurnEvent::Delta("Do not proceed. ".into()));
     assert_eq!(spoken_texts(&c1), ["Do not proceed."]);
     assert!(tm.snapshot().playing);
@@ -34,11 +33,8 @@ fn overlapping_previous_reply_playback_does_not_suppress_new_reply_on_noise() {
     );
     assert!(tm.snapshot().playing);
 
-    // Reply 2 begins with an unspoken prefix while Reply 1's playback is still active.
     assert_eq!(tm.reduce(TurnEvent::Delta("Do not ".into())), NONE);
 
-    // Background noise opens the mic: Reply 1's playback is hushed, but Reply 2 has NOT spoken
-    // yet so it must NOT be suppressed and its "Do not " prefix must stay intact.
     assert_eq!(
         tm.reduce(TurnEvent::Speech),
         [TurnCommand::CancelPause, TurnCommand::Hush]
@@ -46,7 +42,6 @@ fn overlapping_previous_reply_playback_does_not_suppress_new_reply_on_noise() {
     assert!(!tm.snapshot().playing);
     assert_eq!(tm.reduce(TurnEvent::Delta("delete. ".into())), NONE);
 
-    // Noise ends with empty audio -> Reply 2 plays in full as "Do not delete.".
     finish_silence_pause(&mut tm);
     assert_eq!(tm.snapshot().pending_takes, 1);
     let resumed = tm.reduce(TurnEvent::TakeFinished { spoke_text: false });
@@ -54,7 +49,6 @@ fn overlapping_previous_reply_playback_does_not_suppress_new_reply_on_noise() {
     assert!(tm.snapshot().playing);
     assert_eq!(tm.snapshot().pending_takes, 0);
 
-    // Final item arrives, then audio drains -> playing clears cleanly.
     assert_eq!(
         tm.reduce(TurnEvent::AgentReply("Do not delete.".into())),
         NONE
@@ -75,11 +69,9 @@ fn previous_reply_draining_clears_playing_while_new_reply_is_only_buffering() {
     );
     assert!(tm.snapshot().playing);
 
-    // Reply 2 buffers a partial sentence without emitting audio yet.
     assert_eq!(tm.reduce(TurnEvent::Delta("Partial ".into())), NONE);
     assert!(tm.snapshot().playing);
 
-    // Reply 1's audio finishes: since Reply 2 does not own playback, `playing` must clear.
     assert_eq!(tm.reduce(TurnEvent::PlaybackDrained), NONE);
     assert!(!tm.snapshot().playing);
 }
@@ -88,13 +80,11 @@ fn previous_reply_draining_clears_playing_while_new_reply_is_only_buffering() {
 fn barge_in_suppresses_current_reply_that_already_streamed_even_between_sentences() {
     let mut tm = TurnMachine::new(300);
 
-    // Sentence 1 streams and finishes audio while reply 1 is still in flight -> playing stays true.
     let c1 = tm.reduce(TurnEvent::Delta("Sentence one. ".into()));
     assert_eq!(spoken_texts(&c1), ["Sentence one."]);
     assert_eq!(tm.reduce(TurnEvent::PlaybackDrained), NONE);
     assert!(tm.snapshot().playing);
 
-    // User barges in -> hushes and suppresses remaining deltas & final item of reply 1.
     assert_eq!(
         tm.reduce(TurnEvent::Speech),
         [TurnCommand::CancelPause, TurnCommand::Hush]
@@ -111,7 +101,6 @@ fn barge_in_suppresses_current_reply_that_already_streamed_even_between_sentence
     );
     assert!(!tm.snapshot().playing);
 
-    // Next reply plays normally.
     let fresh = tm.reduce(TurnEvent::Delta("Fresh answer. ".into()));
     assert_eq!(spoken_texts(&fresh), ["Fresh answer."]);
 }
@@ -125,7 +114,6 @@ fn real_speech_suppresses_buffered_deltas_and_deferred_reply_while_mute_resumes_
         voice: None,
     });
 
-    // Real user speech suppresses buffered deltas and remaining deltas.
     assert_eq!(tm.reduce(TurnEvent::Delta("Never ".into())), NONE);
     assert_eq!(tm.reduce(TurnEvent::Speech), [TurnCommand::CancelPause]);
     assert_eq!(tm.reduce(TurnEvent::Delta("mind. ".into())), NONE);
@@ -140,7 +128,6 @@ fn real_speech_suppresses_buffered_deltas_and_deferred_reply_while_mute_resumes_
         NONE
     );
 
-    // Muting noisy mic mid-stream discards capture and preserves buffered prefix.
     assert_eq!(tm.reduce(TurnEvent::Speech), [TurnCommand::CancelPause]);
     assert_eq!(tm.reduce(TurnEvent::Delta("Do not ".into())), NONE);
     assert_eq!(
@@ -156,7 +143,6 @@ fn real_speech_suppresses_buffered_deltas_and_deferred_reply_while_mute_resumes_
     assert_eq!(tm.reduce(TurnEvent::PlaybackDrained), NONE);
     assert_eq!(tm.reduce(TurnEvent::Mute(false)), NONE);
 
-    // Non-streamed reply during noise plays after empty take and drops after real speech.
     assert_eq!(tm.reduce(TurnEvent::Speech), [TurnCommand::CancelPause]);
     assert_eq!(
         tm.reduce(TurnEvent::AgentReply("Deferred update.".into())),
@@ -183,7 +169,6 @@ fn real_speech_suppresses_buffered_deltas_and_deferred_reply_while_mute_resumes_
 fn turn_idle_interrupted_and_segment_takes_arbitrate_cleanly() {
     let mut tm = TurnMachine::new(300);
 
-    // Cancelled partial reply resets chunker on TurnIdle.
     assert_eq!(tm.reduce(TurnEvent::Delta("Half a cancelled".into())), NONE);
     assert_eq!(tm.reduce(TurnEvent::TurnIdle), NONE);
     let next = tm.reduce(TurnEvent::Delta("Fresh answer. ".into()));
@@ -194,7 +179,6 @@ fn turn_idle_interrupted_and_segment_takes_arbitrate_cleanly() {
     );
     assert_eq!(tm.reduce(TurnEvent::PlaybackDrained), NONE);
 
-    // Audio interruption hushes and suppresses in-flight reply while allowing the next reply.
     let part1 = tm.reduce(TurnEvent::Delta("Interrupted. ".into()));
     assert_eq!(spoken_texts(&part1), ["Interrupted."]);
     assert_eq!(
@@ -220,7 +204,6 @@ fn turn_idle_interrupted_and_segment_takes_arbitrate_cleanly() {
     assert_eq!(spoken_texts(&after), ["Back online."]);
     assert_eq!(tm.reduce(TurnEvent::PlaybackDrained), NONE);
 
-    // SegmentReady tracks pending_takes until all takes complete.
     assert_eq!(tm.reduce(TurnEvent::Speech), [TurnCommand::CancelPause]);
     assert_eq!(
         tm.reduce(TurnEvent::SegmentReady),

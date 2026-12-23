@@ -31,19 +31,14 @@ pub(super) const SURFACE_EVERY: Duration = Duration::from_secs(5);
 /// Why a thread action failed.
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
-    /// No thread has that id (HTTP 404).
     #[error("no thread {0}")]
     NoThread(String),
-    /// cooee refused it; the text says why (HTTP 400).
     #[error("{0}")]
     Refused(String),
-    /// What it changes changed meanwhile (HTTP 409).
     #[error("{0}")]
     Stale(String),
-    /// shed refused it or is unreachable.
     #[error(transparent)]
     Shed(#[from] ShedError),
-    /// The store failed.
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -57,8 +52,7 @@ impl From<LoginError> for HubError {
     }
 }
 
-/// One page event: its number in the thread and the typed event (its SSE name is [`StreamEvent::name`], its data
-/// line [`StreamEvent::data`]).
+/// One page event: its number in the thread and the typed event (its SSE name is [`StreamEvent::name`], its data line [`StreamEvent::data`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Out {
     /// The hub-wide rev: counts up from 1 across every thread since this server started.
@@ -91,7 +85,6 @@ pub struct Hub {
     pub(super) boot: String,
     pub(super) threads: Mutex<BTreeMap<String, Arc<Mutex<Live>>>>,
     pub(super) terminals: Mutex<HashMap<String, Arc<Mutex<Live>>>>,
-    /// Terminals cooee is done with that shed wouldn't close yet (see `discard`).
     pub(super) discarded: Mutex<BTreeSet<String>>,
     pub(super) last: Mutex<u64>,
     pub(super) data: PathBuf,

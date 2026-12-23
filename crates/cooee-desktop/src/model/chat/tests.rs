@@ -222,7 +222,6 @@ fn room_asks_load_from_slice_preserve_session_and_never_collide_on_item_id() {
         loaded,
     );
     assert_eq!(c.mood(), BirdMood::NeedsYou);
-    // A second member session with the same item id `1` must not collide with room item 1 or s-ada's item 1.
     c.apply(event(
         "room-ask",
         &json!({"member": "bo", "session": "s-bo", "item": approval(1, "bo run")}),
@@ -275,7 +274,6 @@ fn pagination_pending_first_message_and_out_of_page_waiting_approval() {
         matches!(r, Row::Card { card, .. } if card.ask().is_some_and(|a| a.item == 3))
     }));
 
-    // Prepending an older page deduplicates item 51 and clears waiting once item 3 is in items.
     let older: Slice = serde_json::from_value(json!({
         "items": [approval(3, "older approval"), you(50, 50, "prev"), you(51, 51, "stale copy")],
         "skipped_before": 0,
@@ -302,7 +300,6 @@ fn pagination_pending_first_message_and_out_of_page_waiting_approval() {
             ..
         }
     )));
-    // Live you item clears pending first message.
     c.apply(event(
         "item",
         &json!({"id": 52, "at": 52, "kind": "you", "text": "first queued", "random_id": "p1"}),
@@ -316,16 +313,13 @@ fn live_items_advance_read_mark_and_failed_marks_retry() {
     assert_eq!(c.take_read_mark(), Some(1));
     assert_eq!(c.take_read_mark(), None);
     c.confirm_read_mark(1);
-    // Updating item 1 in place does not advance the read watermark.
     c.apply(event("item", &you(1, 0, "hi")));
     assert_eq!(c.take_read_mark(), None);
-    // A new live agent message while chat stays open advances the read mark.
     c.apply(event(
         "item",
         &json!({"id": 2, "at": 2, "kind": "agent", "text": "reply", "stop_reason": "end_turn"}),
     ));
     assert_eq!(c.take_read_mark(), Some(2));
-    // If the POST fails, retry_read_mark allows the next check to re-send item 2.
     c.retry_read_mark();
     assert_eq!(c.take_read_mark(), Some(2));
     c.confirm_read_mark(2);

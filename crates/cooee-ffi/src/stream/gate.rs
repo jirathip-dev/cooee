@@ -1,11 +1,3 @@
-//! The listener behind a cancel gate, checked before each listener call: aborting the task alone stops it only at its
-//! next `.await`, after a chunk's events were all delivered.
-//!
-//! Closing never waits (like the legacy `Task.cancel()`): a listener that hops synchronously to the thread that is
-//! cancelling would otherwise hang both. Once [`Gate::close`] returns no call that checks the gate afterwards starts;
-//! one that passed its check on another thread just before may still start and finish (no lock is held across the
-//! call, so a close never waits on one).
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -13,7 +5,6 @@ use super::EventListener;
 use crate::models::ConnectionState;
 use crate::{FfiError, StreamEvent};
 
-/// A Swift listener and whether its subscription was cancelled.
 pub(super) struct Gate {
     inner: Arc<dyn EventListener>,
     closed: AtomicBool,
@@ -27,13 +18,10 @@ impl Gate {
         })
     }
 
-    /// Stops every listener call that checks the gate after this, without waiting for one in flight or one that
-    /// just passed its check.
     pub(super) fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
     }
 
-    /// Makes a listener call unless closed, letting it block without stalling the runtime.
     fn call(&self, f: impl FnOnce(&dyn EventListener)) {
         if !self.closed.load(Ordering::SeqCst) {
             crate::runtime::blocking(|| f(&*self.inner));
@@ -64,7 +52,6 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    /// Counts calls; `on_event` cancels its own gate when one is set, `on_connection` panics.
     #[derive(Default)]
     struct Count(AtomicUsize, Mutex<Option<Arc<Gate>>>);
 
@@ -123,7 +110,6 @@ mod tests {
         assert_eq!(count.0.load(Ordering::SeqCst), 0);
     }
 
-    /// Its call waits until the thread that cancels answers (a `DispatchQueue.main.sync` hop).
     struct Hop(mpsc::Sender<()>, Mutex<mpsc::Receiver<()>>);
 
     impl EventListener for Hop {

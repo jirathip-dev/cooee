@@ -1,6 +1,3 @@
-//! A persona's skills: list, add, read, replace and remove one (`/personas/{id}/skills[/{name}]`), fetch one from a
-//! link (`/personas/{id}/skill-link`), and bring a thread's persona's library skills up to date.
-
 use std::io;
 
 use axum::{

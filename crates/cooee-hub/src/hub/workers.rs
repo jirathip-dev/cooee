@@ -1,7 +1,3 @@
-//! The hub's workers. Each holds the hub only weakly, taking it for one step at a time (the follower, for one shed
-//! event), so a dropped hub (a test's, when the test ends) is freed with its files and connections while shed still
-//! runs, and its workers stop.
-
 use std::{
     sync::{Arc, Weak, mpsc::Receiver},
     thread,
@@ -54,8 +50,7 @@ impl Hub {
 }
 
 impl Hub {
-    /// Probes each stale agent's models now and then hourly, through `logins`' launches, until the hub or `logins`
-    /// is dropped (a server stopped in-process: the test harness's), holding neither while it waits.
+    /// Probes each stale agent's models now and then hourly, through `logins`' launches, until the hub or `logins` is dropped, holding neither while it waits.
     pub fn probe_daily(self: &Arc<Self>, logins: &Arc<Logins>) {
         let (hub, logins) = (Arc::downgrade(self), Arc::downgrade(logins));
         thread::spawn(move || {
@@ -73,7 +68,6 @@ impl Hub {
     }
 }
 
-/// Runs `step` on `hub` now and then every `pause` after it returns, until the hub is dropped.
 fn every(hub: &Arc<Hub>, pause: Duration, mut step: impl FnMut(&Hub) + Send + 'static) {
     let hub = Arc::downgrade(hub);
     thread::spawn(move || {

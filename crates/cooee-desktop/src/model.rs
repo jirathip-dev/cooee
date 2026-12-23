@@ -1,5 +1,3 @@
-//! What the window shows, as plain values made from `cooee-core`'s types: no GPUI here, so every rule is tested.
-
 pub mod chat;
 pub mod composer;
 #[cfg(any(target_os = "macos", test))]

@@ -1,6 +1,3 @@
-//! `GET /health` and `GET /status`: open to any client of this cooee's names (the gate still refuses foreign
-//! hosts), so an unpaired app can tell the server is up and whether it restarted.
-
 use axum::{Router, extract::State};
 use cooee_core::{
     api::{Health, Status},

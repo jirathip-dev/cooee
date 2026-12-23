@@ -1,5 +1,3 @@
-//! The seeded ambient planner (`Ambient` in `BirdLife.swift`).
-
 use super::{ActKind, BirdAct, BirdMove, Personality, Seeded};
 use crate::frame::BirdFrame;
 

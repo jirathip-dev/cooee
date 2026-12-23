@@ -1,6 +1,3 @@
-//! A thread's turns apart from HTTP (legacy `turns.rs`): starting one ([`start`]), and sending, restarting,
-//! retrying, forgetting and answering in one ([`Again`]); each blocks, so a route runs it off the async runtime.
-
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -214,8 +211,7 @@ impl Again {
         self.again(|| self.hub.act(&self.id, item, a, by))
     }
 
-    /// Option `option` (with `value`) of approval `item`, by device `by`: a fallback card's seat relaunches on it.
-    /// Check [`Hub::proof`] first: an option that needs Face ID must carry a verified passkey assertion.
+    /// Option `option` (with `value`) of approval `item`, by device `by`: a fallback card's seat relaunches on it. Check [`Hub::proof`] first: an option that needs Face ID must carry a verified passkey assertion.
     pub fn approve(
         &self,
         (item, option, value): (u64, &str, Option<&str>),

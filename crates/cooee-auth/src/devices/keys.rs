@@ -1,6 +1,3 @@
-//! Passkeys and the paired devices themselves: keep, use and drop a passkey; sign a device back in; rename, find,
-//! list and unpair a device.
-
 use std::io;
 
 use super::{Credential, Device, Devices, Request, hex, label, same};
@@ -12,7 +9,6 @@ impl Devices {
         Ok(self.load()?.passkeys)
     }
 
-    /// Keeps `key` (replacing one with its id).
     pub(crate) fn add_passkey(&self, key: Credential) -> io::Result<()> {
         self.change(|f| {
             f.passkeys.retain(|k| k.id != key.id);
@@ -21,7 +17,6 @@ impl Devices {
         })
     }
 
-    /// Marks passkey `id` used now.
     pub(crate) fn used_passkey(&self, id: &str, now: u64) -> io::Result<()> {
         self.change(|f| {
             for k in f.passkeys.iter_mut().filter(|k| k.id == id) {

@@ -1,5 +1,3 @@
-//! The `cooee` CLI: `setup`, `serve`, `pair`, `perf`, `doctor` and the rest of its commands (see `cmd`).
-
 #![forbid(unsafe_code)]
 
 use std::{env, process::ExitCode};

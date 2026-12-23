@@ -133,7 +133,6 @@ impl Invocation {
         self.path.as_deref()
     }
 
-    /// Whether `--config` named the file.
     pub(crate) fn explicit(&self) -> bool {
         self.explicit
     }

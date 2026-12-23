@@ -1,6 +1,3 @@
-//! Settings › Folders: browse (`GET /folders`), add or remove a root (`POST /roots`), make a folder
-//! (`POST /folders/new`).
-
 use std::path::PathBuf;
 
 use axum::{

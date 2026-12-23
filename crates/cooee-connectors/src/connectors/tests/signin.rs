@@ -13,7 +13,6 @@ use crate::{
     mcp::{AuthKind, Server},
 };
 
-/// `x` as JSON, to read it as the wire has it.
 fn v(x: impl serde::Serialize) -> serde_json::Value {
     serde_json::to_value(x).unwrap()
 }

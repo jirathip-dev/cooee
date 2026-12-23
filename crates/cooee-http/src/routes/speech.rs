@@ -1,5 +1,3 @@
-//! `GET /api/v1/speech`: the `WhisperKit` STT models, streaming TTS/Kokoro voices, default picks, and silence pause.
-
 use std::{fs, io, path::Path};
 
 use axum::{Router, extract::State, response::IntoResponse};

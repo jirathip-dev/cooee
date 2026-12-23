@@ -1,6 +1,3 @@
-//! cooee's routines and heartbeats: the book and its file, schedules, GitHub and webhook triggers, scripts, the
-//! daily cap and the stall guard, the runner over a host, and the signed monitoring alerts.
-
 #![forbid(unsafe_code)]
 
 pub mod api;

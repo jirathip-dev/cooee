@@ -1,5 +1,3 @@
-//! A saved secret as Settings lists it (#1043).
-
 use serde::{Deserialize, Serialize};
 
 /// A saved secret as the Secrets sheet lists it: its name, whose it is, who used it and when; never its value.

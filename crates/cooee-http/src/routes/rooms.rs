@@ -1,5 +1,3 @@
-//! Rooms (#154): a new room (`POST /rooms`) and its seats (`POST /threads/{id}/members`).
-
 use axum::{
     Router,
     extract::{Path, State},

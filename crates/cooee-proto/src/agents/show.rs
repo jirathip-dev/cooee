@@ -74,7 +74,6 @@ const SHAPES: [(CardKind, &str); 5] = [
 ];
 
 impl Kit {
-    /// Whether it sends cards of `kind`.
     #[must_use]
     pub fn sends(self, kind: CardKind) -> bool {
         self.kinds.contains(&kind)

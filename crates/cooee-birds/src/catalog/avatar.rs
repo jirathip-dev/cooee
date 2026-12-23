@@ -1,15 +1,9 @@
-//! A persona's bird from its `avatar` and id (port of `CooeeCore/Bird.swift`'s `BirdLook(avatar:id:)` and `Seed.hash`):
-//! the bird `avatar` names (`bird-<species>-<colourway>`, or `bird-<species>` with the id's colourway), else the one
-//! the id always gets; Chief is a galah whatever it names.
-
 use cooee_proto::BirdSpecies;
 
 use super::{BirdLook, SHADER_SPECIES};
 
-/// What an `avatar` naming a bird starts with.
 const PREFIX: &str = "bird-";
 
-/// The FNV-1a hash of `seed` (legacy `Seed.hash`): the same on every device and every run.
 #[must_use]
 fn seed_hash(seed: &str) -> u64 {
     seed.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
@@ -42,7 +36,6 @@ impl BirdLook {
     }
 }
 
-/// The bird `avatar` names, `colorway` when it names only the species; `None` when it names no bird.
 fn named(avatar: &str, colorway: u8) -> Option<BirdLook> {
     let name = avatar.strip_prefix(PREFIX)?;
     if let Some((species, number)) = name.rsplit_once('-')
@@ -59,7 +52,6 @@ fn named(avatar: &str, colorway: u8) -> Option<BirdLook> {
     species.map(|s| BirdLook::new(s, colorway))
 }
 
-/// The species an avatar may name (the ones with a 3D shape), by its key.
 fn species_of(key_: &str) -> Option<BirdSpecies> {
     SHADER_SPECIES.into_iter().find(|s| key(*s) == key_)
 }

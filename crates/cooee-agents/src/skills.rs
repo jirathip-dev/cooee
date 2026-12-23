@@ -1,5 +1,3 @@
-//! Skills (#496): the library (`shed-skills`), a persona's folder, the starter set and git fetches.
-
 use std::{fmt::Write as _, fs, io, path::Path, process::Stdio};
 
 pub use shed_skills::{

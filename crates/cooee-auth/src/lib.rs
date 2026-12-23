@@ -1,5 +1,3 @@
-//! cooee's trust: the secrets store, the paired devices and their file, pairing codes and P-256 passkeys.
-
 #![forbid(unsafe_code)]
 
 pub mod devices;

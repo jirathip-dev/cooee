@@ -7,7 +7,6 @@ use p256::{
     ecdsa::{Signature, SigningKey, signature::Signer},
 };
 
-/// The APNs provider JWT: key `key_id` of team `team_id`, issued at `now`.
 #[must_use]
 pub(crate) fn apns_jwt(k: &SecretKey, key_id: &str, team_id: &str, now: u64) -> String {
     let header = serde_json::json!({"alg": "ES256", "kid": key_id});

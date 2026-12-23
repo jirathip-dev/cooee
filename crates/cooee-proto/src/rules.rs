@@ -1,6 +1,3 @@
-//! One access rule, the permission mode and a harness's request: how each reads, matches and answers. The rule book
-//! they are kept in is `cooee-agents`' `rules`.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

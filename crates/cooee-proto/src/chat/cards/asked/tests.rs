@@ -8,7 +8,6 @@ use crate::{
     rules::{Asked as Request, Effect, Rule},
 };
 
-/// A persona's three-button card for an action of `kind` on `subject` in `/space`.
 pub(crate) fn persona(kind: Kind, subject: &str, card: Card) -> Item {
     let action = Action {
         kind,

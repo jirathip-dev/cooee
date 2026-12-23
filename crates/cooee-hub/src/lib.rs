@@ -1,6 +1,3 @@
-//! cooee's hub: the threads as they run on shed, with their turns, rooms, cards, approvals and routines' host, how
-//! each launches ([`recipe`]), and Chief's tools; the HTTP over it is `cooee-http`'s.
-
 #![forbid(unsafe_code)]
 
 pub mod chief;
