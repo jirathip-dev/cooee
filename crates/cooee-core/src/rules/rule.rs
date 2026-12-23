@@ -1,14 +1,24 @@
 //! One rule: parsed from the owner's words, proposed by Always allow, read back in plain words and matched.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize as _;
 
 use super::{Effect, Rule, host};
 use crate::action::{Action, Kind};
 
+fn expand_home(folder: &Path) -> PathBuf {
+    let home = crate::env_var("HOME")
+        .map(PathBuf::from)
+        .filter(|h| h.is_absolute());
+    match (folder.strip_prefix("~"), home) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => folder.to_path_buf(),
+    }
+}
+
 impl Rule {
-    /// A rule from the owner's words, checked: `effect` and `kind` by name, a one-line pattern, an absolute folder.
+    /// A rule from the owner's words, checked: `effect` and `kind` by name, a one-line pattern, an absolute folder (`~` expands against `$HOME`).
     pub fn parse(
         effect: &str,
         kind: &str,
@@ -23,7 +33,8 @@ impl Rule {
         if pattern.is_empty() || pattern.contains('\n') {
             return Err("a rule needs a one-line pattern".to_owned());
         }
-        if folder.is_some_and(Path::is_relative) {
+        let folder = folder.map(expand_home);
+        if folder.as_deref().is_some_and(Path::is_relative) {
             return Err("a rule's folder is an absolute path".to_owned());
         }
         Ok(Self {
@@ -31,7 +42,7 @@ impl Rule {
             effect,
             kind,
             pattern: pattern.to_owned(),
-            folder: folder.map(Path::to_path_buf),
+            folder,
             by: String::new(),
             at: 0,
         })

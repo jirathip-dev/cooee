@@ -187,6 +187,19 @@ extension Fixtures {
             ])
     }
 
+    internal static func customURLConnector(url rawURL: String, name: String?) throws -> ConnectorInfo {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = URL(string: trimmed), let host = parsed.host(), !host.isEmpty,
+            parsed.scheme == "https" || (parsed.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+        else { throw FfiError.Http(status: 400, text: "\"\(trimmed)\" isn't an https URL (plain http on localhost only)") }
+        let slug = (name?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? host.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }.reduce(into: "") { $0.append($1) }
+        return ConnectorInfo(
+            name: slug, label: slug, publisher: "", source: "typed", reviewed: false, host: host,
+            leaves: "", checked: nil, auth: "none", enabled: true, accounts: [],
+            tools: ConnectorToolsInfo(read: [], write: [], never: []))
+    }
+
     public static func sampleTerminals() -> [TerminalShellInfo] {
         [
             TerminalShellInfo(name: "owner-1", owner: true, cmd: "/bin/zsh", state: "running"),
@@ -209,5 +222,57 @@ extension Fixtures {
             "   Compiling cooee-server v0.1.0",
             "test result: ok. 142 passed; 0 failed; 0 ignored",
         ]
+    }
+}
+
+internal final class FixtureStore: @unchecked Sendable {
+    private let lock = NSLock()
+    var personas: [PersonaDetail] = Fixtures.personaDetails()
+    var routines: [String: [RoutineItem]] = [
+        "analyst": [
+            RoutineItem(id: "rt-1", name: "Weekly Kestrel filing check", when: "Mon 09:00", on: true, url: nil, next: "Mon 09:00"),
+            RoutineItem(id: "rt-2", name: "Earnings webhook watch", when: "Webhook", on: false, url: "https://mac.local/hooks/kestrel", next: nil),
+        ],
+        "chief": [
+            RoutineItem(id: "rt-3", name: "Monday renewals digest", when: "Mon 09:00", on: true, url: nil, next: "Mon 09:00"),
+        ],
+    ]
+    var notes: [String: [MemoryNote]] = [
+        "analyst": [
+            MemoryNote(id: "n-1", text: "Always compare deck revenue tables against GAAP 10-Q figures.", by: "owner", at: Fixtures.ago(1440)),
+            MemoryNote(id: "n-2", text: "Kestrel fiscal year ends 31 Dec.", by: "analyst", at: Fixtures.ago(720)),
+        ],
+        "chief": [
+            MemoryNote(id: "n-3", text: "Prefer concise bulleted morning summaries before 08:30.", by: "owner", at: Fixtures.ago(2880)),
+        ],
+    ]
+    var skills: [String: [SkillItem]] = [
+        "analyst": [SkillItem(name: "sec-edgar", description: "Fetch and parse SEC 10-Q/10-K filings")],
+        "researcher": [SkillItem(name: "sec-edgar", description: "Fetch and parse SEC 10-Q/10-K filings")],
+    ]
+    var library: [SkillItem] = [
+        SkillItem(name: "pdf-tables", description: "Extract clean markdown tables from slide decks"),
+        SkillItem(name: "csv-diff", description: "Compare quarterly CSV exports row by row"),
+    ]
+    var rules: [String: [RuleItem]] = [:]
+    var asksMode: [String: AsksModeKind] = [:]
+    var signins: [SignInRow] = Fixtures.sampleSignIns()
+    var devices: [DeviceInfo] = Fixtures.sampleDevices()
+    var pairAsks: [PairAskInfo] = Fixtures.samplePairAsks()
+    var passkeys: [PasskeyInfo] = Fixtures.samplePasskeys()
+    var connectors: ConnectorsData = Fixtures.sampleConnectors()
+    var terminals: [TerminalShellInfo] = Fixtures.sampleTerminals()
+    var screens: [String: [String]] = [
+        "owner-1": Fixtures.sampleTerminalLines(for: "owner-1"),
+        "coder · cooee": Fixtures.sampleTerminalLines(for: "coder · cooee"),
+    ]
+    var loginOutput: [String: String] = [:]
+    var terminalLocked = false
+
+    @discardableResult
+    func with<T>(_ body: (FixtureStore) throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body(self)
     }
 }

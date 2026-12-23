@@ -1,58 +1,6 @@
-// Thread-safe in-memory store & `PanelService` conformance for `FixtureService` (Persona Panel, Rules, Settings).
+// `PanelService` conformance for `FixtureService` (Persona Panel, Rules, Settings, Connectors, Terminal).
 import CooeeFFI
 import Foundation
-
-internal final class FixtureStore: @unchecked Sendable {
-    private let lock = NSLock()
-    var personas: [PersonaDetail] = Fixtures.personaDetails()
-    var routines: [String: [RoutineItem]] = [
-        "analyst": [
-            RoutineItem(id: "rt-1", name: "Weekly Kestrel filing check", when: "Mon 09:00", on: true, url: nil, next: "Mon 09:00"),
-            RoutineItem(id: "rt-2", name: "Earnings webhook watch", when: "Webhook", on: false, url: "https://mac.local/hooks/kestrel", next: nil),
-        ],
-        "chief": [
-            RoutineItem(id: "rt-3", name: "Monday renewals digest", when: "Mon 09:00", on: true, url: nil, next: "Mon 09:00"),
-        ],
-    ]
-    var notes: [String: [MemoryNote]] = [
-        "analyst": [
-            MemoryNote(id: "n-1", text: "Always compare deck revenue tables against GAAP 10-Q figures.", by: "owner", at: Fixtures.ago(1440)),
-            MemoryNote(id: "n-2", text: "Kestrel fiscal year ends 31 Dec.", by: "analyst", at: Fixtures.ago(720)),
-        ],
-        "chief": [
-            MemoryNote(id: "n-3", text: "Prefer concise bulleted morning summaries before 08:30.", by: "owner", at: Fixtures.ago(2880)),
-        ],
-    ]
-    var skills: [String: [SkillItem]] = [
-        "analyst": [SkillItem(name: "sec-edgar", description: "Fetch and parse SEC 10-Q/10-K filings")],
-        "researcher": [SkillItem(name: "sec-edgar", description: "Fetch and parse SEC 10-Q/10-K filings")],
-    ]
-    var library: [SkillItem] = [
-        SkillItem(name: "pdf-tables", description: "Extract clean markdown tables from slide decks"),
-        SkillItem(name: "csv-diff", description: "Compare quarterly CSV exports row by row"),
-    ]
-    var rules: [String: [RuleItem]] = [:]
-    var asksMode: [String: AsksModeKind] = [:]
-    var signins: [SignInRow] = Fixtures.sampleSignIns()
-    var devices: [DeviceInfo] = Fixtures.sampleDevices()
-    var pairAsks: [PairAskInfo] = Fixtures.samplePairAsks()
-    var passkeys: [PasskeyInfo] = Fixtures.samplePasskeys()
-    var connectors: ConnectorsData = Fixtures.sampleConnectors()
-    var terminals: [TerminalShellInfo] = Fixtures.sampleTerminals()
-    var screens: [String: [String]] = [
-        "owner-1": Fixtures.sampleTerminalLines(for: "owner-1"),
-        "coder · cooee": Fixtures.sampleTerminalLines(for: "coder · cooee"),
-    ]
-    var loginOutput: [String: String] = [:]
-    var terminalLocked = false
-
-    @discardableResult
-    func with<T>(_ body: (FixtureStore) throws -> T) rethrows -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return try body(self)
-    }
-}
 
 extension FixtureService: PanelService {
     public func personas() async throws -> [PersonaDetail] { store.with { $0.personas } }
@@ -148,6 +96,9 @@ extension FixtureService: PanelService {
     public func addRule(personaId: String, rule: NewRuleInput) async throws -> RuleItem {
         let pattern = rule.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !pattern.isEmpty else { throw FfiError.Http(status: 400, text: "Enter a pattern to match.") }
+        if let f = rule.folder, !(f.hasPrefix("/") || f == "~" || f.hasPrefix("~/")) {
+            throw FfiError.Http(status: 400, text: "a rule's folder is an absolute path")
+        }
         return store.with { s in
             let verb = rule.effect == .deny ? "Deny" : rule.effect == .ask ? "Ask before" : "Allow"
             let item = RuleItem(
@@ -239,9 +190,20 @@ extension FixtureService: PanelService {
     public func connectors() async throws -> ConnectorsData { store.with { $0.connectors } }
 
     public func addConnector(catalogue: String) async throws {
-        store.with { s in
+        try store.with { s in
             if let idx = s.connectors.catalogue.firstIndex(where: { $0.name == catalogue }) {
                 s.connectors.connectors.append(s.connectors.catalogue.remove(at: idx))
+            } else if !s.connectors.connectors.contains(where: { $0.name == catalogue && $0.reviewed }) {
+                throw FfiError.Http(status: 400, text: "the catalogue has no \(catalogue)")
+            }
+        }
+    }
+
+    public func addConnectorUrl(url: String, name: String?) async throws {
+        let item = try Fixtures.customURLConnector(url: url, name: name)
+        store.with { s in
+            if !s.connectors.connectors.contains(where: { $0.name == item.name }) {
+                s.connectors.connectors.append(item)
             }
         }
     }
@@ -257,8 +219,12 @@ extension FixtureService: PanelService {
     }
 
     public func connectorSignin(name: String, account: String, origin: String) async throws -> ConnectorSignInInfo {
-        ConnectorSignInInfo(
-            flow: "flow-\(name)", help: "Paste your API token from \(name).", open: "https://auth.example/\(name)", until: nil)
+        let connector = store.with { s in s.connectors.connectors.first { $0.name == name } }
+        if connector?.auth == "none" {
+            throw FfiError.Http(status: 400, text: "\(name) needs no sign-in")
+        }
+        return ConnectorSignInInfo(
+            flow: "flow-\(name)", help: "Paste your API token from \(name).", open: "https://auth.example/\(name)", until: "cooee")
     }
 
     public func connectorToken(name: String, flow: String, value: String) async throws {
@@ -274,7 +240,17 @@ extension FixtureService: PanelService {
     public func connectorClient(name: String, id: String, secret: String?) async throws {}
 
     public func connectorFlow(flow: String) async throws -> ConnectorFlowInfo {
-        ConnectorFlowInfo(state: "signed_in", connector: flow.replacing("flow-", with: ""), account: "default", why: nil)
+        let connector = flow.replacing("flow-", with: "")
+        store.with { s in
+            if let idx = s.connectors.connectors.firstIndex(where: { $0.name == connector }),
+                s.connectors.connectors[idx].accounts.isEmpty
+            {
+                s.connectors.connectors[idx].accounts = [
+                    ConnectorAccountInfo(name: "default", state: "signed_in", why: nil, scopes: ["read"], since: Fixtures.ago(0), personas: []),
+                ]
+            }
+        }
+        return ConnectorFlowInfo(state: "signed_in", connector: connector, account: "default", why: nil)
     }
 
     public func connectorSignout(name: String, account: String) async throws {

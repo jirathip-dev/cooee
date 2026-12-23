@@ -39,6 +39,9 @@ public struct ConnectorsView: View {
             }
         }
         .task { await model.loadConnectors() }
+        .onChange(of: model.attachAfterConnect) { _, next in
+            if let next, selectedName == nil { selectedName = next }
+        }
         .sheet(isPresented: $showAddURL) { addByURLSheet.environment(\.look, look) }
     }
 
@@ -81,9 +84,11 @@ public struct ConnectorsView: View {
     }
 
     private func connectorRow(_ item: ConnectorInfo, added: Bool) -> some View {
-        let needsSignIn = added && (item.accounts.isEmpty || item.accounts.contains { $0.state != "signed_in" })
+        let needsSignIn = added && item.needsSignIn
         let badge: (String, Color)? = if needsSignIn {
             ("needs sign-in", look.palette.amber)
+        } else if added && !item.requiresSignIn {
+            ("Ready", look.palette.green)
         } else if added {
             ("\(item.accounts.count) \(item.accounts.count == 1 ? "account" : "accounts")", look.palette.green)
         } else if item.reviewed {
@@ -95,7 +100,7 @@ public struct ConnectorsView: View {
             symbol: "puzzlepiece.extension",
             symbolColor: needsSignIn ? look.palette.amber : look.palette.lead,
             title: item.label,
-            subtitle: "\(item.publisher) · \(item.host)",
+            subtitle: item.subtitleLine,
             badge: badge)
     }
 

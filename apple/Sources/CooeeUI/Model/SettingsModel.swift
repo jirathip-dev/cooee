@@ -45,9 +45,7 @@ public final class SettingsModel {
 
     /// Number of connected servers that currently have an account needing sign-in (amber badge in Settings menu).
     public var needsSignInCount: Int {
-        connectors.connectors.filter { c in
-            c.accounts.isEmpty || c.accounts.contains { $0.state != "signed_in" }
-        }.count
+        connectors.connectors.filter(\.needsSignIn).count
     }
 
     /// Pending pairing requests waiting for Face ID approval.

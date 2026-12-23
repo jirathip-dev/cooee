@@ -144,6 +144,13 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
     let callRoute = SurfaceRoute.call("chief")
     #expect(SurfaceRoute.parse(callRoute.url) == callRoute)
 
+    let connectorRoute = SurfaceRoute.connector(flow: "flow-notion")
+    #expect(SurfaceRoute.parse(connectorRoute.url) == connectorRoute)
+    #expect(SurfaceRoute.parse(URL(string: "cooee://connector?flow=flow-notion")!) == connectorRoute)
+    #expect(SurfaceRoute.connectorFlow(from: URL(string: "cooee://connector?flow=flow-notion")!) == "flow-notion")
+    #expect(SurfaceRoute.parse(URL(string: "cooee://connector")!) == nil)
+    #expect(SurfaceRoute.parse(URL(string: "cooee://connector?flow=")!) == nil)
+
     #expect(SurfaceRoute.parse(URL(string: "https://example.com/thread/1")!) == nil)
     #expect(SurfaceRoute.parse(URL(string: "cooee://unknown/1")!) == nil)
 
@@ -158,6 +165,22 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
     let reply = PushAnswer(action: "reply", thread: "t1", item: nil, text: "Sounds good")
     #expect(reply?.action == .reply("Sounds good"))
     #expect(PushAnswer(action: "reply", thread: "", item: nil, text: "Hi") == nil)
+}
+
+@MainActor @Test func connectorCallbackRouteOpensSettingsAndCompletesFlow() async throws {
+    let service = FixtureService()
+    let app = AppModel(service: service)
+    await app.settingsModel.loadConnectors()
+    await app.settingsModel.addConnector("notion")
+
+    let callback = try #require(SurfaceRoute.parse(URL(string: "cooee://connector?flow=flow-notion")!))
+    await app.handleRoute(callback)
+
+    #expect(app.showSettings)
+    #expect(app.settingsSection == .connectors)
+    #expect(app.settingsModel.attachAfterConnect == "notion")
+    let notion = try #require(app.settingsModel.connectors.connectors.first { $0.name == "notion" })
+    #expect(!notion.needsSignIn)
 }
 
 /// Builds a `UNNotificationContent` shaped identically to `crates/cooee-server/src/push/apns.rs` (`build_apns_json`):

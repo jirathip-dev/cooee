@@ -1,12 +1,13 @@
 // Connector detail entry page (`docs/design/connectors`): provenance, `What leaves this Mac`, `Tools` grouped into
-// Read / Write / Never, Accounts, `Connect` (OAuth / token paste / owner client), post-connect `Attach it to a
-// persona`, and `Remove` confirm.
+// Read / Write / Never, Accounts, `Connect` (OAuth via ASWebAuthenticationSession / token paste / owner client),
+// post-connect `Attach it to a persona`, and `Remove` confirm.
+import AuthenticationServices
 import CooeeFFI
 import SwiftUI
 
 internal struct ConnectorEntryView: View {
     @Environment(\.look) private var look
-    @Environment(\.openURL) private var openURL
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     let connector: ConnectorInfo
     let isAdded: Bool
     @Bindable var model: SettingsModel
@@ -36,7 +37,7 @@ internal struct ConnectorEntryView: View {
             provenanceCard
             leavesCard
             toolsCard
-            if isAdded { accountsCard }
+            if isAdded, connector.requiresSignIn { accountsCard }
             actionsRow
             if let problem = model.problem {
                 Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red)
@@ -44,6 +45,9 @@ internal struct ConnectorEntryView: View {
         }
         .sheet(item: $activeSheet, onDismiss: presentPendingAttach) { sheet in
             sheetBody(sheet).environment(\.look, look)
+        }
+        .onAppear {
+            if model.attachAfterConnect == connector.name, activeSheet == nil { presentPendingAttach() }
         }
         .onChange(of: model.attachAfterConnect) { _, next in
             if next != nil, activeSheet == nil { presentPendingAttach() }
@@ -86,6 +90,7 @@ internal struct ConnectorEntryView: View {
         HStack(spacing: 10) {
             ActionPill(title: "Back", symbol: "chevron.left", action: onBack)
             Spacer()
+            if isAdded, !connector.requiresSignIn { BadgePill(text: "Ready", tone: look.palette.green) }
             if connector.reviewed { BadgePill(text: "Reviewed", tone: look.palette.green) }
         }
     }
@@ -94,10 +99,15 @@ internal struct ConnectorEntryView: View {
         GroupCard {
             VStack(alignment: .leading, spacing: 6) {
                 Text(connector.label).ui(20, .bold, look).foregroundStyle(look.palette.foreground)
-                Text("\(connector.publisher) · \(connector.host)")
-                    .ui(13, .regular, look).foregroundStyle(look.palette.mute)
+                if !connector.subtitleLine.isEmpty {
+                    Text(connector.subtitleLine)
+                        .ui(13, .regular, look).foregroundStyle(look.palette.mute)
+                }
                 if let checked = connector.checked, !checked.isEmpty {
                     Text("Reviewed \(checked) · Auth: \(connector.auth.uppercased())")
+                        .ui(12, .regular, look).foregroundStyle(look.palette.mute)
+                } else if !connector.requiresSignIn {
+                    Text("No sign-in required")
                         .ui(12, .regular, look).foregroundStyle(look.palette.mute)
                 }
             }
@@ -181,11 +191,17 @@ internal struct ConnectorEntryView: View {
                     Task { await model.addConnector(connector.name) }
                 }
             } else {
-                ActionPill(title: "Connect", symbol: "link", prominent: true, disabled: model.busy) {
-                    connect()
-                }
-                if connector.auth == "oauth" {
-                    ActionPill(title: "OAuth client") { activeSheet = .client }
+                if connector.requiresSignIn {
+                    ActionPill(title: "Connect", symbol: "link", prominent: true, disabled: model.busy) {
+                        connect()
+                    }
+                    if connector.auth == "oauth" {
+                        ActionPill(title: "OAuth client") { activeSheet = .client }
+                    }
+                } else {
+                    ActionPill(title: "Attach to persona", symbol: "person.badge.plus", prominent: true) {
+                        activeSheet = .attach(connector.name)
+                    }
                 }
                 Spacer()
                 ActionPill(title: "Remove", tint: look.palette.red) { confirmRemove = true }
@@ -194,13 +210,31 @@ internal struct ConnectorEntryView: View {
     }
 
     private func connect() {
+        guard connector.requiresSignIn else { return }
         Task {
             guard let info = await model.startConnectorSignIn(name: connector.name, account: "default") else { return }
             if connector.auth == "token" || info.open == nil {
                 activeSheet = .token
             } else if let open = info.open, let url = URL(string: open) {
-                openURL(url)
+                await authenticateOAuth(url: url, scheme: info.until ?? "cooee", flow: info.flow)
             }
+        }
+    }
+
+    private func authenticateOAuth(url: URL, scheme: String, flow: String) async {
+        do {
+            let callbackURL = try await webAuthenticationSession.authenticate(
+                using: url,
+                callback: .customScheme(scheme),
+                preferredBrowserSession: .shared,
+                additionalHeaderFields: [:]
+            )
+            let resolvedFlow = SurfaceRoute.connectorFlow(from: callbackURL) ?? flow
+            await model.completeConnectorFlow(flow: resolvedFlow)
+        } catch ASWebAuthenticationSessionError.canceledLogin {
+            model.cancelConnectorSignIn()
+        } catch {
+            model.failConnectorSignIn(error.localizedDescription)
         }
     }
 }

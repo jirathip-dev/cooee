@@ -80,6 +80,10 @@ public struct SettingsView: View {
             .frame(minWidth: 780, minHeight: 560)
         #endif
         .task { await settings.loadAll() }
+        .onChange(of: app.settingsSection) { _, next in
+            selected = next
+            path = next == .look ? [] : [next]
+        }
         .onDisappear { settings.stopPolling() }
     }
 

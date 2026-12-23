@@ -99,19 +99,26 @@ pub struct FlowState {
     pub why: Option<String>,
 }
 
-/// `POST /connectors`: adds catalogue entry `catalogue`.
+/// `POST /connectors`: adds catalogue entry `catalogue`, or a custom MCP server at `url`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectorAdd {
-    /// The entry's name.
+    /// A reviewed catalogue entry's name.
+    #[serde(default)]
     pub catalogue: String,
+    /// A custom MCP server URL (`https://…`, or `http://` on localhost).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Optional name for a custom URL server (derived from its host when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
-/// What adding a catalogue entry made.
+/// What adding a connector made.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectorAdded {
     /// Its name.
     pub name: String,
-    /// Whether it is reviewed (always, from the catalogue).
+    /// Whether it is reviewed (true for catalogue entries, false for custom URLs).
     pub reviewed: bool,
 }
 

@@ -59,6 +59,31 @@ fn a_new_persona_has_removable_starter_rules_and_a_settings_rule_reads_in_plain_
     );
     assert!(row.rule.at > 0 && !row.words.is_empty());
     assert_eq!(rules(&cooee).last().unwrap().rule.id, row.rule.id);
+    // A `~/…` folder expands against the host's `$HOME` so the UI hint (`~/workspace/project`) saves cleanly.
+    let home_dir = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap();
+    let tilde: RuleRow = cooee.post(
+        "/personas/scout/rules",
+        &json!({
+            "effect": "allow",
+            "kind": "read",
+            "pattern": "**",
+            "folder": "~/workspace/project"
+        }),
+    );
+    assert_eq!(
+        tilde.rule.folder.as_deref(),
+        Some(home_dir.join("workspace/project").as_path())
+    );
+    let rel =
+        json!({ "effect": "allow", "kind": "read", "pattern": "**", "folder": "relative/path" });
+    let r = cooee.send("POST", "/personas/scout/rules", &[], &rel);
+    assert_eq!(r.status, 400, "{}", r.text());
+    let bad_user =
+        json!({ "effect": "allow", "kind": "read", "pattern": "**", "folder": "~other/path" });
+    let r = cooee.send("POST", "/personas/scout/rules", &[], &bad_user);
+    assert_eq!(r.status, 400, "{}", r.text());
     let bad = json!({ "effect": "maybe", "kind": "run", "pattern": "x" });
     let r = cooee.send("POST", "/personas/scout/rules", &[], &bad);
     assert_eq!(r.status, 400, "{}", r.text());

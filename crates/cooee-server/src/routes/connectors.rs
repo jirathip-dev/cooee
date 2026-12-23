@@ -18,8 +18,8 @@ use cooee_core::{
         AccountRef, ConnectorAdd, ConnectorAdded, ConnectorSignIn, ConnectorsSheet, FlowState,
         OwnerClient, Piped, Said, SignInStart, TokenPaste,
     },
-    connectors::{Call, Connectors},
-    mcp::Server,
+    connectors::{Call, Connectors, HttpsUrl, Name},
+    mcp::{COOEE, Server},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -70,12 +70,108 @@ fn added(hub: &Hub, name: String) -> Result<ConnectorAdded, String> {
     })
 }
 
+fn url_host_slug(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = if let Some(inner) = authority.strip_prefix('[') {
+        inner.split(']').next().unwrap_or_default()
+    } else {
+        authority.rsplit_once(':').map_or(authority, |(h, _)| h)
+    };
+    let mut slug = String::new();
+    for ch in host.chars() {
+        let c = ch.to_ascii_lowercase();
+        if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' {
+            slug.push(c);
+        } else if !slug.ends_with('-') && !slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    let capped: String = trimmed.chars().take(40).collect();
+    let capped = capped.trim_end_matches('-');
+    if capped.is_empty() || capped == COOEE {
+        "custom".to_owned()
+    } else {
+        capped.to_owned()
+    }
+}
+
+fn url_transport(url: &str) -> &'static str {
+    let rest = url.split_once("://").map_or("", |(_, r)| r);
+    let path = rest.find('/').map_or("", |i| &rest[i..]);
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    if path.trim_end_matches('/').ends_with("/sse") {
+        "sse"
+    } else {
+        "http"
+    }
+}
+
+fn pick_url_name(list: &[Server], base: &str) -> Result<String, String> {
+    if !list.iter().any(|s| s.name == base) {
+        return Ok(base.to_owned());
+    }
+    for n in 2..=99 {
+        let suffix = format!("-{n}");
+        let prefix: String = base.chars().take(40 - suffix.len()).collect();
+        let candidate = format!("{}{suffix}", prefix.trim_end_matches('-'));
+        if !list.iter().any(|s| s.name == candidate) {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("there is a server {base} already"))
+}
+
+fn added_url(hub: &Hub, raw_url: &str, raw_name: Option<&str>) -> Result<ConnectorAdded, String> {
+    let url = HttpsUrl::try_from(raw_url.trim().to_owned())?;
+    let explicit = raw_name
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(Name::try_from)
+        .transpose()?
+        .map(|n| n.as_str().to_owned());
+    let kind = url_transport(url.as_str()).to_owned();
+    let name = hub
+        .edit_mcp(|list| {
+            if let Some(existing) = list.iter().find(|s| !s.catalogue && s.url == url.as_str()) {
+                return Ok(existing.name.clone());
+            }
+            let chosen = match &explicit {
+                Some(n) if list.iter().any(|s| s.name == *n) => {
+                    return Err(format!("there is a server {n} already"));
+                }
+                Some(n) => n.clone(),
+                None => pick_url_name(list, &url_host_slug(url.as_str()))?,
+            };
+            list.push(Server {
+                name: chosen.clone(),
+                kind,
+                url: url.as_str().to_owned(),
+                enabled: true,
+                catalogue: false,
+                ..Server::default()
+            });
+            Ok(chosen)
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(ConnectorAdded {
+        name,
+        reviewed: false,
+    })
+}
+
 async fn add(
     State(app): State<AppState>,
     Json(a): Json<ConnectorAdd>,
 ) -> Result<Answer<ConnectorAdded>> {
+    let url = a.url.filter(|u| !u.trim().is_empty());
     Ok(Answer(
-        on::connectors(&app, move |hub, _| added(hub, a.catalogue)).await,
+        on::connectors(&app, move |hub, _| match url.as_deref() {
+            Some(u) => added_url(hub, u, a.name.as_deref()),
+            None => added(hub, a.catalogue),
+        })
+        .await,
     ))
 }
 

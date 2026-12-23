@@ -46,9 +46,15 @@ extension AppModel {
         return cache
     }
 
-    /// Routes a deep link (`cooee://thread/<id>`, `cooee://start/<persona>`, `cooee://call/<persona>`)
-    /// from Widgets, Live Activities, App Intents, Notifications, or the Mac Notch Island.
+    /// Routes a deep link (`cooee://thread/<id>`, `cooee://start/<persona>`, `cooee://call/<persona>`,
+    /// `cooee://connector?flow=<id>`) from Widgets, Live Activities, App Intents, Notifications, OAuth callbacks,
+    /// or the Mac Notch Island.
     public func handleRoute(_ route: SurfaceRoute) async {
+        if case .connector(let flow) = route {
+            openSettings(.connectors)
+            await settingsModel.completeConnectorFlow(flow: flow)
+            return
+        }
         if sessions.rows.isEmpty, service != nil {
             await refresh()
         }
@@ -61,6 +67,8 @@ extension AppModel {
             }
         case .call(let personaId):
             startCall(personaId: personaId)
+        case .connector:
+            break
         }
     }
 

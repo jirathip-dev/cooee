@@ -24,10 +24,32 @@ impl CooeeClient {
     /// `POST /connectors`: adds a reviewed catalogue connector to the registry.
     pub async fn add_connector(&self, catalogue: String) -> Result<(), FfiError> {
         let conn = self.conn.clone();
+        let body = ConnectorAdd {
+            catalogue,
+            url: None,
+            name: None,
+        };
         runtime::run(async move {
-            conn.post("/connectors", &ConnectorAdd { catalogue })
-                .await?
-                .ok()?;
+            conn.post("/connectors", &body).await?.ok()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `POST /connectors`: adds a custom MCP server by URL to the registry.
+    pub async fn add_connector_url(
+        &self,
+        url: String,
+        name: Option<String>,
+    ) -> Result<(), FfiError> {
+        let conn = self.conn.clone();
+        let body = ConnectorAdd {
+            catalogue: String::new(),
+            url: Some(url),
+            name,
+        };
+        runtime::run(async move {
+            conn.post("/connectors", &body).await?.ok()?;
             Ok(())
         })
         .await

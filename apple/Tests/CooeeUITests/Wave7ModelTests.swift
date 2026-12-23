@@ -77,6 +77,12 @@ import Testing
     #expect(await model.add(effect: .deny, kind: .run, pattern: "rm -rf *", folder: nil) == true)
     #expect(model.rules.first?.pattern == "rm -rf *" && model.rules.first?.effect == .deny)
 
+    // Folder-scoped rules accept host `~` paths and reject relative paths.
+    #expect(await model.add(effect: .allow, kind: .read, pattern: "*.md", folder: "~/workspace/project") == true)
+    #expect(model.rules.contains { $0.pattern == "*.md" && $0.folder == "~/workspace/project" })
+    #expect(await model.add(effect: .allow, kind: .read, pattern: "*.txt", folder: "relative/path") == false)
+    #expect(model.addError != nil)
+
     // Remove rule and update Anything else mode.
     if let added = model.rules.first { await model.remove(added) }
     #expect(!model.rules.contains { $0.pattern == "rm -rf *" })
@@ -122,6 +128,66 @@ import Testing
         #expect(ok && settings.attachAfterConnect == "notion")
     }
     settings.stopPolling()
+}
+
+@MainActor @Test func connectorsHandleCustomURLsAuthNoneStatesAndOAuthFlowCompletion() async throws {
+    let service = FixtureService()
+    let settings = SettingsModel(service: service)
+    await settings.loadConnectors()
+
+    let initialSignInCount = settings.needsSignInCount
+    #expect(initialSignInCount == 1)
+
+    // Adding an MCP server URL routes to custom URL creation instead of catalogue lookup.
+    await settings.addConnector("https://mcp.example.com/mcp")
+    #expect(settings.problem == nil)
+    let custom = try #require(settings.connectors.connectors.first { $0.host == "mcp.example.com" })
+    #expect(custom.source == "typed")
+    #expect(custom.reviewed == false)
+    #expect(custom.auth == "none")
+    #expect(!custom.requiresSignIn)
+    #expect(!custom.needsSignIn)
+    #expect(custom.subtitleLine == "Not reviewed · mcp.example.com")
+
+    // auth == "none" connectors never inflate needsSignInCount.
+    #expect(settings.needsSignInCount == initialSignInCount)
+
+    // Plain non-localhost http URL surfaces validation error cleanly.
+    await settings.addConnector("http://mcp.example.com/mcp")
+    #expect(settings.problem != nil)
+
+    // Local command connectors format a clean subtitle without dangling separators.
+    let cmd = ConnectorInfo(
+        name: "local-mcp", label: "Local MCP", publisher: "", source: "command", reviewed: false,
+        host: "", leaves: "", checked: nil, auth: "none", enabled: true, accounts: [],
+        tools: ConnectorToolsInfo(read: [], write: [], never: [])
+    )
+    #expect(cmd.subtitleLine == "Command on this Mac")
+    #expect(!cmd.requiresSignIn && !cmd.needsSignIn)
+
+    // Server origin strips paths and trailing slashes while preserving host/port.
+    #expect(SettingsModel.serverOrigin(from: URL(string: "https://mac.local:4747/api/")) == "https://mac.local:4747")
+    #expect(SettingsModel.serverOrigin(from: URL(string: "https://mac.local/")) == "https://mac.local")
+    #expect(SettingsModel.serverOrigin(from: nil) == "https://localhost")
+
+    // OAuth flow completion updates accounts and prompts attachAfterConnect.
+    await settings.addConnector("notion")
+    let info = try #require(await settings.startConnectorSignIn(name: "notion", account: "default"))
+    #expect(settings.activeSignIn?.name == "notion")
+    await settings.completeConnectorFlow(flow: info.flow)
+    #expect(settings.activeSignIn == nil)
+    #expect(settings.attachAfterConnect == "notion")
+    let notion = try #require(settings.connectors.connectors.first { $0.name == "notion" })
+    #expect(!notion.needsSignIn)
+
+    // Cancel and fail clear activeSignIn cleanly.
+    _ = await settings.startConnectorSignIn(name: "notion", account: "default")
+    settings.cancelConnectorSignIn()
+    #expect(settings.activeSignIn == nil)
+    _ = await settings.startConnectorSignIn(name: "notion", account: "default")
+    settings.failConnectorSignIn("Browser canceled")
+    #expect(settings.activeSignIn == nil)
+    #expect(settings.problem == "Browser canceled")
 }
 
 private final class StubPairingTransport: PairingTransport, @unchecked Sendable {

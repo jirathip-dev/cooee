@@ -17,16 +17,31 @@ public protocol SurfaceService: ChatService {
 
 extension CooeeClient: SurfaceService {}
 
-/// Deep-link targets routed from Widgets, Live Activities, App Intents, Notifications, and the Mac Notch Island.
+/// Deep-link targets routed from Widgets, Live Activities, App Intents, Notifications, OAuth callbacks, and the Mac Notch Island.
 public enum SurfaceRoute: Sendable, Equatable {
     case thread(String)
     case start(String)
     case call(String)
+    case connector(flow: String)
 
     private static let idAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+    private static let queryAllowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+"))
+
+    /// Extracts the `flow` id from a `cooee://connector?flow=<id>` OAuth callback URL.
+    public static func connectorFlow(from url: URL) -> String? {
+        guard url.scheme == "cooee", url.host() == "connector",
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+            let flow = items.first(where: { $0.name == "flow" })?.value,
+            !flow.isEmpty
+        else { return nil }
+        return flow
+    }
 
     public static func parse(_ url: URL) -> SurfaceRoute? {
         guard url.scheme == "cooee", let host = url.host() else { return nil }
+        if host == "connector" {
+            return connectorFlow(from: url).map { .connector(flow: $0) }
+        }
         let rawPath = url.path(percentEncoded: true)
         guard rawPath.hasPrefix("/") else { return nil }
         let encoded = String(rawPath.dropFirst())
@@ -40,14 +55,20 @@ public enum SurfaceRoute: Sendable, Equatable {
     }
 
     public var url: URL {
-        let (host, id): (String, String) =
-            switch self {
-            case .thread(let id): ("thread", id)
-            case .start(let id): ("start", id)
-            case .call(let id): ("call", id)
-            }
-        let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.idAllowed) ?? id
-        return URL(string: "cooee://\(host)/\(encoded)") ?? URL(filePath: "/")
+        switch self {
+        case .connector(let flow):
+            let encoded = flow.addingPercentEncoding(withAllowedCharacters: Self.queryAllowed) ?? flow
+            return URL(string: "cooee://connector?flow=\(encoded)") ?? URL(filePath: "/")
+        case .thread(let id):
+            let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.idAllowed) ?? id
+            return URL(string: "cooee://thread/\(encoded)") ?? URL(filePath: "/")
+        case .start(let id):
+            let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.idAllowed) ?? id
+            return URL(string: "cooee://start/\(encoded)") ?? URL(filePath: "/")
+        case .call(let id):
+            let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.idAllowed) ?? id
+            return URL(string: "cooee://call/\(encoded)") ?? URL(filePath: "/")
+        }
     }
 }
 

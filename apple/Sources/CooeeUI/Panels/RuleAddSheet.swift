@@ -38,17 +38,19 @@ internal struct RuleAddSheet: View {
         .onAppear { model.addError = nil }
     }
 
+    private var saveDisabled: Bool {
+        saving
+            || pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || (limitToFolder && folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     private var header: some View {
         HStack {
             ActionPill(title: "Cancel") { dismiss() }
             Spacer()
             Text("Add a rule").ui(17, .semibold, look).foregroundStyle(look.palette.foreground)
             Spacer()
-            ActionPill(
-                title: "Save",
-                prominent: true,
-                disabled: saving || pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ) { save() }
+            ActionPill(title: "Save", prominent: true, disabled: saveDisabled) { save() }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
