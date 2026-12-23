@@ -7,6 +7,7 @@ import Observation
 @MainActor @Observable
 public final class AppModel {
     public internal(set) var sessions = Sessions(pinned: [], rows: [], personas: [])
+    public internal(set) var hasLoadedHome = false
     public var chat: ChatModel?
     public var newChat: PersonaCard?
     public var mode: LookMode
@@ -46,7 +47,9 @@ public final class AppModel {
     @ObservationIgnored public var onNotificationsEnabledChange: ((Bool) -> Void)?
     @ObservationIgnored private var subscription: Subscription?
     @ObservationIgnored private var listening: Task<Void, Never>?
-    @ObservationIgnored private var serviceGeneration: UInt64 = 0
+    @ObservationIgnored private var serviceGeneration: UInt64 = 0 {
+        didSet { hasLoadedHome = false }
+    }
     @ObservationIgnored private var pendingChat: ChatModel?
     @ObservationIgnored private var panelModels: [String: PersonaPanelModel] = [:]
 
@@ -236,6 +239,7 @@ public final class AppModel {
             let loaded = try await captured.sessions()
             guard serviceGeneration == generation, service === captured else { return }
             sessions = loaded
+            hasLoadedHome = true
             problem = nil
             _ = await syncGlanceCache()
         } catch {

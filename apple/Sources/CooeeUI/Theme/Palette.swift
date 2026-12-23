@@ -44,7 +44,13 @@ extension Color {
     }
 }
 
-/// The three looks (q947): Modern (Liquid Glass), Terminal (mono, ruled, bracketed) and Scene (parchment and wood).
+/// The system provides the initial appearance. Only an explicit choice overrides it.
+enum AppAppearance: String, CaseIterable {
+    case light, dark
+    var scheme: ColorScheme { self == .dark ? .dark : .light }
+}
+
+/// Historical fixture modes. App navigation uses the modern controls in either appearance.
 public enum LookMode: String, Sendable, CaseIterable, Identifiable {
     case modern, terminal, scene
 

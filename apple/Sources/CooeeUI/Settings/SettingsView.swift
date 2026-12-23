@@ -41,6 +41,8 @@ public struct SettingsView: View {
     @Environment(\.look) private var look
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("cooee.appearance") private var appearance = ""
+    @State private var refreshing = false
     @Bindable var app: AppModel
     @Bindable var settings: SettingsModel
     @Bindable var terminal: TerminalModel
@@ -130,6 +132,7 @@ public struct SettingsView: View {
                 ForEach(SettingsSection.allCases) { section in
                     sidebarRow(section)
                 }
+                refreshControl
             }
             .padding(12)
         }
@@ -169,7 +172,7 @@ public struct SettingsView: View {
     private func menuList(select: @escaping (SettingsSection) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             GroupCard("Appearance") {
-                menuButton(.look, subtitle: app.mode.name, select: select)
+                menuButton(.look, subtitle: look.palette.dark ? "Dark" : "Light", select: select)
                 Hairline()
                 menuButton(.notifications, subtitle: app.notificationsEnabled ? "On" : "Off", select: select)
             }
@@ -183,6 +186,8 @@ public struct SettingsView: View {
                 menuButton(.terminal, subtitle: "Shells on your Mac", select: select)
             }
             GroupCard {
+                refreshControl
+                if app.isPaired { Hairline() }
                 Button {
                     if let onPairAnother {
                         onPairAnother()
@@ -232,26 +237,19 @@ public struct SettingsView: View {
         SettingsPage {
             Text("Look").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
             GroupCard("Theme") {
-                ForEach(Array(LookMode.allCases.enumerated()), id: \.element.id) { idx, mode in
-                    if idx > 0 { Hairline() }
-                    Button { app.mode = mode } label: {
+                ForEach(AppAppearance.allCases, id: \.rawValue) { choice in
+                    if choice == .dark { Hairline() }
+                    Button { appearance = choice.rawValue } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(mode.name).ui(15, app.mode == mode ? .semibold : .regular, look)
-                                    .foregroundStyle(look.palette.foreground)
-                                Text(lookSummary(mode)).ui(12, .regular, look).foregroundStyle(look.palette.mute)
-                            }
+                            Label(choice == .dark ? "Dark" : "Light", systemImage: choice == .dark ? "moon" : "sun.max")
                             Spacer()
-                            if app.mode == mode {
-                                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(look.palette.lead)
-                            }
+                            if (choice == .dark) == look.palette.dark { Image(systemName: "checkmark") }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .contentShape(.rect)
+                        .ui(15, .medium, look).foregroundStyle(look.palette.foreground)
+                        .padding(14).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits((choice == .dark) == look.palette.dark ? .isSelected : [])
                 }
             }
             GroupCard("App Icon") {
@@ -328,11 +326,24 @@ public struct SettingsView: View {
         .task { await app.refreshPushStatus() }
     }
 
-    private func lookSummary(_ mode: LookMode) -> String {
-        switch mode {
-        case .modern: "Liquid Glass surfaces and rounded chrome."
-        case .terminal: "Monospaced type, ruled borders and bracketed controls."
-        case .scene: "Warm parchment cards and wooden edges."
+    @ViewBuilder private var refreshControl: some View {
+        if app.isPaired {
+            Button {
+                refreshing = true
+                Task {
+                    await app.refresh()
+                    refreshing = false
+                }
+            } label: {
+                Label(refreshing ? "Refreshing…" : "Refresh chats", systemImage: "arrow.clockwise")
+                    .ui(15, .medium, look).foregroundStyle(look.palette.foreground)
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(refreshing)
+            if let problem = app.problem {
+                Text(problem).font(.footnote).foregroundStyle(look.palette.red).padding(.horizontal, 14)
+            }
         }
     }
 }

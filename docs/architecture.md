@@ -31,6 +31,12 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 
 Debug tests skip `F_FULLFSYNC`: a crate that writes files through `cooee-base` turns on its `unsynced` feature in `[dev-dependencies]` only. A release build always flushes.
 
+## Bird Portrait Sheets
+
+Still rows, Reduce Motion and Simulator previews in the Apple app draw from two sheets in
+`apple/Sources/CooeeUI/Portraits/`. After changing the bird shader, rig or paints, regenerate them on a machine with
+a GPU: `cargo run -p cooee-birds --example portraits`.
+
 ## Hard Bans
 
 - **No `blocks` / `BlocksUI` / `BlocksSnapshot`**: Chat cards are a small typed `ChatCard` enum in `cooee-proto`; app screens use typed JSON endpoints + thin native SwiftUI views.

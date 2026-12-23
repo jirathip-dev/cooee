@@ -1,0 +1,98 @@
+use super::{Desk, birds::Job};
+use crate::model::sidebar::Row;
+use cooee_birds::{BirdCue, BirdLook};
+use cooee_proto::BirdMood;
+use std::collections::HashSet;
+
+const HEADER: u32 = 224;
+const PINNED: u32 = 240;
+const ROW: u32 = 192;
+
+pub(super) fn row_key(row: &Row) -> String {
+    if row.lane.mood() == BirdMood::Idle {
+        format!("row:idle:{}", row.bird.portrait(false).index)
+    } else {
+        format!("row:active:{}", row.thread)
+    }
+}
+
+pub(super) fn home_look() -> BirdLook {
+    BirdLook::of(Some("galah"), "chief")
+}
+
+impl Desk {
+    pub(super) fn bird_jobs(&self) -> Vec<Job> {
+        let mut jobs = Vec::new();
+        if let Some(wait) = &self.portrait.opening {
+            jobs.push(Job {
+                key: "header".into(),
+                look: wait.bird,
+                mood: BirdMood::Idle,
+                side: HEADER,
+                cue: if wait.failed.is_some() {
+                    BirdCue::Rest
+                } else {
+                    BirdCue::Waiting
+                },
+            });
+        } else if let Some(chat) = &self.chat {
+            if let Some((cue, _)) = self.activity() {
+                jobs.push(Job {
+                    key: "activity".into(),
+                    look: chat.bird,
+                    side: 112,
+                    cue,
+                    mood: if cue == BirdCue::Land {
+                        BirdMood::Idle
+                    } else {
+                        BirdMood::Thinking
+                    },
+                });
+            }
+            jobs.push(Job {
+                key: "header".into(),
+                look: chat.bird,
+                mood: chat.mood(),
+                side: HEADER,
+                cue: BirdCue::Ready,
+            });
+        }
+        self.home_jobs(&mut jobs);
+        jobs
+    }
+
+    fn home_jobs(&self, jobs: &mut Vec<Job>) {
+        if self.link.is_some() && self.home.is_none() && self.home_problem.is_none() {
+            jobs.push(Job {
+                key: "home-load".into(),
+                look: home_look(),
+                mood: BirdMood::Idle,
+                side: 160,
+                cue: BirdCue::Waiting,
+            });
+        }
+        for p in &self.sidebar.pinned {
+            jobs.push(Job {
+                key: format!("pin:{}", p.id),
+                look: p.bird,
+                mood: p.lane.mood(),
+                side: PINNED,
+                cue: BirdCue::Rest,
+            });
+        }
+        let mut idle = HashSet::new();
+        for r in &self.sidebar.rows {
+            let key = row_key(r);
+            if r.lane.mood() == BirdMood::Idle && !idle.insert(key.clone()) {
+                continue;
+            }
+            jobs.push(Job {
+                key,
+                look: r.bird,
+                mood: r.lane.mood(),
+                side: ROW,
+                cue: BirdCue::Rest,
+            });
+        }
+    }
+}

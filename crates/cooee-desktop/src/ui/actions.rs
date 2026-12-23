@@ -6,15 +6,10 @@ use cooee_proto::api::{Home, Slice};
 use gpui::Context;
 use serde::de::IgnoredAny;
 
-use super::birds::Job;
 use super::link::{Link, segment};
 use super::{Desk, now_ms};
 use crate::model::chat::Chat;
 use crate::model::sidebar::Sidebar;
-
-const HEADER: u32 = 176;
-const PINNED: u32 = 152;
-const ROW: u32 = 80;
 
 impl Desk {
     pub(super) fn open_link(&mut self, saved: Server, cx: &mut Context<Self>) {
@@ -22,6 +17,9 @@ impl Desk {
             old.stop();
         }
         self.guard.reset();
+        self.home_problem = None;
+        self.portrait = super::portrait::Portrait::default();
+        self.birds.reset_header();
         self.chat = None;
         self.new_chat = None;
         self.loading_older = false;
@@ -43,6 +41,9 @@ impl Desk {
             link.stop();
         }
         self.guard.reset();
+        self.home_problem = None;
+        self.portrait = super::portrait::Portrait::default();
+        self.birds.reset_header();
         self.voice.end_call();
         self.home = None;
         self.sidebar = Sidebar::default();
@@ -109,11 +110,11 @@ impl Desk {
                 }
                 desk.sidebar = Sidebar::new(&home, now_ms());
                 desk.home = Some(home);
-                desk.error = None;
+                desk.home_problem = None;
             },
             move |desk, e, _| {
                 if desk.guard.accept_home(ticket) {
-                    desk.error = Some(e.to_string());
+                    desk.home_problem = Some(e.to_string());
                 }
             },
         );
@@ -136,6 +137,8 @@ impl Desk {
 
     pub(super) fn new_chat_for(&mut self, persona: Option<String>) {
         self.guard.begin_new_chat();
+        self.portrait = super::portrait::Portrait::default();
+        self.birds.reset_header();
         if let Some(link) = self.link.as_mut() {
             link.unwatch();
         }
@@ -153,6 +156,7 @@ impl Desk {
         if let Some(link) = self.link.as_mut() {
             link.unwatch();
         }
+        self.begin_portrait(&id);
         let ticket = self.guard.begin_open(&id);
         let path = format!("/threads/{}/messages", segment(&id));
         self.new_chat = None;
@@ -168,6 +172,7 @@ impl Desk {
                 if !desk.guard.accept_open(ticket, &id) {
                     return;
                 }
+                desk.portrait.opening = None;
                 let row = desk.sidebar.rows.iter().find(|r| r.thread == id);
                 let (title, name) =
                     row.map_or((id.as_str(), ""), |r| (r.title.as_str(), r.name.as_str()));
@@ -181,14 +186,17 @@ impl Desk {
                 let mark = chat.take_read_mark();
                 desk.voice.set_thread(Some(id.clone()), chat.queues());
                 desk.chat = Some(chat);
+                desk.update_portrait();
                 desk.scroll.scroll_to_bottom();
                 if let Some(item) = mark {
                     desk.mark_read(&id, item, cx);
                 }
             },
             move |desk, e, _| {
-                if desk.guard.is_current_open(ticket) {
-                    desk.error = Some(e.to_string());
+                if desk.guard.is_current_open(ticket)
+                    && let Some(wait) = &mut desk.portrait.opening
+                {
+                    wait.failed = Some(e.to_string());
                 }
             },
         );
@@ -253,34 +261,5 @@ impl Desk {
                 }
             },
         );
-    }
-
-    pub(super) fn bird_jobs(&self) -> Vec<Job> {
-        let mut jobs = Vec::new();
-        if let Some(chat) = &self.chat {
-            jobs.push(Job {
-                key: "header".into(),
-                look: chat.bird,
-                mood: chat.mood(),
-                side: HEADER,
-            });
-        }
-        for p in &self.sidebar.pinned {
-            jobs.push(Job {
-                key: format!("pin:{}", p.id),
-                look: p.bird,
-                mood: p.lane.mood(),
-                side: PINNED,
-            });
-        }
-        for r in &self.sidebar.rows {
-            jobs.push(Job {
-                key: format!("row:{}", r.thread),
-                look: r.bird,
-                mood: r.lane.mood(),
-                side: ROW,
-            });
-        }
-        jobs
     }
 }

@@ -1,6 +1,4 @@
-// Composer v2 (#254): `[≡] [field] [mic ↔ Send]`. The menu (≡, `[/]` in Terminal) holds Attach and the commands;
-// the field grows, Return sends and Shift-Return adds a line; `/` at its start opens the command list above the
-// bar, filtered as you type; the mic becomes Send while there's text. Above it, the session's chips.
+// The quiet composer keeps attachments, commands, dictation, hold-to-record and calls in one row.
 import CooeeFFI
 import SwiftUI
 
@@ -10,6 +8,8 @@ public struct Composer: View {
     @State private var menu = false
     @State private var shifted = false
     @GestureState private var micPressed = false
+    @State private var micPress = MicPress()
+    @State private var hold: Task<Void, Never>?
     @FocusState private var focused: Bool
     var newChat: () -> Void = {}
 
@@ -19,7 +19,9 @@ public struct Composer: View {
     }
 
     private var matches: [SlashCommand] { Commands.matching(chat.draft, in: chat.commands) }
-    private var typing: Bool { !chat.draft.isEmpty || !chat.attached.isEmpty }
+    private var typing: Bool {
+        !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -79,7 +81,7 @@ public struct Composer: View {
                 .frame(minHeight: 44)
                 .surface(look, radius: 22)
             case .idle, .holding:
-                HStack(alignment: .bottom, spacing: 10) {
+                HStack(alignment: .bottom, spacing: 0) {
                     if chat.voiceNote.phase == .holding {
                         RecordingBar(clock: chat.voiceNote.clockText, dragX: chat.voiceNote.dragOffset.width)
                     } else {
@@ -88,24 +90,25 @@ public struct Composer: View {
                     }
                     sendOrMic
                 }
+                .padding(.horizontal, 3)
+                .padding(.vertical, 2)
+                .background(look.palette.card, in: .rect(cornerRadius: 25))
+                .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(look.palette.edge, lineWidth: 0.6) }
             }
     }
 
     private var menuButton: some View {
         Button { menu = true } label: {
-            if look.mode == .terminal {
-                Text("[/]").ui(17, .semibold, look).foregroundStyle(look.palette.lead).frame(height: 44)
-            } else {
-                Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
-            }
+            Image(systemName: "plus").font(.system(size: 19, weight: .medium))
+                .foregroundStyle(look.palette.foreground)
+                .frame(width: 44, height: 44).contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Menu")
+        .accessibilityLabel("Attachments and commands")
     }
 
     private var promptText: String {
-        look.mode == .terminal ? "> _" : "Message \(chat.persona?.name ?? chat.title)"
+        "Message \(chat.persona?.name ?? chat.title)"
     }
 
     @ViewBuilder private var field: some View {
@@ -147,61 +150,92 @@ public struct Composer: View {
                 }
             }
         }
-        .padding(.horizontal, 18)
         .padding(.vertical, 11)
-        .frame(minHeight: 44)
-        .surface(look, radius: 22, interactive: true)
+        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 
     @ViewBuilder private var sendOrMic: some View {
-        if typing && chat.voiceNote.phase == .idle {
-            Button(action: send) {
-                if look.mode == .terminal {
-                    Text("[send]").ui(17, .semibold, look).foregroundStyle(look.palette.lead).frame(height: 44)
-                } else {
-                    Image(systemName: "arrow.up").font(.system(size: 19, weight: .bold)).foregroundStyle(.black)
-                        .frame(width: 44, height: 44).background(look.palette.lead, in: .circle)
-                }
+        let sendMode = typing && chat.voiceNote.phase == .idle
+        if !sendMode { microphone }
+        if chat.voiceNote.phase == .idle {
+            Button {
+                if sendMode { send() } else { Task { await chat.startCall() } }
+            } label: {
+                Image(systemName: sendMode ? "arrow.up" : "waveform")
+                    .contentTransition(.symbolEffect(.replace))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(look.palette.background)
+                    .frame(width: 34, height: 34)
+                    .background(chat.accent(look), in: .circle)
+                    .frame(width: 44, height: 44).contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Send")
-        } else {
-            ZStack(alignment: .bottom) {
-                if chat.voiceNote.phase == .holding {
-                    HeldMic(level: chat.voiceNote.level, dragY: chat.voiceNote.dragOffset.height)
-                        .allowsHitTesting(false)
-                } else {
-                    Image(systemName: "mic").font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
-                }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(.circle)
-            .opacity(chat.call.isCapturing || chat.dictation.isCapturing ? 0.45 : 1)
-            .accessibilityLabel("Voice note")
-            .gesture(micGesture)
-            .onChange(of: micPressed) { wasPressed, isPressed in
-                if wasPressed, !isPressed {
-                    chat.voiceNote.handleHoldDragCancelled()
-                }
+            .disabled(!sendMode && !chat.call.active && (chat.call.starting || chat.isComposerCapturing))
+            .accessibilityLabel(sendMode ? "Send" : chat.call.active ? "Reopen voice call" : "Start voice call")
+        }
+    }
+
+    private var microphone: some View {
+        ZStack(alignment: .bottom) {
+            if chat.voiceNote.phase == .holding {
+                HeldMic(level: chat.voiceNote.level, dragY: chat.voiceNote.dragOffset.height)
+                    .allowsHitTesting(false)
+            } else {
+                Image(systemName: "mic").font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(look.palette.mute).frame(width: 44, height: 44)
             }
         }
+        .frame(width: 44, height: 44).contentShape(.circle)
+        .opacity(chat.call.isCapturing ? 0.4 : 1)
+        .allowsHitTesting(!chat.call.isCapturing && !chat.dictation.isCapturing)
+        .gesture(micGesture)
+        .accessibilityElement()
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Dictate")
+        .accessibilityHint("Hold to record a voice note")
+        .accessibilityAction { Task { await chat.startDictation() } }
+        .accessibilityAction(named: "Record voice note") {
+            chat.voiceNote.startHoldGesture()
+            chat.voiceNote.updateHoldGesture(CGSize(width: 0, height: -160))
+        }
+        .onChange(of: micPressed) { _, down in if !down { cancelPress() } }
+        .onDisappear { cancelPress() }
     }
 
     private var micGesture: some Gesture {
         DragGesture(minimumDistance: 0)
-            .updating($micPressed) { _, state, _ in
-                state = true
-            }
+            .updating($micPressed) { _, down, _ in down = true }
             .onChanged { value in
                 guard !chat.call.isCapturing, !chat.dictation.isCapturing else { return }
-                chat.voiceNote.handleHoldDragChanged(value.translation)
+                if micPress.begin() {
+                    hold = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(320))
+                        guard !Task.isCancelled, micPress.beginRecording() else { return }
+                        chat.voiceNote.handleHoldDragChanged(.zero)
+                    }
+                }
+                micPress.move(travel: hypot(value.translation.width, value.translation.height))
+                if micPress.recording { chat.voiceNote.handleHoldDragChanged(value.translation) }
             }
-            .onEnded { _ in
-                chat.voiceNote.handleHoldDragEnded { transcript, audio in
-                    await chat.sendVoiceNote(transcript: transcript, audio: audio)
+            .onEnded { value in
+                hold?.cancel()
+                hold = nil
+                let action = micPress.end(travel: hypot(value.translation.width, value.translation.height))
+                if action == .note {
+                    chat.voiceNote.handleHoldDragEnded { transcript, audio in
+                        await chat.sendVoiceNote(transcript: transcript, audio: audio)
+                    }
+                } else if action == .dictate {
+                    Task { await chat.startDictation() }
                 }
             }
+    }
+
+    private func cancelPress() {
+        hold?.cancel()
+        hold = nil
+        micPress = MicPress()
+        chat.voiceNote.handleHoldDragCancelled()
     }
 
     private func send() {
@@ -294,22 +328,10 @@ internal struct AttachedStrip: View {
 
 /// The session's chips over the composer: how hard it thinks and its approval mode.
 internal struct SessionChips: View {
-    @Environment(\.look) private var look
     let turn: TurnState
-
     var body: some View {
-        let chips = [("How hard it thinks", turn.effort), ("Mode", turn.policy.map(Self.mode))]
-            .compactMap { name, value in value.map { (name, $0) } }
-        if !chips.isEmpty {
-            HStack(spacing: 10) {
-                ForEach(chips, id: \.0) { name, value in
-                    Text("\(Text(name + " ").foregroundStyle(look.palette.mute))\(value)")
-                        .ui(14, .regular, look).foregroundStyle(look.palette.foreground)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .surface(look, radius: 16, interactive: true)
-                }
-            }
-        }
+        if let effort = turn.effort { LabeledContent("Effort", value: effort) }
+        if let policy = turn.policy { LabeledContent("Mode", value: Self.mode(policy)) }
     }
 
     private static func mode(_ policy: Policy) -> String { policy == .allow ? "Go ahead" : "Ask me first" }

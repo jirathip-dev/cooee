@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use cooee_birds::{
-    BirdLook, BirdRenderer, BirdStageState, Gpu, Image, OFFSCREEN_FORMAT, Offscreen,
+    BirdCue, BirdFrame, BirdLook, BirdRenderer, BirdStageState, BirdTouchState, Gpu, Image,
+    OFFSCREEN_FORMAT, Offscreen, PortraitMotion,
 };
 use cooee_proto::BirdMood;
 use gpui::{RenderImage, Window};
@@ -16,9 +17,16 @@ pub struct Job {
     pub look: BirdLook,
     pub mood: BirdMood,
     pub side: u32,
+    pub cue: BirdCue,
 }
 
-type Batch = (Vec<Job>, f32, bool);
+impl Job {
+    fn still(&self, reduced: bool) -> bool {
+        reduced || (self.key.starts_with("row:") && self.mood == BirdMood::Idle)
+    }
+}
+
+type Batch = (Vec<(Job, BirdFrame)>, bool);
 type Drawn = Vec<(String, Image)>;
 
 /// The birds' thread and the images it last drew.
@@ -26,6 +34,11 @@ pub struct Birds {
     jobs: Sender<Batch>,
     drawn: Receiver<Drawn>,
     busy: bool,
+    sent: HashMap<String, Job>,
+    current: HashMap<String, Job>,
+    motion: HashMap<String, PortraitMotion>,
+    pub touch: BirdTouchState,
+    appearance: Option<(bool, bool)>,
     shown: HashMap<String, Arc<RenderImage>>,
     retired: Vec<Arc<RenderImage>>,
     pub error: Option<String>,
@@ -51,28 +64,116 @@ impl Birds {
             jobs,
             drawn,
             busy: false,
+            sent: HashMap::new(),
+            current: HashMap::new(),
+            motion: HashMap::new(),
+            touch: BirdTouchState::default(),
+            appearance: None,
             shown: HashMap::new(),
             retired: Vec::new(),
             error,
         }
     }
 
-    /// Takes what the thread drew; sends the next batch (`jobs` at `secs`, `dark`) if it is free. `true` when an image changed.
-    pub fn tick(&mut self, jobs: Vec<Job>, secs: f32, dark: bool) -> bool {
-        let mut changed = false;
+    pub fn tick(&mut self, jobs: Vec<Job>, secs: f32, dark: bool, reduced: bool) -> bool {
+        let appearance = (dark, reduced);
+        let flipped = self.appearance.replace(appearance) != Some(appearance);
+        let previous = std::mem::take(&mut self.current);
+        self.current
+            .extend(jobs.iter().map(|job| (job.key.clone(), job.clone())));
+        self.shown.retain(|key, value| {
+            let keep = !flipped
+                && self.current.get(key).is_some_and(|new| {
+                    previous.get(key).is_some_and(|old| {
+                        new.look == old.look
+                            && new.side == old.side
+                            && (!new.still(reduced) || old == new)
+                    })
+                });
+            if !keep {
+                self.retired.push(value.clone());
+            }
+            keep
+        });
+        self.motion.retain(|key, _| {
+            !reduced
+                && self.current.get(key).is_some_and(|new| {
+                    previous
+                        .get(key)
+                        .is_some_and(|old| old.look == new.look && !new.still(false))
+                })
+        });
+        if flipped {
+            self.sent.clear();
+        }
+        let mut changed = !self.retired.is_empty();
         while let Ok(drawn) = self.drawn.try_recv() {
             self.busy = false;
             for (key, image) in drawn {
+                if !self
+                    .sent
+                    .get(&key)
+                    .is_some_and(|job| self.current.get(&key) == Some(job))
+                {
+                    continue;
+                }
                 if let Some(old) = self.shown.insert(key, Arc::new(render_image(image))) {
                     self.retired.push(old);
                 }
                 changed = true;
             }
+            self.sent.clear();
         }
-        if !self.busy && !jobs.is_empty() && self.error.is_none() {
-            self.busy = self.jobs.send((jobs, secs, dark)).is_ok();
+        if !self.busy && self.error.is_none() {
+            self.request(jobs, secs, dark, reduced);
         }
         changed
+    }
+
+    fn request(&mut self, jobs: Vec<Job>, secs: f32, dark: bool, reduced: bool) {
+        let mut batch = Vec::new();
+        let mut cold = 0;
+        for job in jobs {
+            let still = job.still(reduced);
+            if still {
+                if self.shown.contains_key(&job.key) || cold >= 6 {
+                    continue;
+                }
+                cold += 1;
+            }
+            let mut frame = BirdStageState {
+                species: job.look.species,
+                mood: job.mood,
+                elapsed_secs: if still { BirdFrame::STILL_TIME } else { secs },
+                audio_level: 0.,
+            }
+            .frame();
+            if !still {
+                self.motion
+                    .entry(job.key.clone())
+                    .or_default()
+                    .apply(job.look, job.cue, &mut frame);
+                if job.key == "header" {
+                    self.touch.apply(secs, &mut frame);
+                }
+            }
+            self.sent.insert(job.key.clone(), job.clone());
+            batch.push((job, frame));
+        }
+        if !batch.is_empty() {
+            self.busy = self.jobs.send((batch, dark)).is_ok();
+        }
+    }
+
+    pub(super) fn reset_header(&mut self) {
+        self.touch = BirdTouchState::default();
+        for key in ["header", "activity"] {
+            self.motion.remove(key);
+            self.sent.remove(key);
+            if let Some(image) = self.shown.remove(key) {
+                self.retired.push(image);
+            }
+        }
     }
 
     /// The image last drawn for `key`.
@@ -99,16 +200,9 @@ fn draw_loop(rx: &Receiver<Batch>, tx: &Sender<Drawn>, ready: &Sender<Option<Str
     };
     let renderer = BirdRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
     ready.send(None).ok();
-    while let Ok((jobs, secs, dark)) = rx.recv() {
-        let drawn = jobs.into_iter().filter_map(|job| {
+    while let Ok((jobs, dark)) = rx.recv() {
+        let drawn = jobs.into_iter().filter_map(|(job, frame)| {
             let side = gpu.fit(job.side);
-            let state = BirdStageState {
-                species: job.look.species,
-                mood: job.mood,
-                elapsed_secs: secs,
-                audio_level: 0.0,
-            };
-            let frame = state.frame();
             let image = gpu
                 .image(
                     &renderer,
@@ -146,6 +240,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_idle_rows_are_cached_unless_motion_is_reduced() {
+        let mut job = Job {
+            key: "row:thread".into(),
+            look: BirdLook::new(BirdSpecies::Galah, 0),
+            mood: BirdMood::Idle,
+            side: 100,
+            cue: BirdCue::Rest,
+        };
+        assert!(job.still(false));
+        for mood in [BirdMood::Working, BirdMood::NeedsYou] {
+            job.mood = mood;
+            assert!(!job.still(false));
+            assert!(job.still(true));
+        }
+        job.mood = BirdMood::Idle;
+        for role in ["header", "pin:chief", "activity"] {
+            role.clone_into(&mut job.key);
+            assert!(!job.still(false));
+        }
+    }
+
+    #[test]
     fn a_job_comes_back_as_a_drawn_bird_image() -> Result<(), String> {
         let mut birds = Birds::start();
         assert_eq!(birds.error, None);
@@ -154,8 +270,9 @@ mod tests {
             look: BirdLook::new(BirdSpecies::Galah, 0),
             mood: BirdMood::Idle,
             side: 96,
+            cue: BirdCue::Rest,
         };
-        birds.tick(vec![job], 0.5, true);
+        birds.tick(vec![job], 0.5, true, false);
         let drawn = birds
             .drawn
             .recv_timeout(Duration::from_secs(20))

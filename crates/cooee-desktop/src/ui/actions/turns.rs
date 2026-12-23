@@ -118,6 +118,7 @@ impl Desk {
     }
 
     pub(in crate::ui) fn stop(&mut self, cx: &mut Context<Self>) {
+        self.portrait.stop();
         self.post("cancel", (), cx);
     }
 

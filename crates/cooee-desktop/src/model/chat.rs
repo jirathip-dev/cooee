@@ -76,6 +76,36 @@ impl Chat {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn last_reply(&self) -> Option<u64> {
+        self.items.iter().rev().find_map(|item| match &item.body {
+            Body::Agent { text, stop_reason } if !text.is_empty() && stop_reason != "cancelled" => {
+                Some(item.id)
+            }
+            _ => None,
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn running_step(&self) -> Option<String> {
+        for item in self.items.iter().rev() {
+            match &item.body {
+                Body::You { .. } => break,
+                Body::Tool {
+                    status, subject, ..
+                } if ToolStatus::of(status) == ToolStatus::Running => {
+                    return Some(if subject.trim().is_empty() {
+                        "Working…".to_owned()
+                    } else {
+                        subject.clone()
+                    });
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     #[must_use]
     pub(crate) fn lane(&self) -> Lane {
         Lane::of(&self.turn_state)

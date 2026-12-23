@@ -1,7 +1,4 @@
-// Tool rows by kind of action (#533): the kind's icon and word, then its subject in mono (a path cut at its head,
-// a command or URL at its tail), the state on the right: running (cyan word, dotted circle), done (green check),
-// failed (red word and mark, red-edged row). A run of calls folds into one group: its header is the latest row
-// with "N tools" and a chevron; open, the earlier rows follow indented. Scene draws the farm's row sprites.
+// A run of steps stays quiet until opened. A failed step stays visible even when folded.
 import CooeeFFI
 import SwiftUI
 
@@ -9,29 +6,28 @@ internal struct ToolGroupView: View {
     @Environment(\.look) private var look
     let lines: [ToolLine]
     @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         if lines.count == 1, let only = lines.first {
             ToolRowView(line: only)
-        } else if let latest = lines.last {
-            VStack(alignment: .leading, spacing: 8) {
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
-                    HStack(spacing: 10) {
-                        ToolRowView(line: latest)
-                        Text(look.mode == .terminal ? "\(lines.count) [\(open ? "v" : ">")]" : "\(lines.count) tools")
-                            .ui(14, .regular, look).foregroundStyle(look.palette.mute)
-                        if look.mode != .terminal {
-                            Image(systemName: open ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(look.palette.mute)
-                        }
+        } else if !lines.isEmpty {
+            let failed = lines.contains { $0.status == .failed }
+            VStack(alignment: .leading, spacing: 6) {
+                Button { withAnimation(reduced ? nil : .snappy) { open.toggle() } } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: open ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("\(lines.count) steps").ui(14, .regular, look)
+                        if failed { Text("· Failed").ui(14, .medium, look) }
                     }
+                    .foregroundStyle(failed ? look.palette.red : look.palette.mute)
+                    .frame(minHeight: 32).padding(.vertical, 6).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(lines.count) tools")
+                .accessibilityValue(open ? "Expanded" : "Collapsed")
                 if open {
-                    ForEach(lines.dropLast().reversed()) { line in
-                        ToolRowView(line: line).padding(.leading, 20)
-                    }
+                    ForEach(lines) { line in ToolRowView(line: line) }
                 }
             }
         }

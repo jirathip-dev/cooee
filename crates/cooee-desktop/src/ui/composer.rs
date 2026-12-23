@@ -2,30 +2,27 @@ mod popovers;
 
 use cooee_proto::Via;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use super::Desk;
-use super::style::color;
+use super::style::{Tip, color, mic, waveform};
 use crate::model::composer::{Composer, Right, Sent, SubmitOutcome};
 
 impl Desk {
     pub(super) fn composer_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let name = self.target_name();
-        let typed = self.composer.text();
-        let placeholder = match name {
-            Some(ref n) => Composer::placeholder(n),
-            None => "Pick a chat or press + to start a new one".into(),
-        };
-        let field = if typed.is_empty() {
-            div().text_color(color(p.mute)).child(placeholder)
-        } else {
-            div().child(format!("{typed}▏"))
-        };
+        let field = self.draft_field();
         let menu_btn = div()
             .id("composer-menu")
+            .size(px(36.))
+            .flex_none()
+            .flex()
+            .justify_center()
+            .items_center()
+            .aria_label("Attachments and commands")
+            .cursor_pointer()
             .font_weight(FontWeight::LIGHT)
             .text_size(px(20.))
             .text_color(color(if self.composer_menu {
@@ -42,11 +39,12 @@ impl Desk {
         let pill = div()
             .flex()
             .items_center()
-            .gap(px(18.))
-            .min_h(px(56.))
-            .px(px(22.))
-            .py(px(10.))
-            .rounded(px(28.))
+            .gap(px(7.))
+            .min_w_0()
+            .min_h(px(48.))
+            .px(px(7.))
+            .py(px(5.))
+            .rounded(px(24.))
             .bg(color(p.card))
             .border_1()
             .border_color(color(p.edge))
@@ -54,6 +52,9 @@ impl Desk {
             .child(
                 field
                     .id("composer-field")
+                    .overflow_y_scroll()
+                    .track_scroll(&self.draft_scroll)
+                    .min_w_0()
                     .flex_1()
                     .text_size(px(16.))
                     .on_click(cx.listener(|desk, _, _, cx| {
@@ -71,6 +72,25 @@ impl Desk {
             .children(self.attached_strip_view(cx))
             .child(pill)
             .into_any_element()
+    }
+
+    fn draft_field(&self) -> Div {
+        let p = self.palette;
+        let name = self.target_name();
+        let typed = self.composer.text();
+        let placeholder = match name {
+            Some(ref n) => Composer::placeholder(n),
+            None => "Pick a chat or press + to start a new one".into(),
+        };
+        if typed.is_empty() {
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(color(p.mute))
+                .child(placeholder)
+        } else {
+            div().min_w_0().max_h(px(138.)).child(format!("{typed}▏"))
+        }
     }
 
     fn target_name(&self) -> Option<String> {
@@ -97,60 +117,74 @@ impl Desk {
     }
 
     fn composer_right(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
         match self.composer.right() {
-            Right::Mic => {
-                let mic_tone = if self.voice.dictating() {
-                    p.red
-                } else {
-                    p.foreground
-                };
-                let call_tone = if self.voice.in_call() {
-                    p.green
-                } else {
-                    p.foreground
-                };
-                div()
-                    .flex()
-                    .gap(px(18.))
-                    .text_size(px(14.))
-                    .child(
-                        div()
-                            .id("mic")
-                            .text_color(color(mic_tone))
-                            .child(if self.voice.dictating() {
-                                "stop mic"
-                            } else {
-                                "mic"
-                            })
-                            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_mic(cx))),
-                    )
-                    .child(
-                        div()
-                            .id("call")
-                            .text_color(color(call_tone))
-                            .child(if self.voice.in_call() {
-                                "end call"
-                            } else {
-                                "call"
-                            })
-                            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_call(cx))),
-                    )
-                    .into_any_element()
-            }
-            Right::Send => div()
-                .id("send")
-                .size(px(34.))
-                .rounded_full()
-                .bg(color(p.lead))
-                .text_color(color(0xff_ffff))
+            Right::Mic => div()
                 .flex()
+                .flex_none()
                 .items_center()
-                .justify_center()
+                .gap(px(6.))
+                .child(self.mic_button(cx))
+                .child(self.call_button(cx))
+                .into_any_element(),
+            Right::Send => self
+                .accent_circle()
+                .id("send")
+                .aria_label("Send")
                 .child("↑")
+                .text_size(px(19.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .on_click(cx.listener(|desk, _, _, cx| desk.submit(cx)))
                 .into_any_element(),
         }
+    }
+
+    fn accent_circle(&self) -> Div {
+        div()
+            .size(px(34.))
+            .flex_none()
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .bg(color(self.chat_accent()))
+            .text_color(color(self.palette.background))
+    }
+
+    fn mic_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let p = self.palette;
+        let (label, tone) = if self.voice.dictating() {
+            ("Stop dictation", p.red)
+        } else {
+            ("Dictate", p.mute)
+        };
+        div()
+            .id("mic")
+            .size(px(32.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .aria_label(label)
+            .tooltip(move |_, cx| cx.new(|_| Tip(label, p)).into())
+            .child(mic(tone))
+            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_mic(cx)))
+    }
+
+    fn call_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let p = self.palette;
+        let (label, mark) = if self.voice.in_call() {
+            let stop = div().size(px(11.)).rounded(px(2.)).bg(color(p.background));
+            ("End voice call", stop)
+        } else {
+            ("Start voice call", waveform(p.background))
+        };
+        self.accent_circle()
+            .id("call")
+            .aria_label(label)
+            .tooltip(move |_, cx| cx.new(|_| Tip(label, p)).into())
+            .child(mark)
+            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_call(cx)))
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
@@ -189,6 +223,7 @@ impl Desk {
             "enter" => return self.submit(cx),
             "backspace" => self.composer.backspace(),
             "escape" => {
+                self.portrait.profile = false;
                 self.error = None;
                 self.composer_menu = false;
                 self.model_picker = None;
@@ -204,6 +239,7 @@ impl Desk {
                 None => return,
             },
         }
+        self.draft_scroll.scroll_to_bottom();
         cx.notify();
     }
 

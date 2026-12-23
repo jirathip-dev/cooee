@@ -27,12 +27,15 @@ internal struct BirdPetState: Equatable, Sendable {
 /// A bird at `size` points in `mood`, optionally reactive to audio levels and pet/poke touches.
 public struct BirdView: View {
     @Environment(\.look) private var look
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var touchSignal: BirdTouchSignal?
     @State private var touchSeq: UInt64 = 0
     @State private var petState = BirdPetState()
     @GestureState private var petDragging = false
+    @State private var hold: Task<Void, Never>?
+    private let cue: BirdCue
+    private let cached: Bool
 
     public let bird: PersonaBird
     public let mood: BirdMood
@@ -47,7 +50,9 @@ public struct BirdView: View {
         size: CGFloat,
         audioLevel: Float = 0,
         interactive: Bool = false,
-        feedback: BirdFeedbackService = LiveBirdFeedback.shared
+        feedback: BirdFeedbackService = LiveBirdFeedback.shared,
+        cue: BirdCue = .rest,
+        cached: Bool = false
     ) {
         self.bird = bird
         self.mood = mood
@@ -55,14 +60,19 @@ public struct BirdView: View {
         self.audioLevel = audioLevel
         self.interactive = interactive
         self.feedback = feedback
+        self.cue = cue
+        self.cached = cached
     }
 
     public var body: some View {
         let base = Group {
-            if look.still || BirdHost.simulator {
+            if (cached || look.still || BirdHost.simulator || reduceMotion),
+                let image = PortraitSheet.image(bird, night: look.palette.dark) {
+                Image(decorative: image, scale: 2).resizable().interpolation(.high)
+            } else if look.still || BirdHost.simulator || reduceMotion || cached {
                 StillBird(bird: bird, mood: mood, size: size, dark: look.palette.dark)
             } else {
-                LiveBird(frame: frame(0), size: size, mode: .bird, touch: touchSignal)
+                LiveBird(frame: frame(0), size: size, mode: .bird, touch: touchSignal, cue: cue)
             }
         }
         .frame(width: size, height: size)
@@ -71,20 +81,10 @@ public struct BirdView: View {
         if interactive && !look.still {
             base
                 .contentShape(.circle)
-                .onTapGesture { trigger(.poke) }
-                .gesture(
-                    DragGesture(minimumDistance: 8)
-                        .updating($petDragging) { _, state, _ in
-                            state = true
-                        }
-                        .onChanged { value in
-                            let speed = Float(min(1, hypot(value.velocity.width, value.velocity.height) / 600))
-                            trigger(petState.dragChanged(speed: speed))
-                        }
-                        .onEnded { _ in
-                            endPetIfActive()
-                        }
-                )
+                .gesture(touchGesture)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { trigger(.poke) }
+                .accessibilityAction(named: "Pet bird") { petForAMoment() }
                 .onChange(of: petDragging) { wasDragging, isDragging in
                     if wasDragging, !isDragging { endPetIfActive() }
                 }
@@ -97,7 +97,41 @@ public struct BirdView: View {
         }
     }
 
+    private var touchGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($petDragging) { _, state, _ in state = true }
+            .onChanged { value in
+                if hold == nil && !petState.active {
+                    hold = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(380))
+                        guard !Task.isCancelled, !petState.active else { return }
+                        trigger(petState.dragChanged(speed: 0.3))
+                    }
+                }
+                if petState.active || hypot(value.translation.width, value.translation.height) >= 8 {
+                    hold?.cancel()
+                    let speed = Float(min(1, hypot(value.velocity.width, value.velocity.height) / 600))
+                    trigger(petState.dragChanged(speed: speed))
+                }
+            }
+            .onEnded { _ in
+                if !petState.active { trigger(.poke) }
+                endPetIfActive()
+            }
+    }
+
+    private func petForAMoment() {
+        endPetIfActive()
+        trigger(petState.dragChanged(speed: 0.3))
+        hold = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { endPetIfActive() }
+        }
+    }
+
     private func endPetIfActive() {
+        hold?.cancel()
+        hold = nil
         if let ended = petState.end() {
             trigger(ended)
         }

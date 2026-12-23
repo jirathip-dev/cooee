@@ -1,13 +1,38 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cooee_birds::{
-    BirdLook, BirdRenderer, BirdStageState, BirdSurface, BirdTouchState, Effect, Gpu,
-    OFFSCREEN_FORMAT,
+    BirdCue, BirdLook, BirdPortrait, BirdRenderer, BirdStageState, BirdSurface, BirdTouchState,
+    Effect, Gpu, OFFSCREEN_FORMAT, PortraitMotion,
 };
 use cooee_proto::{BirdMood, BirdSpecies};
 
 use crate::voice::BirdTouchKind;
 use crate::{FfiError, runtime};
+
+#[uniffi::remote(Enum)]
+pub enum BirdCue {
+    Rest,
+    Waiting,
+    Ready,
+    Peck,
+    Land,
+    Leave,
+}
+
+#[uniffi::remote(Record)]
+pub struct BirdPortrait {
+    pub index: u8,
+    pub scale: f32,
+    pub top: f32,
+    pub accent: u32,
+}
+
+/// Measurements and accessible accents from the renderer's species catalog.
+#[uniffi::export]
+#[must_use]
+pub fn bird_portrait(species: BirdSpecies, colorway: u8, dark: bool) -> BirdPortrait {
+    BirdLook::new(species, colorway).portrait(dark)
+}
 
 /// One frame's bird: which bird (species and colorway), its mood, the time into the mood, the voice level and the appearance.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
@@ -50,6 +75,7 @@ struct Stage {
     surface: BirdSurface,
     renderer: BirdRenderer,
     touch: BirdTouchState,
+    motion: PortraitMotion,
 }
 
 /// The birds on a `CAMetalLayer`.
@@ -75,6 +101,7 @@ impl BirdStage {
                 surface,
                 renderer,
                 touch: BirdTouchState::default(),
+                motion: PortraitMotion::default(),
             }),
         }))
     }
@@ -98,8 +125,14 @@ impl BirdStage {
 
     /// Draws and presents the bird; `false` when the frame was skipped (occluded, outdated).
     pub fn draw(&self, frame: StageFrame) -> bool {
-        let s = self.lock();
+        self.draw_cued(frame, BirdCue::Rest)
+    }
+
+    /// A cue is stable over a sequence of display ticks, with no per-frame animation reset.
+    pub fn draw_cued(&self, frame: StageFrame, cue: BirdCue) -> bool {
+        let mut s = self.lock();
         let mut bird_frame = frame.frame();
+        s.motion.apply(frame.look(), cue, &mut bird_frame);
         s.touch.apply(frame.elapsed_secs, &mut bird_frame);
         s.surface
             .present_bird(&s.gpu, &s.renderer, frame.look(), &bird_frame, frame.dark)

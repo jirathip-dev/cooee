@@ -4,7 +4,12 @@
 import CooeeFFI
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var bubbleAccent: Color? = nil
+}
+
 internal struct YouBubble: View {
+    @Environment(\.bubbleAccent) private var accent
     @Environment(\.look) private var look
     let text: String
     let files: [String]
@@ -44,7 +49,7 @@ internal struct YouBubble: View {
 
     private var bubble: Color {
         switch look.mode {
-        case .modern: look.palette.lead.opacity(look.palette.dark ? 0.24 : 0.14)
+        case .modern: (accent ?? look.palette.foreground).opacity(look.palette.dark ? 0.24 : 0.14)
         case .terminal: look.palette.card
         case .scene: look.cardFill
         }
@@ -93,35 +98,6 @@ internal struct KeptBubble: View {
                     .ui(13, .medium, look).foregroundStyle(look.palette.red)
             }
             .buttonStyle(.plain)
-        }
-    }
-}
-
-internal struct WorkingPill: View {
-    @Environment(\.look) private var look
-    let since: Date
-    let stop: () -> Void
-
-    var body: some View {
-        HStack {
-            if look.still {
-                status(at: .now)
-            } else {
-                TimelineView(.periodic(from: since, by: 1)) { context in status(at: context.date) }
-            }
-            Spacer()
-            Button(look.mode == .terminal ? "[■ stop]" : "stop", action: stop)
-                .buttonStyle(.plain).ui(15, .medium, look).foregroundStyle(look.palette.red)
-                .accessibilityLabel("Stop")
-        }
-    }
-
-    private func status(at now: Date) -> some View {
-        HStack(spacing: 8) {
-            Circle().fill(look.palette.cyan).frame(width: 7, height: 7)
-            Text("working \(Clock.elapsed(now.timeIntervalSince(since)))")
-                .ui(15, .regular, look).foregroundStyle(look.palette.mute)
-                .monospacedDigit()
         }
     }
 }

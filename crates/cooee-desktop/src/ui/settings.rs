@@ -114,6 +114,11 @@ impl Desk {
         };
         section(p, "Server")
             .child(
+                pill("Refresh chats", false, p)
+                    .id("refresh-home")
+                    .on_click(cx.listener(|desk, _, _, cx| desk.reload_home(cx))),
+            )
+            .child(
                 div()
                     .flex()
                     .items_center()
@@ -162,6 +167,14 @@ impl Desk {
             }))
     }
 
+    fn choose_look(&mut self, dark: bool) {
+        self.preferred_dark = Some(dark);
+        self.palette = Palette::of(dark);
+        if self.palette.save(&crate::model::server::folder()).is_err() {
+            self.error = Some("Couldn’t save the appearance for next time.".into());
+        }
+    }
+
     fn settings_look(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         section(p, "Look").child(
@@ -172,7 +185,7 @@ impl Desk {
                     pill("Dark", p.dark, p)
                         .id("look-dark")
                         .on_click(cx.listener(|desk, _, _, cx| {
-                            desk.palette = Palette::of(true);
+                            desk.choose_look(true);
                             cx.notify();
                         })),
                 )
@@ -180,7 +193,7 @@ impl Desk {
                     pill("Light", !p.dark, p)
                         .id("look-light")
                         .on_click(cx.listener(|desk, _, _, cx| {
-                            desk.palette = Palette::of(false);
+                            desk.choose_look(false);
                             cx.notify();
                         })),
                 ),

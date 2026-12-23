@@ -1,4 +1,4 @@
-// The ≡ menu (#254 q1333, q1429): search, then Attach as the top row (Photos, Files; Camera on iPhone), then
+// The + menu (#254 q1333, q1429): search, then Attach as the top row (Photos, Files; Camera on iPhone), then
 // cooee's commands.
 import CooeeFFI
 import PhotosUI
@@ -36,7 +36,10 @@ internal struct ComposerMenu: View {
                 }
                 .disabled(chat.call.isCapturing || chat.voiceNote.isCapturing)
             }
-            Section("cooee") {
+            if chat.turn.effort != nil || chat.turn.policy != nil {
+                Section("Session") { SessionChips(turn: chat.turn) }
+            }
+            Section("Commands") {
                 ForEach(shown) { command in
                     Button { pick(command) } label: {
                         VStack(alignment: .leading, spacing: 2) {

@@ -1,12 +1,12 @@
-// Sessions / Home (#716 design, `docs/design/v1` sessions-390): ⚙ (the menu) left and + (new chat) right, the
-// pinned birds (76 pt, Chief's star, a dot while one has unread chats), then one row per chat: its live bird, its
-// name, its last line toned by state, its time and one unread dot.
+// Home. Live pins and active birds, cached idle rows and one unread dot per conversation.
 import CooeeFFI
 import SwiftUI
 
 public struct SessionsView: View {
     @Environment(\.look) private var look
+    @Environment(\.horizontalSizeClass) private var width
     @Bindable var app: AppModel
+    private var compact: Bool { width == .compact }
     var opened: (SessionRow) -> Void = { _ in }
 
     public init(app: AppModel, opened: @escaping (SessionRow) -> Void = { _ in }) {
@@ -15,6 +15,20 @@ public struct SessionsView: View {
     }
 
     public var body: some View {
+        VStack(spacing: 0) {
+            bar
+            list
+            if !compact {
+                HStack {
+                    settingsButton
+                    Spacer()
+                }.padding(.horizontal, 16).padding(.bottom, 10)
+            }
+        }
+        .background(Backdrop())
+    }
+
+    private var list: some View {
         Group {
             if look.still {
                 content
@@ -28,19 +42,34 @@ public struct SessionsView: View {
                 .refreshable { await app.refresh() }
             }
         }
-        .background(Backdrop())
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            bar
             if !app.isPaired {
                 unpairedState
             } else {
+                if let problem = app.problem {
+                    VStack(spacing: 10) {
+                        Text(problem.hasPrefix("CooeeFFI.") ? "Couldn’t update chats" : problem)
+                            .ui(14, .regular, look).foregroundStyle(look.palette.mute)
+                        Button("Retry") { Task { await app.refresh() } }
+                    }.frame(maxWidth: .infinity).padding(20)
+                } else if !app.hasLoadedHome && !look.still && app.sessions.personas.isEmpty && app.sessions.rows.isEmpty {
+                    VStack(spacing: 12) {
+                        PortraitView(bird: PersonaBird(species: .galah, colorway: 0), height: 76, cue: .waiting)
+                        Text("Loading chats…").foregroundStyle(look.palette.mute)
+                    }.frame(maxWidth: .infinity).padding(.top, 54)
+                }
+                if app.hasLoadedHome && app.sessions.rows.isEmpty && app.sessions.pinned.isEmpty && app.problem == nil {
+                    Text("No chats yet").foregroundStyle(look.palette.mute)
+                        .frame(maxWidth: .infinity).padding(.top, 48)
+                }
                 if !app.sessions.pinned.isEmpty {
                     PinnedStrip(pinned: app.sessions.pinned) { app.open($0) }
-                        .padding(.top, 22)
-                        .padding(.bottom, 26)
+                        .padding(.top, 14)
+                        .padding(.bottom, 18)
                 }
                 LazyVStack(spacing: 0) {
                     ForEach(app.sessions.rows, id: \.id) { row in
@@ -48,14 +77,12 @@ public struct SessionsView: View {
                             app.open(row)
                             opened(row)
                         } label: {
-                            SessionRowView(row: row)
+                            SessionRowView(row: row, selected: !compact && app.chat?.id == row.id)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                if let problem = app.problem {
-                    Text(problem).ui(14, .regular, look).foregroundStyle(look.palette.red).padding(20)
-                }
+
             }
         }
     }
@@ -83,22 +110,25 @@ public struct SessionsView: View {
         app.settingsModel.needsSignInCount > 0 || app.settingsModel.pendingApprovalsCount > 0
     }
 
+    private var settingsButton: some View {
+        Button { app.openSettings() } label: {
+            Image(systemName: "gearshape").font(.system(size: 19, weight: .medium))
+                .foregroundStyle(compact ? look.palette.foreground : look.palette.mute)
+                .frame(width: 44, height: 44).contentShape(.circle)
+                .overlay(alignment: .topTrailing) {
+                    if hasSettingsBadge {
+                        Circle().fill(look.palette.amber).frame(width: 8, height: 8).offset(x: -4, y: 4)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
+        .help("Settings")
+    }
+
     private var bar: some View {
         HStack {
-            if look.still {
-                glyph("gearshape", terminal: "[g]")
-            } else {
-                Button { app.openSettings() } label: {
-                    glyph("gearshape", terminal: "[g]")
-                        .overlay(alignment: .topTrailing) {
-                            if hasSettingsBadge {
-                                Circle().fill(look.palette.amber).frame(width: 9, height: 9).offset(x: -2, y: 2)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-            }
+            if compact { settingsButton.surface(look, radius: 22, interactive: true) }
             Spacer()
             if look.still {
                 glyph("plus", terminal: "[+]")
@@ -134,48 +164,53 @@ public struct SessionsView: View {
 /// The pinned birds.
 internal struct PinnedStrip: View {
     @Environment(\.look) private var look
+    @Environment(\.horizontalSizeClass) private var width
     let pinned: [PinnedBird]
     let tapped: (PinnedBird) -> Void
 
     var body: some View {
-        let strip = HStack(alignment: .top, spacing: 18) {
+        let inset: CGFloat = width == .compact ? 14 : 8
+        let gap: CGFloat = width == .compact ? 14 : 6
+        let strip = HStack(alignment: .top, spacing: gap) {
             ForEach(pinned, id: \.persona.id) { bird in
-                Button { tapped(bird) } label: { cell(bird) }.buttonStyle(.plain)
+                Button { tapped(bird) } label: {
+                    cell(bird)
+                        .containerRelativeFrame(.horizontal) { size, _ in
+                            min(100, max(68, (size - 2 * inset - 2 * gap) / 3))
+                        }
+                }.buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 26)
+        .padding(.horizontal, inset)
         if look.still {
             strip
         } else {
-            ScrollView(.horizontal) { strip }.scrollIndicators(.hidden)
+            ScrollView(.horizontal) {
+                strip
+            }
+            .scrollIndicators(.hidden)
         }
     }
 
     private func cell(_ bird: PinnedBird) -> some View {
         VStack(spacing: 6) {
-            BirdView(bird: bird.persona.bird, mood: bird.mood, size: 76)
+            PortraitView(bird: bird.persona.bird, mood: bird.mood, height: width == .compact ? 76 : 64)
                 .overlay(alignment: .bottomTrailing) { badge(bird) }
             Text(bird.persona.name)
-                .ui(15, .medium, look)
+                .ui(13, .medium, look)
                 .foregroundStyle(look.palette.foreground)
                 .lineLimit(1)
         }
-        .frame(width: 92)
     }
 
     @ViewBuilder private func badge(_ bird: PinnedBird) -> some View {
         if bird.persona.chief {
             Image(systemName: "star.fill")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(look.palette.amber, in: .circle)
+                .foregroundStyle(look.palette.foreground)
+                .frame(width: 20, height: 20)
+                .background(look.palette.card, in: .circle)
                 .offset(x: 6, y: -4)
-        } else if bird.unread > 0 {
-            Circle()
-                .fill(bird.mood == .needsYou ? look.palette.red : look.palette.amber)
-                .frame(width: 10, height: 10)
-                .offset(x: 2, y: -6)
         }
     }
 }
@@ -184,27 +219,33 @@ internal struct PinnedStrip: View {
 internal struct SessionRowView: View {
     @Environment(\.look) private var look
     let row: SessionRow
+    var selected = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            BirdView(bird: row.bird, mood: row.mood, size: 44)
+        HStack(spacing: 12) {
+            PortraitView(bird: row.bird, mood: row.mood, height: 40, still: row.mood == .idle)
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.title).ui(16, .semibold, look).foregroundStyle(look.palette.foreground)
-                Text(row.last)
-                    .ui(14, .regular, look)
-                    .foregroundStyle(look.palette.color(row.tone))
-                    .lineLimit(1)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.title).ui(16, .medium, look).foregroundStyle(look.palette.foreground).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(Clock.since(row.at)).ui(12, .regular, look)
+                        .foregroundStyle(look.palette.mute).fixedSize()
+                }
+                HStack {
+                    Text(row.last).ui(14, .regular, look)
+                        .foregroundStyle(row.tone == .fail ? look.palette.red : look.palette.mute)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if row.unseen > 0 {
+                        Circle().fill(look.palette.foreground).frame(width: 7, height: 7)
+                            .accessibilityLabel("Unread")
+                    }
+                }
             }
-            Spacer(minLength: 8)
-            Text(Clock.since(row.at)).ui(14, .regular, look).foregroundStyle(look.palette.mute)
-            if row.unseen > 0 {
-                Circle().fill(look.palette.foreground).frame(width: 8, height: 8).accessibilityLabel("Unread")
-            }
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(look.palette.mute)
         }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 10).padding(.vertical, 10)
+        .background(selected ? look.palette.card : .clear, in: .rect(cornerRadius: 15))
         .contentShape(.rect)
+        .padding(.horizontal, 9).padding(.vertical, 1)
     }
 }

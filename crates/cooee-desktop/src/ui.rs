@@ -4,8 +4,11 @@ mod cards;
 mod chat;
 mod composer;
 mod connect;
+mod jobs;
 mod link;
 mod markdown;
+mod portrait;
+mod profile;
 mod settings;
 mod sidebar;
 mod style;
@@ -65,6 +68,7 @@ pub fn run() {
 /// The window's state.
 pub struct Desk {
     palette: Palette,
+    preferred_dark: Option<bool>,
     link: Option<Link>,
     home: Option<Home>,
     sidebar: Sidebar,
@@ -82,7 +86,10 @@ pub struct Desk {
     voice: voice::VoiceUi,
     focus: FocusHandle,
     scroll: ScrollHandle,
+    draft_scroll: ScrollHandle,
     birds: Birds,
+    portrait: portrait::Portrait,
+    home_problem: Option<String>,
     connect: connect::Form,
     error: Option<String>,
     offline: bool,
@@ -96,25 +103,26 @@ pub(super) fn now_ms() -> u64 {
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
+fn window_dark(window: &Window) -> bool {
+    matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    )
+}
+
 impl Desk {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let dark = matches!(
-            window.appearance(),
-            WindowAppearance::Dark | WindowAppearance::VibrantDark
-        );
         cx.observe_window_appearance(window, |this, window, cx| {
-            let dark = matches!(
-                window.appearance(),
-                WindowAppearance::Dark | WindowAppearance::VibrantDark
-            );
-            this.palette = Palette::of(dark);
+            this.palette = Palette::of(this.preferred_dark.unwrap_or(window_dark(window)));
             cx.notify();
         })
         .detach();
+        let preferred_dark = Palette::preference(&server::folder());
         let mut desk = Self {
-            palette: Palette::of(dark),
+            palette: Palette::of(preferred_dark.unwrap_or(window_dark(window))),
+            preferred_dark,
             link: None,
             home: None,
             sidebar: Sidebar::default(),
@@ -132,7 +140,10 @@ impl Desk {
             voice: voice::VoiceUi::default(),
             focus,
             scroll: ScrollHandle::new(),
+            draft_scroll: ScrollHandle::new(),
             birds: Birds::start(),
+            portrait: portrait::Portrait::default(),
+            home_problem: None,
             connect: connect::Form::default(),
             error: None,
             offline: false,
@@ -163,6 +174,7 @@ impl Desk {
             cx.quit();
             return;
         }
+        self.press_tick();
         let heard: Vec<Heard> = self
             .link
             .as_ref()
@@ -173,7 +185,9 @@ impl Desk {
         }
         let jobs = self.bird_jobs();
         let secs = self.started.elapsed().as_secs_f32();
-        changed |= self.birds.tick(jobs, secs, self.palette.dark);
+        changed |= self
+            .birds
+            .tick(jobs, secs, self.palette.dark, cx.reduce_motion());
         if changed {
             cx.notify();
         }
@@ -188,17 +202,18 @@ impl Desk {
                     }
                     _ => None,
                 };
-                let (effect, mark, queues, at_end) = {
+                let at_end = self.following();
+                let (effect, mark, queues) = {
                     let Some(chat) = self.chat.as_mut().filter(|c| c.thread == id) else {
                         return;
                     };
-                    let at_end = self.scroll.offset().y <= px(48.) - self.scroll.max_offset().y;
                     let effect = chat.apply(*event);
                     let mark = (effect != Effect::Reload)
                         .then(|| chat.take_read_mark())
                         .flatten();
-                    (effect, mark, chat.queues(), at_end)
+                    (effect, mark, chat.queues())
                 };
+                self.update_portrait();
                 self.voice.set_working(queues);
                 if let Some(item) = decoded_item {
                     self.voice_on_item(item, cx);
@@ -252,6 +267,11 @@ impl Render for Desk {
         } else {
             self.chat_view(cx)
         };
-        root.child(self.sidebar_view(cx)).child(main)
+        let shown = self.portrait.profile && !self.settings.open && self.chat.is_some();
+        let wide = window.viewport_size().width >= px(1050.);
+        root.relative()
+            .child(self.sidebar_view(cx))
+            .child(main)
+            .children(shown.then(|| self.profile_view(wide, cx)))
     }
 }

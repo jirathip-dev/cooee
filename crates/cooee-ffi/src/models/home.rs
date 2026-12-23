@@ -122,9 +122,9 @@ impl Sessions {
         let open: Vec<&Summary> = home.threads.iter().filter(|t| !t.archived).collect();
         let personas: Vec<PersonaCard> = agents.iter().map(|p| PersonaCard::new(p)).collect();
         let any_pinned = personas.iter().any(|p| p.pinned);
-        let pinned = personas
+        let mut pinned: Vec<PinnedBird> = personas
             .iter()
-            .filter(|p| p.pinned || !any_pinned)
+            .filter(|p| p.chief || p.pinned || !any_pinned)
             .map(|p| {
                 let mine = open.iter().filter(|t| t.persona == p.id);
                 PinnedBird {
@@ -137,6 +137,7 @@ impl Sessions {
                 }
             })
             .collect();
+        pinned.sort_by_key(|p| !p.persona.chief);
         let rows = open.iter().map(|t| row(t, &agents)).collect();
         Self {
             pinned,
@@ -181,6 +182,17 @@ mod tests {
       "personas":[
         {"id":"chief","name":"Chief","role":"chief","character":"","instructions":"","folder":"","agent":"claude","model":"","effort":"","unread":0},
         {"id":"analyst","name":"Analyst","avatar":"bird-wren-1","character":"","instructions":"","folder":"","agent":"codex","model":"gpt-5.5","effort":"","unread":2}]}"#;
+
+    #[test]
+    fn chief_stays_first_even_when_only_another_persona_is_explicitly_pinned() {
+        let mut home: Home = codec::decode(HOME.as_bytes()).unwrap();
+        home.personas.reverse();
+        home.personas[0].persona.pinned = true;
+        let s = Sessions::new(&home);
+        assert_eq!(s.pinned.len(), 2);
+        assert!(s.pinned[0].persona.chief);
+        assert_eq!(s.pinned[1].persona.name, "Analyst");
+    }
 
     #[test]
     fn sessions_tone_rows_pin_every_persona_and_drop_the_archived() {

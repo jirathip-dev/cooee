@@ -70,6 +70,27 @@ impl Palette {
     }
 }
 
+impl Palette {
+    pub(crate) fn preference(folder: &std::path::Path) -> Option<bool> {
+        match std::fs::read_to_string(folder.join("appearance"))
+            .ok()?
+            .trim()
+        {
+            "dark" => Some(true),
+            "light" => Some(false),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn save(self, folder: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(folder)?;
+        cooee_base::write_private(
+            &folder.join("appearance"),
+            if self.dark { b"dark" } else { b"light" },
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

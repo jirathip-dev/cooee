@@ -6,6 +6,8 @@ import SwiftUI
 
 public struct RootView: View {
     @Environment(\.colorScheme) private var scheme
+    @AppStorage("cooee.appearance") private var appearance = ""
+    @State private var wideInspector = false
     @Environment(\.horizontalSizeClass) private var width
     @Bindable var app: AppModel
     var still = false
@@ -26,7 +28,14 @@ public struct RootView: View {
         self.openTerminalWindow = openTerminalWindow
     }
 
-    private var look: Look { Look(palette: .cooee(scheme), mode: app.mode, still: still) }
+    private var preferred: ColorScheme? { AppAppearance(rawValue: appearance)?.scheme }
+    private var look: Look {
+        Look(palette: .cooee(still ? scheme : preferred ?? scheme), mode: still ? app.mode : .modern, still: still)
+    }
+
+    private func roster(_ chat: ChatModel) -> ChatRoster {
+        ChatRoster(row: app.sessions.rows.first { $0.id == chat.id }, personas: app.sessions.personas)
+    }
 
     public var body: some View {
         Group {
@@ -39,7 +48,8 @@ public struct RootView: View {
             }
         }
         .environment(\.look, look)
-        .tint(look.palette.lead)
+        .preferredColorScheme(still ? nil : preferred)
+        .tint(look.palette.foreground)
         .sheet(item: $app.newChat, onDismiss: app.openPendingChat) { persona in
             NewChatSheet(app: app, persona: persona).environment(\.look, look)
         }
@@ -94,6 +104,7 @@ public struct RootView: View {
                         openPanel: chat.persona == nil ? nil : { app.showPanel = true },
                         panelOpen: app.showPanel
                     )
+                    .environment(\.chatRoster, roster(chat))
                     .barless()
                 }
                 .barless()
@@ -116,7 +127,9 @@ public struct RootView: View {
 
     private var wideLayout: some View {
         NavigationSplitView {
-            SessionsView(app: app).navigationSplitViewColumnWidth(min: 320, ideal: 380)
+            SessionsView(app: app)
+                .environment(\.horizontalSizeClass, .regular)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 294, max: 360)
         } detail: {
             detailWithPanel
         }
@@ -131,11 +144,22 @@ public struct RootView: View {
                     openPanel: chat.persona == nil ? nil : { app.showPanel.toggle() },
                     panelOpen: app.showPanel
                 )
+                .environment(\.chatRoster, roster(chat))
                 .id(chat.id)
-                if app.showPanel, let persona = chat.persona {
+                if (wideInspector || still), app.showPanel, let persona = chat.persona {
                     Rectangle().fill(look.palette.edge).frame(width: 1)
                     panelView(for: persona, threadId: chat.id, onClose: { app.showPanel = false })
                         .frame(width: 360)
+                }
+            }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 780 } action: { wideInspector = $0 }
+            .sheet(isPresented: Binding(
+                get: { !still && !wideInspector && app.showPanel && chat.persona != nil },
+                set: { if !$0 && !wideInspector { app.showPanel = false } }
+            ), onDismiss: runPendingAfterPanel) {
+                if let persona = chat.persona {
+                    panelView(for: persona, threadId: chat.id, onClose: { app.showPanel = false })
+                        .environment(\.look, look)
                 }
             }
         } else {
@@ -168,7 +192,7 @@ public struct RootView: View {
     }
 
     private func finishPanel(then next: PanelNext) {
-        if width == .compact, app.showPanel {
+        if (width == .compact || !wideInspector), app.showPanel {
             pendingAfterPanel = next
             app.showPanel = false
         } else {
@@ -218,7 +242,7 @@ internal struct NewChatSheet: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            BirdView(bird: persona.bird, size: 88)
+            PortraitView(bird: persona.bird, height: 88, interactive: true)
             Text(persona.name).ui(20, .semibold, look).foregroundStyle(look.palette.foreground)
             HStack(spacing: 10) {
                 TextField("Message \(persona.name)", text: $text, axis: .vertical)
