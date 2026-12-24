@@ -7,3 +7,5 @@
 5. **Clean Verification**: Every PR passes `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and Apple `swift test` / simulator screenshot checks for UI slices.
 
 6. Keep Rust, TypeScript and TSX source and tests free of comments except a single line of public API documentation, `// SAFETY:` directly above unsafe code and issue-linked `// TODO(#N)` notes (enforced by: core/arch). See [public API contracts](../docs/public-contracts.md) for field and error semantics.
+7. **Multi-Surface Parity**: Every user-facing feature, UI change, or core model change, unless explicitly scoped (`desktop:` or `ios:`), MUST be kept in parity across `crates/cooee-core`, `crates/cooee-ffi`, macOS GPUI (`crates/cooee-desktop`), and the thin SwiftUI iOS/iPad app (`apple/`).
+8. **GPUI 0.3.0 Launch**: Never wrap `cx.open_window(...)` in `drop(...)`: it returns a `Task`, and dropping it cancels the window. Always call `.detach_and_log_err(cx)` on it, call `cx.activate(true)`, set a window title (`TitlebarOptions::title`), and register quit handling with `cx.on_window_closed(|cx, _| cx.quit()).detach()`.
