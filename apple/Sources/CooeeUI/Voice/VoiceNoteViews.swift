@@ -1,4 +1,4 @@
-// Composer v2 voice note UI: `RecordingBar`, `HeldMic`, `LockedBar`, `VoiceBubble`, and `Wave`
+// Composer v2 voice note UI: `RecordingBar`, `HeldMic`, `LockedBar`, `UntranscribedBar`, `VoiceBubble`, and `Wave`
 // matching `docs/design/composer-v2/README.md`.
 import CooeeFFI
 import SwiftUI
@@ -97,14 +97,7 @@ public struct LockedBar: View {
 
     public var body: some View {
         HStack(spacing: 10) {
-            Button(action: cancel) {
-                Image(systemName: "trash")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(look.palette.red)
-                    .roundGlass(look, size: 42)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cancel voice note")
+            TrashButton(label: "Cancel voice note", action: cancel)
 
             HStack(spacing: 10) {
                 Circle().fill(look.palette.red).frame(width: 8, height: 8)
@@ -141,6 +134,58 @@ public struct LockedBar: View {
     }
 
     private static let idleBars: [Float] = [0.2, 0.45, 0.7, 0.35, 0.6, 0.85, 0.5, 0.3, 0.65, 0.4, 0.55, 0.25]
+}
+
+/// Shown in place of the composer bar when a recording couldn't be transcribed: discard, edit or retry.
+internal struct UntranscribedBar: View {
+    @Environment(\.look) private var look
+    let seconds: UInt32
+    let discard: () -> Void
+    let edit: () -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TrashButton(label: "Discard voice note", action: discard)
+            HStack(spacing: 10) {
+                Text(voiceMmSs(seconds: seconds)).foregroundStyle(look.palette.foreground).monospacedDigit()
+                Text("Not transcribed").foregroundStyle(look.palette.mute).lineLimit(1)
+                Spacer(minLength: 0)
+                Button("Edit", action: edit)
+                    .foregroundStyle(look.palette.foreground)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Edit voice note text")
+            }
+            .ui(15, .medium, look)
+            .padding(.horizontal, 14)
+            .surface(look, radius: 22)
+            Button("Retry", action: retry)
+                .ui(15, .semibold, look)
+                .foregroundStyle(.black)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(look.palette.lead, in: .capsule)
+                .accessibilityLabel("Retry transcription")
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct TrashButton: View {
+    @Environment(\.look) private var look
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "trash")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(look.palette.red)
+                .roundGlass(look, size: 42)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
 }
 
 /// Playable voice note rendered inside a user chat bubble (`voice-<N>s.m4a`).

@@ -18,12 +18,12 @@ extension VoiceNoteModel {
         let gen = playbackGeneration
         do {
             let data: Data
-            if let cached = audioCache[filename] {
+            if let cached = audioCache.audio(for: filename) {
                 data = cached
             } else if let chatService {
                 let fetched = try await chatService.file(thread: threadId, name: filename)
                 guard playbackGeneration == gen, !isCapturing else { return }
-                audioCache[filename] = fetched; data = fetched
+                audioCache.keep(fetched, for: filename); data = fetched
             } else { return }
 
             guard playbackGeneration == gen, !isCapturing else { return }
@@ -57,7 +57,7 @@ extension VoiceNoteModel {
 
     /// Seeds local playback cache (useful after sending a fresh voice note or in tests).
     public func cacheAudio(_ data: Data, for filename: String) {
-        audioCache[filename] = data
+        audioCache.keep(data, for: filename)
     }
 
     private func resumePausedPlayback(filename: String) async -> Bool {

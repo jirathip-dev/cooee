@@ -5,12 +5,13 @@ use super::machine::{ActiveReply, TurnCommand, TurnMachine};
 impl TurnMachine {
     pub(super) fn on_delta(&mut self, delta: &str) -> Vec<TurnCommand> {
         if self.active_reply.is_none() {
-            self.deferred_reply = None;
+            self.deferred_reply.clear();
             let id = self.alloc_reply_id();
             self.active_reply = Some(ActiveReply {
                 id,
                 suppressed: false,
                 streamed_any: false,
+                voiced: false,
                 deferred_deltas: String::new(),
             });
         }
@@ -36,10 +37,11 @@ impl TurnMachine {
             return Vec::new();
         }
         reply.streamed_any = true;
+        reply.voiced = true;
         self.begin_speaking_lines(reply_id, lines)
     }
 
-    pub(super) fn on_agent_reply(&mut self, markdown: String) -> Vec<TurnCommand> {
+    pub(super) fn on_agent_reply(&mut self, markdown: &str) -> Vec<TurnCommand> {
         let active = self.active_reply.take();
         let (reply_id, suppressed, streamed_any, buffered) = match active {
             Some(r) => (r.id, r.suppressed, r.streamed_any, r.deferred_deltas),
@@ -48,20 +50,19 @@ impl TurnMachine {
         let mut out = Vec::new();
         if !suppressed {
             if self.state.speaking || self.state.pending_takes > 0 {
-                if !markdown.trim().is_empty() {
-                    self.deferred_reply = Some(markdown);
+                let lines = if streamed_any {
+                    self.unspoken(&buffered)
+                } else {
+                    self.chunker.speak_full(markdown).into_iter().collect()
+                };
+                if !lines.is_empty() {
+                    self.deferred_reply = lines;
                 }
             } else {
-                let mut lines = Vec::new();
-                if !buffered.is_empty() {
-                    lines.extend(self.chunker.push(&buffered));
-                }
-                if let Some(tail) = self.chunker.flush() {
-                    lines.push(tail);
-                }
+                let lines = self.unspoken(&buffered);
                 if !lines.is_empty() {
                     out.extend(self.begin_speaking_lines(reply_id, lines));
-                } else if !streamed_any && let Some(line) = self.chunker.speak_full(&markdown) {
+                } else if !streamed_any && let Some(line) = self.chunker.speak_full(markdown) {
                     out.extend(self.begin_speaking_lines(reply_id, vec![line]));
                 }
             }
@@ -71,7 +72,34 @@ impl TurnMachine {
         out
     }
 
+    fn unspoken(&mut self, buffered: &str) -> Vec<SpokenLine> {
+        let mut lines = self.chunker.push(buffered);
+        lines.extend(self.chunker.flush());
+        lines
+    }
+
+    pub(super) fn on_turn_blocked(&mut self, blocked: bool) -> Vec<TurnCommand> {
+        if self.blocked == blocked {
+            return Vec::new();
+        }
+        self.blocked = blocked;
+        if blocked {
+            self.answering = true;
+            self.spared_takes = self.state.pending_takes;
+        }
+        let id = self.alloc_reply_id();
+        if let Some(reply) = &mut self.active_reply {
+            reply.id = id;
+            reply.voiced = false;
+            reply.streamed_any |= reply.suppressed;
+            reply.suppressed = false;
+        }
+        self.finish_playing_if_drained();
+        Vec::new()
+    }
+
     pub(super) fn on_turn_idle(&mut self) -> Vec<TurnCommand> {
+        self.blocked = false;
         self.active_reply = None;
         self.chunker.reset();
         self.finish_playing_if_drained();
@@ -82,12 +110,10 @@ impl TurnMachine {
         if self.state.speaking || self.state.pending_takes > 0 || self.state.playing {
             return Vec::new();
         }
-        if let Some(pending) = self.deferred_reply.take() {
-            if let Some(line) = self.chunker.speak_full(&pending) {
-                let reply_id = self.alloc_reply_id();
-                return self.begin_speaking_lines(reply_id, vec![line]);
-            }
-            return Vec::new();
+        if !self.deferred_reply.is_empty() {
+            let lines = std::mem::take(&mut self.deferred_reply);
+            let reply_id = self.alloc_reply_id();
+            return self.begin_speaking_lines(reply_id, lines);
         }
         let Some(reply) = &mut self.active_reply else {
             return Vec::new();
@@ -102,6 +128,7 @@ impl TurnMachine {
             return Vec::new();
         }
         reply.streamed_any = true;
+        reply.voiced = true;
         self.begin_speaking_lines(reply_id, lines)
     }
 
@@ -124,10 +151,11 @@ impl TurnMachine {
         if self.audio_playing {
             return;
         }
-        let active_owns_playback = self
-            .active_reply
-            .as_ref()
-            .is_some_and(|r| !r.suppressed && self.playing_reply_id == Some(r.id));
+        let active_owns_playback = !self.blocked
+            && self
+                .active_reply
+                .as_ref()
+                .is_some_and(|r| !r.suppressed && self.playing_reply_id == Some(r.id));
         if !active_owns_playback {
             self.state.playing = false;
             self.playing_reply_id = None;
@@ -135,12 +163,15 @@ impl TurnMachine {
     }
 
     pub(super) fn suppress_active_and_deferred(&mut self) {
+        if self.blocked || self.spared_takes > 0 {
+            return;
+        }
         if let Some(reply) = &mut self.active_reply {
             reply.suppressed = true;
             reply.deferred_deltas.clear();
             reply.streamed_any = false;
         }
-        self.deferred_reply = None;
+        self.deferred_reply.clear();
         self.chunker.reset();
     }
 }

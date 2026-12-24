@@ -148,6 +148,8 @@ final class FakeVoiceNoteService: VoiceNoteService, @unchecked Sendable {
     var startCount = 0
     var cancelled = 0
     var transcript = "Quick status update"
+    var transcribeError: Error?
+    var transcribed: [Data] = []
     var audioBytes = Data("m4a-bytes".utf8)
     var durationSeconds: UInt32 = 5
     var playedBytes: [Data] = []
@@ -179,7 +181,9 @@ final class FakeVoiceNoteService: VoiceNoteService, @unchecked Sendable {
     }
 
     func transcribe(m4aData: Data, locale: Locale) async throws -> String {
-        transcript
+        transcribed.append(m4aData)
+        if let transcribeError { throw transcribeError }
+        return transcript
     }
 
     func play(data: Data, onProgress: @escaping @Sendable (Double, Bool) -> Void) async throws {
@@ -603,7 +607,7 @@ func waitUntil(_ condition: () -> Bool, maxYields: Int = 500) async {
     await call.end()
 }
 
-private final class TestFlag: @unchecked Sendable {
+final class TestFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
     func mark() { lock.withLock { value = true } }
@@ -2705,6 +2709,7 @@ private actor PausingResetDetector: SpeechDetector {
                 DictationBar(text: "Checking Q2 numbers", level: 0.4, stop: {}, send: {})
                 RecordingBar(clock: "0:07,4", dragX: -12)
                 LockedBar(clock: "0:12,0", bars: [0.3, 0.7, 0.5], cancel: {}, stopToDraft: {}, send: {})
+                UntranscribedBar(seconds: 12, discard: {}, edit: {}, retry: {})
                 VoiceBubble(seconds: 12, playing: true, progress: 0.35, transcript: "Hello bird", toggle: {})
                 VoiceBubble(seconds: 12, playing: false, progress: 0.35, transcript: "Paused bird", toggle: {})
             }

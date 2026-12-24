@@ -41,6 +41,9 @@ pub enum TurnEvent {
         markdown: String,
     },
     TurnIdle,
+    TurnBlocked {
+        blocked: bool,
+    },
     PlaybackDrained,
     Interrupted,
     ConfigureSpeech {
@@ -136,6 +139,7 @@ fn convert_event(event: TurnEvent) -> cooee_voice::TurnEvent {
         TurnEvent::Delta { text } => cooee_voice::TurnEvent::Delta(text),
         TurnEvent::AgentReply { markdown } => cooee_voice::TurnEvent::AgentReply(markdown),
         TurnEvent::TurnIdle => cooee_voice::TurnEvent::TurnIdle,
+        TurnEvent::TurnBlocked { blocked } => cooee_voice::TurnEvent::TurnBlocked(blocked),
         TurnEvent::PlaybackDrained => cooee_voice::TurnEvent::PlaybackDrained,
         TurnEvent::Interrupted => cooee_voice::TurnEvent::Interrupted,
         TurnEvent::ConfigureSpeech {

@@ -80,6 +80,13 @@ public struct Composer: View {
                 .padding(.horizontal, 18)
                 .frame(minHeight: 44)
                 .surface(look, radius: 22)
+            case .untranscribed(let note):
+                UntranscribedBar(
+                    seconds: note.audio.seconds,
+                    discard: { chat.voiceNote.discardUntranscribed() },
+                    edit: { chat.editUntranscribed() },
+                    retry: { Task { await chat.retryTranscription() } }
+                )
             case .idle, .holding:
                 HStack(alignment: .bottom, spacing: 0) {
                     if chat.voiceNote.phase == .holding {

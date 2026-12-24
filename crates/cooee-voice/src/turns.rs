@@ -173,6 +173,8 @@ mod reply;
 pub use machine::{TurnCommand, TurnEvent, TurnMachine, TurnSnapshot};
 
 #[cfg(test)]
+mod blocked_tests;
+#[cfg(test)]
 mod reply_tests;
 #[cfg(test)]
 mod tests;

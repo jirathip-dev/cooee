@@ -38,4 +38,7 @@ extension TurnState {
 
     /// The agent is on a turn.
     public var working: Bool { state == "working" || state == "connecting" }
+
+    /// The turn's reply is still being written, even while it waits on an approval.
+    internal var replying: Bool { working || state == "blocked" }
 }

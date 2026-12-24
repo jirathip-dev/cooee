@@ -103,7 +103,8 @@ public final class CallModel {
         languages: [String] = CallModel.preferredLanguages(),
         locale: Locale = .current,
         hints: [String] = [],
-        isWorking: @escaping @MainActor () -> Bool = { false }
+        isWorking: @escaping @MainActor () -> Bool = { false },
+        joining: @MainActor () -> TurnState? = { nil }
     ) async {
         guard !active else { minimized = false; return }
         guard startingGeneration == nil, canStartCapture?() ?? true else { return }
@@ -138,6 +139,11 @@ public final class CallModel {
                 return
             }
             error = nil; active = true; startedAt = .now
+            // Deltas before this point were dropped: without them the first spoken line is a trailing fragment.
+            if let turn = joining(), turn.replying {
+                if !turn.text.isEmpty { handleDelta(turn.text) }
+                handleTurnState(turn)
+            }
             listenToSignals(signals)
         } catch {
             guard startGeneration == gen else { return }
@@ -213,9 +219,13 @@ public final class CallModel {
         }
     }
 
-    /// Clears streaming reply state when the turn returns to idle (e.g. cancelled mid-stream).
+    /// Pauses the streaming reply while the turn waits on an approval, and clears it once the turn is over.
     public func handleTurnState(_ turn: TurnState) {
-        guard active, !turn.working else { return }
+        guard active else { return }
+        guard !turn.replying else {
+            run(engine.reduce(event: .turnBlocked(blocked: !turn.working)))
+            return
+        }
         activeTool = nil
         run(engine.reduce(event: .turnIdle))
     }

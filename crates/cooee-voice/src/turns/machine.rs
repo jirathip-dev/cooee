@@ -31,6 +31,7 @@ pub enum TurnEvent {
     Delta(String),
     AgentReply(String),
     TurnIdle,
+    TurnBlocked(bool),
     PlaybackDrained,
     Interrupted,
     ConfigureSpeech {
@@ -64,6 +65,7 @@ pub(super) struct ActiveReply {
     pub(super) id: u64,
     pub(super) suppressed: bool,
     pub(super) streamed_any: bool,
+    pub(super) voiced: bool,
     pub(super) deferred_deltas: String,
 }
 
@@ -76,7 +78,10 @@ pub struct TurnMachine {
     pub(super) active_reply: Option<ActiveReply>,
     pub(super) playing_reply_id: Option<u64>,
     pub(super) audio_playing: bool,
-    pub(super) deferred_reply: Option<String>,
+    pub(super) deferred_reply: Vec<SpokenLine>,
+    pub(super) blocked: bool,
+    pub(super) answering: bool,
+    pub(super) spared_takes: u32,
 }
 
 impl TurnMachine {
@@ -100,7 +105,10 @@ impl TurnMachine {
             active_reply: None,
             playing_reply_id: None,
             audio_playing: false,
-            deferred_reply: None,
+            deferred_reply: Vec::new(),
+            blocked: false,
+            answering: false,
+            spared_takes: 0,
         }
     }
 
@@ -126,21 +134,22 @@ impl TurnMachine {
             {
                 self.state.speaking = false;
                 self.state.waiting = false;
-                self.state.pending_takes = self.state.pending_takes.saturating_add(1);
+                self.add_take();
                 vec![TurnCommand::Take {
                     use_whisper: self.state.model_ready,
                 }]
             }
             TurnEvent::SegmentReady if !self.state.muted => {
-                self.state.pending_takes = self.state.pending_takes.saturating_add(1);
+                self.add_take();
                 vec![TurnCommand::TakeSegment {
                     use_whisper: self.state.model_ready,
                 }]
             }
             TurnEvent::TakeFinished { spoke_text } => self.on_take_finished(spoke_text),
             TurnEvent::Delta(delta) => self.on_delta(&delta),
-            TurnEvent::AgentReply(markdown) => self.on_agent_reply(markdown),
+            TurnEvent::AgentReply(markdown) => self.on_agent_reply(&markdown),
             TurnEvent::TurnIdle => self.on_turn_idle(),
+            TurnEvent::TurnBlocked(blocked) => self.on_turn_blocked(blocked),
             TurnEvent::PlaybackDrained => {
                 self.audio_playing = false;
                 self.finish_playing_if_drained();
@@ -152,13 +161,17 @@ impl TurnMachine {
 
     fn on_speech(&mut self) -> Vec<TurnCommand> {
         self.state.failure = None;
+        if !self.blocked && !self.state.speaking {
+            self.answering = false;
+        }
         self.state.generation = self.state.generation.wrapping_add(1);
         self.state.speaking = true;
         self.state.waiting = false;
-        let current_owns_playback = self
-            .active_reply
-            .as_ref()
-            .is_some_and(|r| r.streamed_any || self.playing_reply_id == Some(r.id));
+        let current_owns_playback = !self.blocked
+            && self
+                .active_reply
+                .as_ref()
+                .is_some_and(|r| r.voiced || self.playing_reply_id == Some(r.id));
         if current_owns_playback {
             if let Some(reply) = &mut self.active_reply {
                 reply.suppressed = true;
@@ -176,9 +189,18 @@ impl TurnMachine {
         out
     }
 
+    const fn add_take(&mut self) {
+        self.state.pending_takes = self.state.pending_takes.saturating_add(1);
+        if self.answering {
+            self.spared_takes = self.spared_takes.saturating_add(1);
+        }
+    }
+
     fn on_take_finished(&mut self, spoke_text: bool) -> Vec<TurnCommand> {
         self.state.pending_takes = self.state.pending_takes.saturating_sub(1);
-        if spoke_text {
+        let spared = self.spared_takes > 0;
+        self.spared_takes = self.spared_takes.saturating_sub(1);
+        if spoke_text && !spared {
             self.suppress_active_and_deferred();
             return Vec::new();
         }
@@ -249,13 +271,16 @@ impl TurnMachine {
         self.stop_playback_state();
         let mut out = self.clear();
         out.push(TurnCommand::Hush);
+        out.extend(self.resume_deferred_if_idle());
         out
     }
 
     fn on_stop(&mut self) -> Vec<TurnCommand> {
         self.state.failure = None;
         self.active_reply = None;
-        self.deferred_reply = None;
+        self.deferred_reply.clear();
+        self.blocked = false;
+        self.answering = false;
         self.chunker.reset();
         self.stop_playback_state();
         let mut out = self.clear();
@@ -279,6 +304,7 @@ impl TurnMachine {
         self.state.waiting = false;
         self.state.speaking = false;
         self.state.pending_takes = 0;
+        self.spared_takes = 0;
         vec![TurnCommand::CancelPause, TurnCommand::Discard]
     }
 }

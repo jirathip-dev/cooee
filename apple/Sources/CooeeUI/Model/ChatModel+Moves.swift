@@ -164,7 +164,8 @@ extension ChatModel {
             threadId: id,
             service: service,
             hints: speechHints,
-            isWorking: { [weak self] in self?.turn.working ?? false }
+            isWorking: { [weak self] in self?.turn.working ?? false },
+            joining: { turn }
         )
     }
 
@@ -199,6 +200,18 @@ extension ChatModel {
         if !transcript.isEmpty {
             draft = draft.isEmpty ? transcript : "\(draft)\n\(transcript)"
         }
+    }
+
+    /// Transcribes the kept voice note again, then sends or attaches it as first asked.
+    public func retryTranscription() async {
+        await voiceNote.retryTranscription(
+            send: { await sendVoiceNote(transcript: $0, audio: $1) },
+            attach: { attachVoiceNote(transcript: $0, audio: $1) })
+    }
+
+    /// Attaches the kept voice note to the composer, for the owner to type its text.
+    public func editUntranscribed() {
+        voiceNote.editUntranscribed { attachVoiceNote(transcript: "", audio: $0) }
     }
 
     @discardableResult

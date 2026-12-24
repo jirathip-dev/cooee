@@ -1,5 +1,6 @@
 // Composer voice note state machine (`@Observable`): hold-to-record, slide-left cancel, slide-up
-// lock (driven by Rust `voiceNoteSlide` & `voiceNoteClock`), stop-to-draft, and bubble playback.
+// lock (driven by Rust `voiceNoteSlide` & `voiceNoteClock`), stop-to-draft, retry of a failed transcription, and
+// bubble playback.
 import CooeeFFI
 import Foundation
 import Observation
@@ -10,6 +11,16 @@ public enum VoiceNotePhase: Equatable, Sendable {
     case holding
     case locked
     case transcribing
+    /// Recorded but not transcribed: the audio waits for a retry, an edit or a discard.
+    case untranscribed(UntranscribedNote)
+}
+
+/// A recording whose transcription failed, and where it was headed so a retry finishes the same way.
+public struct UntranscribedNote: Equatable, Sendable {
+    public enum Goal: Sendable { case send, draft }
+
+    public let audio: VoiceNoteAudio
+    public let goal: Goal
 }
 
 /// Manages composer voice note capture, gestures, and chat-bubble playback.
@@ -30,19 +41,24 @@ public final class VoiceNoteModel {
     @ObservationIgnored private let locale: Locale
     @ObservationIgnored internal var canStartCapture: (@MainActor () -> Bool)?
     @ObservationIgnored private var clockTask: Task<Void, Never>?
-    @ObservationIgnored internal var audioCache: [String: Data] = [:]
+    @ObservationIgnored internal var audioCache: VoiceNoteCache
     @ObservationIgnored private var holdGeneration: UInt64 = 0
     @ObservationIgnored internal var playbackGeneration: UInt64 = 0
     @ObservationIgnored private var recorderStarted = false
     @ObservationIgnored private var holdGestureActive = false
 
-    public init(service: VoiceNoteService = LiveVoiceNoteRecorder(), locale: Locale = .current) {
+    public convenience init(service: VoiceNoteService = LiveVoiceNoteRecorder(), locale: Locale = .current) {
+        self.init(service: service, locale: locale, cache: VoiceNoteCache())
+    }
+
+    internal init(service: VoiceNoteService, locale: Locale = .current, cache: VoiceNoteCache) {
         self.service = service
         self.locale = locale
+        self.audioCache = cache
     }
 
     public var isRecording: Bool { phase == .holding || phase == .locked }
-    public var isCapturing: Bool { phase != .idle }
+    public var isCapturing: Bool { isRecording || phase == .transcribing }
     public var clockText: String { voiceNoteClock(tenths: tenths) }
 
     /// Starts holding to record a voice note.
@@ -97,7 +113,7 @@ public final class VoiceNoteModel {
         guard phase == .holding else { return }
         guard recorderStarted else { cancelHoldGesture(); return }
         let gen = beginFinishing()
-        Task { [weak self] in await self?.completeDelivery(generation: gen, deliver: send) }
+        Task { [weak self] in await self?.completeDelivery(generation: gen, goal: .send, deliver: send) }
     }
 
     /// Synchronous cancel entry (used for slide-cancel and system gesture cancellation).
@@ -123,7 +139,7 @@ public final class VoiceNoteModel {
     public func releaseHold(send: (String, VoiceNoteAudio) async -> Void) async {
         guard phase == .holding else { return }
         guard recorderStarted else { await cancel(); return }
-        await finishAndDeliver(send)
+        await finishAndDeliver(goal: .send, send)
     }
 
     /// Cancels an active recording (from either holding or locked state).
@@ -132,13 +148,15 @@ public final class VoiceNoteModel {
         await service.cancelRecording()
     }
 
-    /// Synchronously cancels any active recording or playback and tears down audio asynchronously (used on chat close).
+    /// Synchronously cancels any active recording or playback, drops kept audio, and tears down audio asynchronously
+    /// (used on chat close).
     public func close() {
-        let wasRecording = phase != .idle
+        let wasRecording = isCapturing
         let wasPlaying = playingFile != nil || pausedFile != nil
         holdGestureActive = false; error = nil
         resetHoldState()
         playbackGeneration &+= 1; playingFile = nil; pausedFile = nil; playbackProgress = 0
+        audioCache.clear()
         guard wasRecording || wasPlaying else { return }
         let service = self.service
         Task {
@@ -151,14 +169,42 @@ public final class VoiceNoteModel {
     public func stopToDraft(attach: (String, VoiceNoteAudio) -> Void) async {
         guard phase == .locked else { return }
         guard recorderStarted else { await cancel(); return }
-        await finishAndDeliver { transcript, audio in attach(transcript, audio) }
+        await finishAndDeliver(goal: .draft) { transcript, audio in attach(transcript, audio) }
+    }
+
+    /// Transcribes the kept recording again, then sends or attaches it as first asked.
+    public func retryTranscription(
+        send: (String, VoiceNoteAudio) async -> Void, attach: (String, VoiceNoteAudio) -> Void
+    ) async {
+        guard case .untranscribed(let note) = phase else { return }
+        error = nil
+        await transcribeAndDeliver(note.audio, goal: note.goal, generation: beginFinishing()) { transcript, audio in
+            switch note.goal {
+            case .send: await send(transcript, audio)
+            case .draft: attach(transcript, audio)
+            }
+        }
+    }
+
+    /// Hands the kept recording to the composer without a transcript, for the owner to type one.
+    public func editUntranscribed(attach: (VoiceNoteAudio) -> Void) {
+        guard case .untranscribed(let note) = phase else { return }
+        discardUntranscribed()
+        attach(note.audio)
+    }
+
+    /// Drops the kept recording.
+    public func discardUntranscribed() {
+        guard case .untranscribed = phase else { return }
+        settle(.idle)
+        error = nil
     }
 
     /// Stops a locked recording, transcribes it, and sends immediately.
     public func sendLocked(send: (String, VoiceNoteAudio) async -> Void) async {
         guard phase == .locked else { return }
         guard recorderStarted else { await cancel(); return }
-        await finishAndDeliver(send)
+        await finishAndDeliver(goal: .send, send)
     }
 
     private func enterHoldingState() -> UInt64 {
@@ -199,9 +245,10 @@ public final class VoiceNoteModel {
         }
     }
 
-    private func finishAndDeliver(_ deliver: (String, VoiceNoteAudio) async -> Void) async {
-        let gen = beginFinishing()
-        await completeDelivery(generation: gen, deliver: deliver)
+    private func finishAndDeliver(
+        goal: UntranscribedNote.Goal, _ deliver: (String, VoiceNoteAudio) async -> Void
+    ) async {
+        await completeDelivery(generation: beginFinishing(), goal: goal, deliver: deliver)
     }
 
     private func beginFinishing() -> UInt64 {
@@ -213,26 +260,47 @@ public final class VoiceNoteModel {
         return holdGeneration
     }
 
-    private func completeDelivery(generation gen: UInt64, deliver: (String, VoiceNoteAudio) async -> Void) async {
+    private func completeDelivery(
+        generation gen: UInt64, goal: UntranscribedNote.Goal, deliver: (String, VoiceNoteAudio) async -> Void
+    ) async {
+        let audio: VoiceNoteAudio
         do {
-            let audio = try await service.stopRecording()
-            guard holdGeneration == gen else { return }
-            audioCache[audio.filename] = audio.data
-            let transcript = (try? await service.transcribe(m4aData: audio.data, locale: locale)) ?? ""
-            guard holdGeneration == gen else { return }
-            phase = .idle
-            tenths = 0
-            level = 0
-            bars = []
-            await deliver(transcript.trimmingCharacters(in: .whitespacesAndNewlines), audio)
+            audio = try await service.stopRecording()
         } catch {
             guard holdGeneration == gen else { return }
-            phase = .idle
-            tenths = 0
-            level = 0
-            bars = []
+            settle(.idle)
             self.error = error.localizedDescription
+            return
         }
+        guard holdGeneration == gen else { return }
+        audioCache.keep(audio.data, for: audio.filename)
+        await transcribeAndDeliver(audio, goal: goal, generation: gen, deliver: deliver)
+    }
+
+    /// Delivers `audio` with its transcript; without one (an error, or no speech found) the recording is kept.
+    private func transcribeAndDeliver(
+        _ audio: VoiceNoteAudio, goal: UntranscribedNote.Goal, generation gen: UInt64,
+        deliver: (String, VoiceNoteAudio) async -> Void
+    ) async {
+        let transcript: String
+        do {
+            transcript = try await service.transcribe(m4aData: audio.data, locale: locale)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if transcript.isEmpty { throw TranscribeError.emptyAudio }
+        } catch {
+            guard holdGeneration == gen else { return }
+            settle(.untranscribed(UntranscribedNote(audio: audio, goal: goal)))
+            self.error = error.localizedDescription
+            return
+        }
+        guard holdGeneration == gen else { return }
+        settle(.idle)
+        await deliver(transcript, audio)
+    }
+
+    private func settle(_ next: VoiceNotePhase) {
+        phase = next
+        tenths = 0; level = 0; bars = []
     }
 
     private func recordLevel(_ value: Float, generation: UInt64) {
