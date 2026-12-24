@@ -5,6 +5,7 @@ mod lints;
 mod pairing;
 mod panels;
 mod roundtrip;
+mod search;
 mod streams;
 mod surfaces;
 mod threads;

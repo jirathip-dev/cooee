@@ -13,6 +13,7 @@ use crate::model::sidebar::Sidebar;
 
 impl Desk {
     pub(super) fn open_link(&mut self, saved: Server, cx: &mut Context<Self>) {
+        self.reset_search();
         if let Some(old) = self.link.as_mut() {
             old.stop();
         }
@@ -37,6 +38,7 @@ impl Desk {
     }
 
     pub(super) fn disconnect(&mut self) {
+        self.reset_search();
         if let Some(mut link) = self.link.take() {
             link.stop();
         }
@@ -109,6 +111,7 @@ impl Desk {
                     return;
                 }
                 desk.sidebar = Sidebar::new(&home, now_ms());
+                desk.check_scope();
                 desk.home = Some(home);
                 desk.home_problem = None;
             },
@@ -136,6 +139,7 @@ impl Desk {
     }
 
     pub(super) fn new_chat_for(&mut self, persona: Option<String>) {
+        self.compose_new(persona.as_deref());
         self.guard.begin_new_chat();
         self.portrait = super::portrait::Portrait::default();
         self.birds.reset_header();
@@ -153,6 +157,7 @@ impl Desk {
     }
 
     pub(super) fn open(&mut self, id: String, cx: &mut Context<Self>) {
+        self.leave_search();
         if let Some(link) = self.link.as_mut() {
             link.unwatch();
         }
@@ -178,12 +183,18 @@ impl Desk {
                     row.map_or((id.as_str(), ""), |r| (r.title.as_str(), r.name.as_str()));
                 let bird = row.map_or_else(|| cooee_birds::BirdLook::of(None, &id), |r| r.bird);
                 let mut chat = Chat::new(&id, (title, name), bird, slice);
+                desk.compose_in(&id);
                 if let Some(link) = desk.link.as_mut()
                     && let Err(e) = link.watch(&id, &chat.cursor)
                 {
                     desk.error = Some(e.to_string());
                 }
-                let mark = chat.take_read_mark();
+                let mark = desk
+                    .search
+                    .visit
+                    .is_none()
+                    .then(|| chat.take_read_mark())
+                    .flatten();
                 desk.voice.set_thread(Some(id.clone()), chat.queues());
                 desk.chat = Some(chat);
                 desk.update_portrait();

@@ -93,6 +93,23 @@ pub struct Reaction {
 pub struct Find {
     /// The words.
     pub q: String,
+    /// Only this open thread. Filter before applying the message limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+}
+
+/// At most this many hits a search.
+pub const HITS: usize = 5;
+
+/// A message a search found: its thread and item, its time (Unix ms), who said it (`owner`, `reply` or the speaker), a snippet of it and each typed word's place in the snippet (character ranges).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hit {
+    pub thread: String,
+    pub item: u64,
+    pub at: u64,
+    pub who: String,
+    pub snippet: String,
+    pub marks: Vec<[usize; 2]>,
 }
 
 /// `POST /threads/{id}/model`: the model (empty: the default) and, when given, the effort (empty: the default).

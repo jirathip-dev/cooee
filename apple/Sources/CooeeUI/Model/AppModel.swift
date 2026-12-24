@@ -19,6 +19,7 @@ public final class AppModel {
     public var pendingCallPersonaId: String?
     public var problem: String?
     public internal(set) var connection = ConnectionState.live
+    let search = HomeSearch()
 
     // Wave 7 navigation & overlays
     public var showSettings = false
@@ -39,7 +40,9 @@ public final class AppModel {
     public private(set) var pairingModel: PairingModel?
     public private(set) var deviceName: String
 
-    @ObservationIgnored internal private(set) var service: ChatService?
+    @ObservationIgnored internal private(set) var service: ChatService? {
+        didSet { search.disconnect() }
+    }
     @ObservationIgnored public var pairingTransport: PairingTransport = LivePairingTransport()
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
     @ObservationIgnored public var onAppIconChange: ((AppIconChoice) -> Void)?

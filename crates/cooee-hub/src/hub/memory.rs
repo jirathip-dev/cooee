@@ -215,16 +215,55 @@ impl Hub {
     /// The owner's search of message text across Home's chats (#919): [`history::hits`], capped as the history tool is, newest first.
     #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
     pub fn find(&self, query: &str) -> Result<Vec<history::Hit>, HubError> {
+        self.find_in(query, None)
+    }
+
+    /// Restrict the owner’s search before applying the cross-thread limit.
+    #[expect(clippy::missing_errors_doc, reason = "#738: moved docs")]
+    pub fn find_in(
+        &self,
+        query: &str,
+        thread: Option<&str>,
+    ) -> Result<Vec<history::Hit>, HubError> {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
         let chats: Vec<String> = self
             .list()
             .into_iter()
-            .filter(|s| !s.archived)
+            .filter(|s| !s.archived && thread.is_none_or(|id| id == s.id))
             .map(|s| s.id)
             .collect();
+        if chats.is_empty() {
+            return Ok(Vec::new());
+        }
         history::hits(&self.store, &chats, query, (history::HITS, LEAD))
             .map_err(|e| HubError::Refused(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use crate::hub::tests::{hub, scratch, seed};
+
+    #[test]
+    fn scoped_search_precedes_the_five_thread_limit_and_excludes_archived() {
+        let dir = scratch("owner-search-scope");
+        for i in 1..=8 {
+            let item = format!(
+                r#"{{"id":1,"at":{i},"kind":"agent","stop_reason":"end_turn","text":"Ferry to Hobart"}}"#
+            );
+            seed(&dir, &format!("trip-{i}"), &format!("{item}\n"));
+        }
+        let hub = hub(&dir);
+        let all = hub.find("HOBART ferry").unwrap();
+        assert_eq!(all.len(), 5);
+        assert!(!all.iter().any(|h| h.thread == "trip-1"));
+        let only = hub.find_in("Hobart", Some("trip-1")).unwrap();
+        assert_eq!(only.len(), 1);
+        assert_eq!(only.first().map(|h| h.thread.as_str()), Some("trip-1"));
+        hub.archive("trip-1", true).unwrap();
+        assert_eq!(hub.find_in("Hobart", Some("trip-1")).unwrap(), []);
+        assert_eq!(hub.find_in("Hobart", Some("missing")).unwrap(), []);
     }
 }

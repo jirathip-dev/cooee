@@ -77,6 +77,7 @@ public struct RootView: View {
             TerminalView(model: app.terminalModel) { app.showTerminal = false }
                 .environment(\.look, look)
         }
+        .modifier(SearchShortcuts(app: app, wide: width != .compact, look: look))
         .onOpenURL { SurfaceRouter.open($0) }
         .task { await app.start() }
         .task {
@@ -136,7 +137,9 @@ public struct RootView: View {
     }
 
     @ViewBuilder private var detailWithPanel: some View {
-        if let chat = app.chat {
+        if let hit = app.search.visit {
+            HistoryReader(app: app, hit: hit).id(hit)
+        } else if let chat = app.chat {
             HStack(spacing: 0) {
                 ChatView(
                     chat: chat,

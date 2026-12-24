@@ -21,8 +21,8 @@ mod upkeep;
 pub use agent::{AgentAsk, PersonaUpdate, SecretAsk, SkillProposal};
 pub use alive::{Activity, Alive, Feel, Haptic, StateRow, Tally};
 pub use chat::{
-    Archive, Attach, Find, Home, Message, ModelPick, Mute, PersonaRow, QueuedRef, Reaction,
-    ReadMark, SessionSet, SessionSetReply, Since, SliceQuery, Switch, Title,
+    Archive, Attach, Find, HITS, Hit, Home, Message, ModelPick, Mute, PersonaRow, QueuedRef,
+    Reaction, ReadMark, SessionSet, SessionSetReply, Since, SliceQuery, Switch, Title,
 };
 pub use codec::{CodecError, decode, encode};
 pub use connectors::{

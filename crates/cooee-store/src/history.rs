@@ -1,11 +1,9 @@
 use std::collections::HashSet;
 
-use serde::Serialize;
+pub use cooee_proto::api::{HITS, Hit};
 
 use crate::{Body, Item, Store, StoreError, redact, store::Page};
 
-/// At most this many hits a search.
-pub const HITS: usize = 5;
 pub(crate) const SNIPPET: usize = 200;
 /// A read is at most this many characters.
 pub const PAGE: usize = 4000;
@@ -80,17 +78,6 @@ pub(crate) fn date(ms: u64) -> String {
         if mp < 10 { mp + 3 } else { mp - 9 },
     );
     format!("{:04}-{m:02}-{d:02}", yoe + era * 400 + i64::from(m <= 2))
-}
-
-/// A message a search found: its thread and item, its time (Unix ms), who said it (`owner`, `reply` or the speaker), a snippet of it and each typed word's place in the snippet (character ranges).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
-pub struct Hit {
-    pub thread: String,
-    pub item: u64,
-    pub at: u64,
-    pub who: String,
-    pub snippet: String,
-    pub marks: Vec<[usize; 2]>,
 }
 
 /// None for a blank `query`.

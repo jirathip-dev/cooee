@@ -112,7 +112,9 @@ async fn file(
 }
 
 async fn search(State(app): State<AppState>, Query(f): Query<Find>) -> Result<Answer<Vec<Hit>>> {
-    Ok(Answer(blocking(&app.hub, move |hub| hub.find(&f.q)).await))
+    Ok(Answer(
+        blocking(&app.hub, move |hub| hub.find_in(&f.q, f.thread.as_deref())).await,
+    ))
 }
 
 pub(super) fn routes() -> Router<AppState> {

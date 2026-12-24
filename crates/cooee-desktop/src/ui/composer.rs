@@ -14,7 +14,48 @@ impl Desk {
     pub(super) fn composer_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let field = self.draft_field();
-        let menu_btn = div()
+        let pill = div()
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .min_w_0()
+            .min_h(px(48.))
+            .px(px(7.))
+            .py(px(5.))
+            .rounded(px(24.))
+            .bg(color(p.card))
+            .border_1()
+            .border_color(color(p.edge))
+            .child(self.composer_menu_button(cx))
+            .child(
+                field
+                    .id("composer-field")
+                    .overflow_y_scroll()
+                    .track_scroll(&self.draft_scroll)
+                    .min_w_0()
+                    .flex_1()
+                    .text_size(px(16.))
+                    .on_click(cx.listener(|desk, _, _, cx| {
+                        desk.search.close();
+                        desk.active_secret = None;
+                        cx.notify();
+                    })),
+            )
+            .child(self.composer_right(cx));
+        div()
+            .pt(px(10.))
+            .children(self.dictation_bar_view(cx))
+            .children(self.composer_menu_view(cx))
+            .children(self.model_picker_view(cx))
+            .children(self.slash_list(cx))
+            .children(self.attached_strip_view(cx))
+            .child(pill)
+            .into_any_element()
+    }
+
+    fn composer_menu_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let p = self.palette;
+        div()
             .id("composer-menu")
             .size(px(36.))
             .flex_none()
@@ -35,43 +76,7 @@ impl Desk {
                 desk.composer_menu = !desk.composer_menu;
                 desk.model_picker = None;
                 cx.notify();
-            }));
-        let pill = div()
-            .flex()
-            .items_center()
-            .gap(px(7.))
-            .min_w_0()
-            .min_h(px(48.))
-            .px(px(7.))
-            .py(px(5.))
-            .rounded(px(24.))
-            .bg(color(p.card))
-            .border_1()
-            .border_color(color(p.edge))
-            .child(menu_btn)
-            .child(
-                field
-                    .id("composer-field")
-                    .overflow_y_scroll()
-                    .track_scroll(&self.draft_scroll)
-                    .min_w_0()
-                    .flex_1()
-                    .text_size(px(16.))
-                    .on_click(cx.listener(|desk, _, _, cx| {
-                        desk.active_secret = None;
-                        cx.notify();
-                    })),
-            )
-            .child(self.composer_right(cx));
-        div()
-            .pt(px(10.))
-            .children(self.dictation_bar_view(cx))
-            .children(self.composer_menu_view(cx))
-            .children(self.model_picker_view(cx))
-            .children(self.slash_list(cx))
-            .children(self.attached_strip_view(cx))
-            .child(pill)
-            .into_any_element()
+            }))
     }
 
     fn draft_field(&self) -> Div {
@@ -217,6 +222,9 @@ impl Desk {
         }
         if let Some(key_id) = self.active_secret.clone() {
             return self.secret_key(key_id, event, cx);
+        }
+        if self.search_key(event, cx) {
+            return;
         }
         match k.key.as_str() {
             "enter" if k.modifiers.shift => self.composer.insert("\n"),

@@ -2,6 +2,7 @@ mod conn;
 mod connectors;
 mod personas;
 mod rules;
+pub mod search;
 mod settings;
 mod surfaces;
 mod terminals;

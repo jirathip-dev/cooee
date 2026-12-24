@@ -165,6 +165,11 @@ fn search_finds_a_message_by_its_words() {
         !hits.is_empty()
     });
     assert_eq!(hits[0].thread, id);
+    let scoped: Vec<Hit> = cooee.typed(&format!("/search?q=purple&thread={id}"));
+    assert_eq!(scoped[0].item, hits[0].item);
+    let other: Vec<Hit> = cooee.typed("/search?q=purple&thread=another");
+    assert_eq!(other, []);
+    assert_eq!(cooee.stranger().get("/search?q=purple").status, 401);
     let none: Vec<Hit> = cooee.typed("/search?q=giraffe");
     assert_eq!(none, []);
 }

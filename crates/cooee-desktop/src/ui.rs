@@ -2,6 +2,7 @@ mod actions;
 mod birds;
 mod cards;
 mod chat;
+mod chat_search;
 mod composer;
 mod connect;
 mod jobs;
@@ -72,6 +73,7 @@ pub struct Desk {
     link: Option<Link>,
     home: Option<Home>,
     sidebar: Sidebar,
+    search: chat_search::Search,
     chat: Option<Chat>,
     new_chat: Option<String>,
     guard: NavGuard,
@@ -126,6 +128,7 @@ impl Desk {
             link: None,
             home: None,
             sidebar: Sidebar::default(),
+            search: chat_search::Search::default(),
             chat: None,
             new_chat: None,
             guard: NavGuard::default(),
@@ -183,7 +186,9 @@ impl Desk {
             changed = true;
             self.hear(h, cx);
         }
-        let jobs = self.bird_jobs();
+        changed |= self.poll_search(cx);
+        let mut jobs = self.bird_jobs();
+        self.context_bird(&mut jobs);
         let secs = self.started.elapsed().as_secs_f32();
         changed |= self
             .birds
@@ -208,7 +213,7 @@ impl Desk {
                         return;
                     };
                     let effect = chat.apply(*event);
-                    let mark = (effect != Effect::Reload)
+                    let mark = (self.search.visit.is_none() && effect != Effect::Reload)
                         .then(|| chat.take_read_mark())
                         .flatten();
                     (effect, mark, chat.queues())
@@ -219,6 +224,7 @@ impl Desk {
                     self.voice_on_item(item, cx);
                 }
                 match effect {
+                    Effect::Reload if self.search.visit.is_some() => self.search.reload = true,
                     Effect::Reload => self.open(id, cx),
                     Effect::Home => {
                         self.reload_home(cx);
@@ -264,6 +270,8 @@ impl Render for Desk {
         }
         let main = if self.settings.open {
             self.settings_view(cx)
+        } else if let Some(visit) = &self.search.visit {
+            self.history_reader(visit, cx)
         } else {
             self.chat_view(cx)
         };

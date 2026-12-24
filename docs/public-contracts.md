@@ -201,6 +201,16 @@ a `cooee` cookie is an error, and the token held stays). The token is kept the m
 even if Swift cancels just after: the server already paired and the one-shot code is spent. A call cancelled
 before it answers keeps nothing.
 
+## [`crates/cooee-ffi/src/client/search.rs`](../crates/cooee-ffi/src/client/search.rs)
+
+**`CooeeClient::search_messages`**
+
+The optional chat scope is applied on the server, before the five-result cap. An older server may ignore it, so the client also drops hits from any other thread.
+
+**`CooeeClient::message_context`**
+
+A window centred on the exact item, independent of the live transcript, subscription and read cursor. It holds ordinary messages only: old cards cannot approve requests, and a jump never advances a read mark.
+
 ## [`crates/cooee-ffi/src/client/terminals.rs`](../crates/cooee-ffi/src/client/terminals.rs)
 
 **`TerminalListener`**
@@ -367,6 +377,10 @@ What persona `persona`'s threads said after line `mark` (#219), routine runs lef
 **`history`**
 
 An agent's `history` in thread `id` (#217): a search of its persona's threads (`query`, at most `limit` hits), or a page of one of them (`thread`, before item `before`). In Chief's own chat (#664) `whose` names another persona to search, and any thread may be read.
+
+**`find_in`**
+
+The owner's search of message text in one open thread, or across Home's chats with none. The scope is applied before the cross-thread limit, and archived threads are left out.
 
 ## [`crates/cooee-hub/src/hub/secret.rs`](../crates/cooee-hub/src/hub/secret.rs)
 

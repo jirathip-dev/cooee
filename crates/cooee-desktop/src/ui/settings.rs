@@ -25,6 +25,7 @@ pub struct SettingsState {
 
 impl Desk {
     pub(super) fn toggle_settings(&mut self, cx: &mut Context<Self>) {
+        self.dismiss_search(cx);
         self.settings.open = !self.settings.open;
         if self.settings.open {
             self.load_settings(cx);

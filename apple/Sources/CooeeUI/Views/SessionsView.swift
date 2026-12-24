@@ -35,11 +35,7 @@ public struct SessionsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .clipped()
             } else {
-                ScrollView {
-                    content
-                }
-                .scrollIndicators(.hidden)
-                .refreshable { await app.refresh() }
+                SearchableHome(app: app, opened: opened) { content }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -130,6 +126,7 @@ public struct SessionsView: View {
         HStack {
             if compact { settingsButton.surface(look, radius: 22, interactive: true) }
             Spacer()
+            if !look.still && app.isPaired { SearchLauncher(app: app) }
             if look.still {
                 glyph("plus", terminal: "[+]")
             } else if !app.sessions.personas.isEmpty {
