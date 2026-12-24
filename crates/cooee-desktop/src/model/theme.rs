@@ -70,6 +70,7 @@ impl Palette {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
 impl Palette {
     pub(crate) fn preference(folder: &std::path::Path) -> Option<bool> {
         match std::fs::read_to_string(folder.join("appearance"))
@@ -102,5 +103,18 @@ mod tests {
         assert_eq!(p.tone(Lane::Fail), 0x00ff_453a);
         assert_eq!(p.tone(Lane::Idle), p.mute);
         assert_eq!(Palette::of(false).background, 0x00fc_fcfc);
+    }
+
+    #[test]
+    fn the_saved_appearance_is_the_preference() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("cooee-appearance-{}", std::process::id()));
+        assert_eq!(Palette::preference(&dir), None);
+        Palette::DARK.save(&dir)?;
+        assert_eq!(Palette::preference(&dir), Some(true));
+        Palette::LIGHT.save(&dir)?;
+        assert_eq!(Palette::preference(&dir), Some(false));
+        std::fs::write(dir.join("appearance"), "sepia")?;
+        assert_eq!(Palette::preference(&dir), None);
+        std::fs::remove_dir_all(dir)
     }
 }
