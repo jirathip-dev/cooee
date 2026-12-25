@@ -68,6 +68,28 @@ public enum Timeline {
         return rows
     }
 
+    /// Old messages as their chat shows them. In a group, `name` says who speaks.
+    static func rows(
+        _ lines: [HistoryLine], clock: DeviceClock = .now, name: (String) -> String
+    ) -> [ChatRow] {
+        var rows: [ChatRow] = []
+        var before: UInt64?
+        var speaker = "reply"
+        for line in lines {
+            if let day = dayLine(before: before, at: line.at, clock: clock) { rows.append(.day(id: line.id, text: day)) }
+            before = line.at
+            let mark = Mark(item: line.id, given: [])
+            if line.who == "owner" {
+                rows.append(.you(mark, text: line.text, files: []))
+            } else {
+                if line.who != speaker, line.who != "reply" { rows.append(.note(id: line.id, text: name(line.who))) }
+                speaker = line.who
+                reply(Markdown.blocks(line.text), as: "a\(line.id)", nil, in: &rows)
+            }
+        }
+        return rows
+    }
+
     private static func add(_ item: ChatItem, to rows: inout [ChatRow]) {
         let mark = Mark(item: item.id, given: item.reactions)
         let id = "a\(item.id)"

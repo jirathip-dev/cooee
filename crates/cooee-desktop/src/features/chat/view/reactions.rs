@@ -49,7 +49,7 @@ impl Desk {
         mine: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(mark) = mark else {
+        let Some(mark) = mark.filter(|_| self.found().is_none()) else {
             return bubble.into_any_element();
         };
         let item = mark.item;

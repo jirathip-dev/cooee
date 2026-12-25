@@ -70,6 +70,7 @@ public final class AppModel {
         self.deviceName = device
         let panel = service as? PanelService
         self.settings = SettingsModel(service: panel)
+        search.source = { [weak self] in (self?.service as? SearchService, self?.connection == .offline) }
     }
 
     private static func isUnauthorized(_ error: Error) -> Bool {

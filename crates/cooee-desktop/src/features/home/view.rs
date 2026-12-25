@@ -187,14 +187,10 @@ impl Desk {
             .into_any_element()
     }
 
-    fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn row_frame(&self, id: String, row: &Row, open: bool) -> Stateful<Div> {
         let p = self.palette;
-        let open = self.chat.open.as_ref();
-        let open = open.is_some_and(|c| c.thread == row.thread);
-        let thread = row.thread.clone();
-        let menu = row.thread.clone();
         div()
-            .id(gpui::SharedString::from(format!("row-{}", row.thread)))
+            .id(gpui::SharedString::from(id))
             .flex()
             .items_center()
             .min_w_0()
@@ -209,6 +205,14 @@ impl Desk {
             .when(open, |d| d.bg(color(p.card)))
             .hover(|d| d.bg(color(p.card)))
             .child(figure(self, &crate::app::jobs::row_key(row), row.bird, 28.))
+    }
+
+    fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.chat.open.as_ref();
+        let open = open.is_some_and(|c| c.thread == row.thread);
+        let thread = row.thread.clone();
+        let menu = row.thread.clone();
+        self.row_frame(format!("row-{}", row.thread), row, open)
             .child(self.row_text(row, cx))
             .on_click(cx.listener(move |desk, _, _, cx| desk.open(thread.clone(), cx)))
             .on_mouse_down(
@@ -223,12 +227,22 @@ impl Desk {
     }
 
     fn row_text(&self, row: &Row, cx: &mut Context<Self>) -> Div {
-        let p = self.palette;
         let rename = Field::rename(&row.thread);
         if self.chat.fields.active.as_ref() == Some(&rename) {
             let field = self.field(rename, "Name", false, cx);
             return div().flex_1().min_w_0().child(field);
         }
+        self.row_words(&row.name, &row.time, row.last.clone(), row.unread)
+    }
+
+    pub(crate) fn row_words(
+        &self,
+        name: &str,
+        time: &str,
+        last: impl IntoElement,
+        unread: bool,
+    ) -> Div {
+        let p = self.palette;
         let line = || div().flex().items_center().gap(px(6.)).min_w_0();
         let name = line()
             .child(
@@ -238,14 +252,14 @@ impl Desk {
                     .truncate()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(row.name.clone()),
+                    .child(name.to_owned()),
             )
             .child(
                 div()
                     .flex_none()
                     .text_size(px(12.))
                     .text_color(color(p.mute))
-                    .child(row.time.clone()),
+                    .child(time.to_owned()),
             );
         let last = line()
             .child(
@@ -255,9 +269,9 @@ impl Desk {
                     .truncate()
                     .text_size(px(14.))
                     .text_color(color(p.mute))
-                    .child(row.last.clone()),
+                    .child(last),
             )
-            .children(row.unread.then(|| dot(p.link, 9.)));
+            .children(unread.then(|| dot(p.link, 9.)));
         div()
             .flex_1()
             .min_w_0()

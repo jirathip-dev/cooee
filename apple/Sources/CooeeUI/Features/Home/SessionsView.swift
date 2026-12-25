@@ -16,7 +16,7 @@ public struct SessionsView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            bar
+            if !(compact && app.search.visible) { bar }
             list
             if !compact {
                 HStack {
@@ -209,6 +209,10 @@ internal struct SessionRowView: View {
     @Environment(\.look) private var look
     let row: SessionRow
     var selected = false
+    /// A message found in it, in place of its last one.
+    var hit: (words: AttributedString, time: String)?
+    /// A chat found by its name shows no time or dot.
+    var named = false
 
     var body: some View {
         HStack(spacing: 16) {
@@ -217,14 +221,16 @@ internal struct SessionRowView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.title).ui(16, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(row.time).ui(13, .regular, look).foregroundStyle(look.palette.mute).fixedSize()
+                    if !named {
+                        Text(hit?.time ?? row.time).ui(13, .regular, look).foregroundStyle(look.palette.mute).fixedSize()
+                    }
                 }
                 HStack {
-                    Text(row.last).ui(15, .regular, look)
-                        .foregroundStyle(row.tone == .fail ? look.palette.red : look.palette.mute)
+                    Text(hit?.words ?? AttributedString(row.last)).ui(15, .regular, look)
+                        .foregroundStyle(row.tone == .fail && hit == nil ? look.palette.red : look.palette.mute)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    if row.about.unread {
+                    if row.about.unread, hit == nil, !named {
                         Circle().fill(look.palette.lead).frame(width: 9, height: 9).accessibilityLabel("Unread")
                     }
                 }

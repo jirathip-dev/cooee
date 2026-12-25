@@ -8,6 +8,7 @@ use cooee_proto::SentFile;
 
 use crate::app::Desk;
 use crate::features::chat::state::{Mark, Row};
+use crate::features::chat::view::found::Found;
 use crate::shared::icons::icon;
 use crate::shared::markdown::{Block, bubbles};
 use crate::shared::style::color;
@@ -16,11 +17,16 @@ const ROUND: f32 = 18.;
 const TIGHT: f32 = 6.;
 
 enum Part<'a> {
-    Said(&'a [Block], bool, Option<&'a Mark>),
+    Said {
+        blocks: &'a [Block],
+        streaming: bool,
+        mark: Option<&'a Mark>,
+        found: bool,
+    },
     File(&'a SentFile),
 }
 
-fn parts(row: &Row) -> Vec<Part<'_>> {
+fn parts<'a>(row: &'a Row, found: Option<&Found>) -> Vec<Part<'a>> {
     match row {
         Row::File(file) => vec![Part::File(file)],
         Row::Agent {
@@ -29,9 +35,17 @@ fn parts(row: &Row) -> Vec<Part<'_>> {
             mark,
         } => {
             let count = bubbles(blocks).count();
-            let said = bubbles(blocks).enumerate().map(|(n, part)| {
+            let found = found
+                .filter(|f| mark.as_ref().is_some_and(|m| m.item == f.item))
+                .map(|f| f.part(bubbles(blocks)));
+            let said = bubbles(blocks).enumerate().map(|(n, blocks)| {
                 let last = n + 1 == count;
-                Part::Said(part, *streaming && last, mark.as_ref().filter(|_| last))
+                Part::Said {
+                    blocks,
+                    streaming: *streaming && last,
+                    mark: mark.as_ref().filter(|_| last),
+                    found: found == Some(n),
+                }
             });
             said.collect()
         }
@@ -58,6 +72,13 @@ impl Desk {
                 .bg(color(self.chat_bubble()))
                 .text_color(color(p.on_bubble()))
                 .child(text.to_owned());
+            let found = self
+                .found()
+                .filter(|f| mark.is_some_and(|m| m.item == f.item));
+            let bubble = match found {
+                Some(found) => found.ring(bubble, p.lead),
+                None => bubble,
+            };
             self.reactable(bubble, mark, true, cx)
         });
         div()
@@ -78,11 +99,16 @@ impl Desk {
     }
 
     pub(super) fn replies(&self, i: usize, group: &[Row], cx: &mut Context<Self>) -> AnyElement {
-        let parts: Vec<Part<'_>> = group.iter().flat_map(parts).collect();
+        let parts: Vec<Part<'_>> = group.iter().flat_map(|r| parts(r, self.found())).collect();
         let last = parts.len().saturating_sub(1);
         let views = parts.iter().enumerate().map(|(n, part)| {
-            let (blocks, streaming, mark) = match part {
-                Part::Said(blocks, streaming, mark) => (blocks, *streaming, *mark),
+            let (blocks, streaming, mark, found) = match part {
+                Part::Said {
+                    blocks,
+                    streaming,
+                    mark,
+                    found,
+                } => (blocks, *streaming, *mark, *found),
                 Part::File(file) => {
                     return self.file(&format!("{i}-{n}"), file, cx);
                 }
@@ -102,6 +128,10 @@ impl Desk {
                 )
                 .bg(color(self.palette.card))
                 .child(body);
+            let bubble = match self.found().filter(|_| found) {
+                Some(found) => found.ring(bubble, self.palette.lead),
+                None => bubble,
+            };
             self.reactable(bubble, mark, false, cx).into_any_element()
         });
         let views: Vec<_> = views.collect();

@@ -2,15 +2,41 @@
 import CooeeFFI
 import SwiftUI
 
+/// The message a search opened, and the words it found there.
+struct Found: Equatable {
+    let item: UInt64
+    let words: [String]
+
+    /// The bubble with the words in it, or the message's first.
+    func part(in parts: [ReplyPart]) -> String? {
+        let own = parts.filter { $0.id.hasPrefix("a\(item)-") }
+        let said = own.first { part in
+            let text = part.blocks.map(\.words).joined(separator: " ")
+            return words.contains { text.localizedCaseInsensitiveContains($0) }
+        }
+        return (said ?? own.first)?.id
+    }
+
+    /// What to scroll to: the bubble, as neighbouring replies share one row.
+    func place(in rows: [ChatRow]) -> String? {
+        for row in rows {
+            switch row {
+            case .you(let mark, _, _) where mark.item == item: return row.id
+            case .reply(_, let parts): if let part = part(in: parts) { return part }
+            default: continue
+            }
+        }
+        return nil
+    }
+}
+
 struct HistoryReader: View {
     @Environment(\.look) private var look
     @Environment(\.horizontalSizeClass) private var width
-    @Environment(\.accessibilityReduceMotion) private var reduced
     let app: AppModel
     let hit: MessageHit
     @State private var lines: [HistoryLine] = []
     @State private var failed = false
-    @State private var highlight = true
     @State private var attempt = 0
 
     var body: some View {
@@ -43,55 +69,46 @@ struct HistoryReader: View {
 
     private func header(_ row: SessionRow) -> some View {
         ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                BirdView(bird: row.bird, mood: .idle, size: width == .compact ? 124 : 96)
-                Text(row.title).ui(15, .medium, look).lineLimit(1)
-                Text("Search result").ui(12, .regular, look).foregroundStyle(look.palette.mute)
-            }.padding(.horizontal, 52).frame(maxWidth: .infinity)
+            VStack(spacing: -10) {
+                PortraitView(bird: row.bird, height: width == .compact ? 62 : 56, interactive: true)
+                Text(row.title).lineLimit(1).ui(width == .compact ? 15 : 14, .semibold, look)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .surface(look, radius: 22).frame(minHeight: 44)
+            }.padding(.horizontal, 54).frame(maxWidth: .infinity)
             Button { app.search.back() } label: {
-                Image(systemName: "chevron.left").roundGlass(look, size: 44)
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).roundGlass(look, size: 44)
             }.buttonStyle(.plain).accessibilityLabel("Back to results").padding(.top, 10)
-        }.padding(.horizontal, 16)
+        }.padding(.horizontal, 16).padding(.vertical, 8)
     }
 
     private func conversation(_ row: SessionRow) -> some View {
-        ScrollViewReader { proxy in
+        let rows = Timeline.rows(lines) { name(of: $0, in: app.sessions) }
+        let found = Found(item: hit.item, words: hit.parts.filter(\.marked).map(\.text))
+        return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(lines, id: \.id) { line in
-                        message(line, in: row).id(line.id)
-                    }
+                    ForEach(rows) { old($0, found) }
                 }
+                .environment(\.bubble, row.bird.bubble(look))
                 .frame(maxWidth: 760).frame(maxWidth: .infinity)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
             }
             .task(id: hit.item) {
                 await Task.yield()
                 guard !Task.isCancelled else { return }
-                proxy.scrollTo(hit.item, anchor: .center)
-                try? await Task.sleep(for: .milliseconds(1500))
-                guard !Task.isCancelled else { return }
-                withAnimation(reduced ? nil : .easeOut(duration: 0.24)) { highlight = false }
+                proxy.scrollTo(found.place(in: rows), anchor: .center)
             }
         }
     }
 
-    private func message(_ line: HistoryLine, in row: SessionRow) -> some View {
-        let own = line.who == "owner"
-        return VStack(alignment: own ? .trailing : .leading, spacing: 6) {
-            Text("\(searchSender(line.who, row: row, in: app.sessions)) · \(Clock.since(line.at))")
-                .ui(12, .medium, look).foregroundStyle(look.palette.mute)
-            if own {
-                YouBubble(text: line.text, files: [])
-            } else {
-                MarkdownView(text: line.text)
-            }
+    /// Reading only: an old message takes no reaction and an old card no answer.
+    @ViewBuilder private func old(_ row: ChatRow, _ found: Found) -> some View {
+        switch row {
+        case .you(let mark, let text, let files): YouBubble(text: text, files: files, found: mark.item == found.item)
+        case .reply(_, let parts): ReplyBubbles(parts: parts, found: found.part(in: parts))
+        case .day(_, let text), .note(_, let text): NoteRow(text: text)
+        case .tools, .card, .folded, .failed: EmptyView()
         }
-        .padding(9)
-        .frame(maxWidth: .infinity, alignment: own ? .trailing : .leading)
-        .background(look.palette.foreground.opacity(highlight && line.id == hit.item ? 0.1 : 0),
-                    in: .rect(cornerRadius: 16))
-        .accessibilityValue(line.id == hit.item ? "Matched message" : "")
     }
 
     private func load() async {

@@ -1,11 +1,11 @@
 use super::{Desk, Mode, Phase};
 use crate::features::home::state::Row;
 use crate::shared::icons::icon;
-use crate::shared::style::{bird, color, faded, round};
+use crate::shared::style::{color, faded, round};
 use cooee_ffi::client::search::MessageHit;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
+    AnyElement, Context, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
     ParentElement, StatefulInteractiveElement, Styled, StyledText, div, px,
 };
 
@@ -27,30 +27,6 @@ impl Desk {
                 cx.notify();
             }))
             .into_any_element()
-    }
-
-    fn result_heading(&self, row: &Row, hit: Option<&MessageHit>) -> Div {
-        let time = hit.map_or_else(|| row.time.clone(), |m| self.clock().row(m.at));
-        div()
-            .flex()
-            .items_center()
-            .min_w_0()
-            .gap(px(8.))
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .truncate()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(row.name.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(12.))
-                    .text_color(color(self.palette.mute))
-                    .child(time),
-            )
     }
 
     pub(crate) fn search_field(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -189,33 +165,27 @@ impl Desk {
             }))
     }
 
-    fn snippet(&self, row: &Row, hit: Option<&MessageHit>) -> Div {
-        let p = self.palette;
-        let preview = div()
-            .text_size(px(14.))
-            .text_color(color(p.mute))
-            .line_clamp(3);
-        if let Some(hit) = hit {
-            let mut line = format!("{} · ", self.sender(&hit.who, row));
-            let mut marks = Vec::new();
-            for part in &hit.parts {
-                let start = line.len();
-                line.push_str(&part.text);
-                if part.marked {
-                    marks.push((
-                        start..line.len(),
-                        HighlightStyle {
-                            color: Some(color(p.foreground)),
-                            font_weight: Some(FontWeight::SEMIBOLD),
-                            ..HighlightStyle::default()
-                        },
-                    ));
-                }
+    fn snippet(&self, hit: &MessageHit) -> StyledText {
+        let mut line = match hit.who.as_str() {
+            "owner" | "reply" => String::new(),
+            who => format!("{}: ", self.persona_name(who)),
+        };
+        let mut marks = Vec::new();
+        for part in &hit.parts {
+            let start = line.len();
+            line.push_str(&part.text.replace('\n', " "));
+            if part.marked {
+                marks.push((
+                    start..line.len(),
+                    HighlightStyle {
+                        color: Some(color(self.palette.foreground)),
+                        font_weight: Some(FontWeight::SEMIBOLD),
+                        ..HighlightStyle::default()
+                    },
+                ));
             }
-            preview.child(StyledText::new(line).with_highlights(marks))
-        } else {
-            preview.truncate().child(row.last.clone())
         }
+        StyledText::new(line).with_highlights(marks)
     }
 
     fn result(
@@ -225,38 +195,17 @@ impl Desk {
         hit: Option<&MessageHit>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
         let thread = row.thread.clone();
         let selected = hit.cloned();
-        let frame = self
-            .search
-            .row_images
-            .get(&row.bird)
-            .and_then(|key| self.birds.image(key));
-        let text = div()
-            .min_w_0()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(self.result_heading(row, hit))
-            .child(self.snippet(row, hit));
-        div()
-            .id(("hit", i))
-            .mx(px(8.))
-            .my(px(2.))
-            .p(px(10.))
-            .rounded(px(12.))
-            .flex()
-            .items_center()
-            .flex_none()
-            .min_w_0()
-            .gap(px(7.))
-            .cursor_pointer()
-            .when(self.search.index == i, |d| d.bg(color(p.card)))
-            .hover(|d| d.bg(color(p.line)))
-            .child(bird(frame, 42., p.card))
-            .child(text)
+        let words = match hit {
+            Some(hit) => {
+                let time = self.clock().row(hit.at);
+                self.row_words(&row.name, &time, self.snippet(hit), false)
+            }
+            None => self.row_words(&row.name, "", row.last.clone(), false),
+        };
+        self.row_frame(format!("hit-{i}"), row, self.search.index == i)
+            .child(words)
             .on_click(cx.listener(move |desk, _, _, cx| {
                 desk.search.index = i;
                 if let Some(hit) = selected.clone() {
@@ -268,17 +217,9 @@ impl Desk {
             .into_any_element()
     }
 
-    pub(crate) fn sender(&self, who: &str, row: &Row) -> String {
-        match who {
-            "owner" => "You".to_owned(),
-            "reply" => row.name.clone(),
-            _ => self
-                .home
-                .data
-                .as_ref()
-                .and_then(|home| home.personas.iter().find(|p| p.persona.id == who))
-                .map_or_else(|| who.to_owned(), |p| p.persona.name.clone()),
-        }
+    pub(super) fn persona_name(&self, who: &str) -> String {
+        let bot = self.home.bot(who);
+        bot.map_or_else(|| who.to_owned(), |b| b.persona.name.clone())
     }
 
     fn feedback(&self, empty: bool, cx: &mut Context<Self>) -> Option<AnyElement> {

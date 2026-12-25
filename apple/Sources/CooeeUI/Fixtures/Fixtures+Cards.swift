@@ -70,8 +70,6 @@ public final class FixtureService: ChatService, @unchecked Sendable {
     internal let store = FixtureStore()
     public init() {}
 
-    struct Unavailable: Error {}
-
     public func sessions() async throws -> Sessions { Fixtures.sessions }
 
     public func page(thread: String, around: UInt64?, before: UInt32) async throws -> ThreadPage {
@@ -148,8 +146,43 @@ public final class FixtureService: ChatService, @unchecked Sendable {
         let e = effort.map { $0.isEmpty ? "default" : $0 } ?? "kept"
         return Fixtures.item(100, .note(text: "model \(m) · effort \(e) from the next start"))
     }
-    public func events(threadId: String, since: String, listener: EventListener) throws -> Subscription {
-        throw Unavailable()
+    public func events(threadId: String, since: String, listener: EventListener) throws -> Subscription { Quiet(noHandle: .init()) }
+    public func homeChanges(listener: EventListener) throws -> Subscription { Quiet(noHandle: .init()) }
+}
+
+/// A stream that is up and says nothing.
+private final class Quiet: Subscription, @unchecked Sendable {
+    override func cancel() {}
+}
+
+/// Finds words in the fixture chats.
+extension FixtureService: SearchService {
+    func searchMessages(query: String, thread: String?) async throws -> [MessageHit] {
+        var hits: [MessageHit] = []
+        for chat in Fixtures.sessions.rows.map(\.id) where thread == nil || thread == chat {
+            for line in try await lines(chat) {
+                guard let found = line.text.range(of: query, options: .caseInsensitive) else { continue }
+                let parts = [
+                    SearchPart(text: String(line.text[..<found.lowerBound]), marked: false),
+                    SearchPart(text: String(line.text[found]), marked: true),
+                    SearchPart(text: String(line.text[found.upperBound...]), marked: false),
+                ]
+                hits.append(
+                    MessageHit(thread: chat, item: line.id, at: line.at, who: line.who, parts: parts.filter { !$0.text.isEmpty }))
+            }
+        }
+        return hits
     }
-    public func homeChanges(listener: EventListener) throws -> Subscription { throw Unavailable() }
+
+    func messageContext(thread: String, item: UInt64) async throws -> [HistoryLine] { try await lines(thread) }
+
+    private func lines(_ thread: String) async throws -> [HistoryLine] {
+        try await page(thread: thread, around: nil, before: 0).items.compactMap { item in
+            switch item.body {
+            case .you(let text, _, _): HistoryLine(id: item.id, who: "owner", text: text, at: item.at)
+            case .agent(let text): HistoryLine(id: item.id, who: "reply", text: text, at: item.at)
+            default: nil
+            }
+        }
+    }
 }

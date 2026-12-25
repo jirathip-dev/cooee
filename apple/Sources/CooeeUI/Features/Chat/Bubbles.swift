@@ -10,13 +10,15 @@ extension EnvironmentValues {
 
 extension View {
     /// A bubble's fill: tight corners where it joins the one above or below.
-    func bubble(_ fill: Color, joined top: Bool = false, _ bottom: Bool = false) -> some View {
-        padding(.horizontal, 14).padding(.vertical, 10)
-            .background(
-                fill,
-                in: .rect(
-                    topLeadingRadius: top ? 6 : 18, bottomLeadingRadius: bottom ? 6 : 18, bottomTrailingRadius: 18,
-                    topTrailingRadius: 18))
+    func bubble(
+        _ fill: Color, joined top: Bool = false, _ bottom: Bool = false, ring: Color? = nil
+    ) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: top ? 6 : 18, bottomLeadingRadius: bottom ? 6 : 18, bottomTrailingRadius: 18,
+            topTrailingRadius: 18)
+        return padding(.horizontal, 14).padding(.vertical, 10)
+            .background(fill, in: shape)
+            .overlay { if let ring { shape.strokeBorder(ring, lineWidth: 2) } }
     }
 }
 
@@ -29,6 +31,8 @@ struct YouBubble: View {
     var voiceNote: VoiceNoteModel? = nil
     var threadId: String = ""
     var service: ChatService? = nil
+    /// A search found it.
+    var found = false
 
     var body: some View {
         let voice = files.compactMap { name in parseVoiceNote(filename: name).map { (name, $0) } }.first
@@ -47,7 +51,7 @@ struct YouBubble: View {
             } else if !text.isEmpty {
                 Text(text).ui(16, .regular, look).foregroundStyle(look.palette.onBubble)
                     .textSelection(.enabled)
-                    .bubble(bubble ?? look.palette.raised)
+                    .bubble(bubble ?? look.palette.raised, ring: found ? look.palette.lead : nil)
                     .reactable(mark, mine: true)
             }
             ForEach(files.filter { $0 != voice?.0 }, id: \.self) { FileCard(file: ownFile(name: $0)) }
@@ -60,6 +64,8 @@ struct YouBubble: View {
 struct ReplyBubbles: View {
     @Environment(\.look) private var look
     let parts: [ReplyPart]
+    /// The part a search found.
+    var found: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -68,7 +74,9 @@ struct ReplyBubbles: View {
                     FileCard(file: file)
                 } else {
                     MarkdownBlocks(blocks: part.blocks).textSelection(.enabled)
-                        .bubble(look.palette.card, joined: index > 0, index < parts.count - 1)
+                        .bubble(
+                            look.palette.card, joined: index > 0, index < parts.count - 1,
+                            ring: part.id == found ? look.palette.lead : nil)
                         .reactable(part.mark)
                 }
             }

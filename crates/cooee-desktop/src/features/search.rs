@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use crate::app::Desk;
 use crate::features::chat::draft::Composer;
+use crate::features::chat::view::found::Found;
 use crate::features::home::state::Row;
-use crate::shared::birds::Job;
 use cooee_ffi::client::search::{HistoryLine, MessageHit, chat_name_matches};
 use gpui::{Context, ScrollHandle};
 
@@ -54,15 +54,13 @@ pub(crate) struct Search {
     drafts: HashMap<Draft, Composer>,
     draft_owner: Draft,
     list: ScrollHandle,
-    row_images: HashMap<cooee_birds::BirdLook, String>,
 }
 
 pub(crate) struct Visit {
     hit: MessageHit,
     lines: Vec<HistoryLine>,
     failed: bool,
-    highlighted: Option<Instant>,
-    scroll: ScrollHandle,
+    found: Found,
 }
 
 impl Search {
@@ -119,12 +117,12 @@ impl Search {
 
     fn request(&mut self, hit: MessageHit) -> u64 {
         self.revision = self.revision.wrapping_add(1);
+        let marked = hit.parts.iter().filter(|p| p.marked);
         self.visit = Some(Visit {
+            found: Found::new(hit.item, marked.map(|p| p.text.clone()).collect()),
             hit,
             lines: vec![],
             failed: false,
-            highlighted: None,
-            scroll: ScrollHandle::new(),
         });
         self.revision
     }
@@ -134,13 +132,10 @@ impl Search {
             return;
         }
         let Some(visit) = &mut self.visit else { return };
-        let Some(index) = lines.iter().position(|line| line.id == visit.hit.item) else {
-            visit.failed = true;
-            return;
-        };
-        visit.lines = lines;
-        visit.scroll.scroll_to_top_of_item(index);
-        visit.highlighted = Some(Instant::now());
+        visit.failed = lines.iter().all(|line| line.id != visit.hit.item);
+        if !visit.failed {
+            visit.lines = lines;
+        }
     }
 
     fn switch(&mut self, editor: &mut Composer, target: Draft) {
@@ -159,6 +154,15 @@ impl Search {
 }
 
 impl Desk {
+    pub(crate) fn found(&self) -> Option<&Found> {
+        self.search.visit.as_ref().map(|v| &v.found)
+    }
+
+    pub(crate) fn visited(&self) -> Option<&Row> {
+        let visit = self.search.visit.as_ref()?;
+        self.home.row(&visit.hit.thread)
+    }
+
     pub(crate) fn names(&self) -> Vec<&Row> {
         self.home
             .sidebar
@@ -230,16 +234,8 @@ impl Desk {
     }
 
     pub(crate) fn poll_search(&mut self, cx: &mut Context<Self>) -> bool {
-        if let Some(v) = self.search.visit.as_mut() {
-            if v.highlighted
-                .is_some_and(|t| t.elapsed() >= Duration::from_millis(1500))
-            {
-                v.highlighted = None;
-                return true;
-            }
-            return false;
-        }
-        if self.search.phase != Phase::Waiting
+        if self.search.visit.is_some()
+            || self.search.phase != Phase::Waiting
             || self
                 .search
                 .changed
@@ -280,32 +276,6 @@ impl Desk {
             move |desk, _, _| desk.search.received(ticket, vec![]),
         );
         cx.notify();
-    }
-
-    pub(crate) fn context_bird(&mut self, jobs: &mut Vec<Job>) {
-        self.search.row_images.clear();
-        if self.search.query.trim().is_empty() {
-            return;
-        }
-        for job in jobs.iter().filter(|job| job.key.starts_with("row:")) {
-            self.search
-                .row_images
-                .entry(job.look)
-                .or_insert_with(|| job.key.clone());
-        }
-        let Some(v) = &self.search.visit else { return };
-        let Some(row) = self.home.row(&v.hit.thread) else {
-            return;
-        };
-        if let Some(mut bird) = jobs
-            .iter()
-            .find(|j| j.key.starts_with("row:") && j.look == row.bird)
-            .cloned()
-        {
-            bird.key = format!("result:{}", row.thread);
-            bird.side = 224;
-            jobs.push(bird);
-        }
     }
 }
 

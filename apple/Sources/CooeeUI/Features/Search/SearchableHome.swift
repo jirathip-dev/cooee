@@ -55,19 +55,16 @@ struct SearchShortcuts: ViewModifier {
 
 struct SearchLauncher: View {
     @Environment(\.look) private var look
-    @Environment(\.wideHome) private var wide
     let app: AppModel
 
     var body: some View {
-        if wide {
-            Button {
-                if app.search.visible { app.search.dismiss() } else { app.search.reveal(focus: true) }
-            } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
-            }
-            .help("Search chats (⌘K)").accessibilityLabel("Search chats")
+        Button {
+            if app.search.visible { app.search.dismiss() } else { app.search.reveal(focus: true) }
+        } label: {
+            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
+                .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
         }
+        .help("Search chats (⌘K)").accessibilityLabel("Search chats")
     }
 }
 
@@ -113,9 +110,6 @@ struct SearchableHome<Content: View>: View {
                 .accessibilityAction(named: "Search chats") { state.reveal(focus: true) }
             }
         }
-        .task(id: state.revision) {
-            await state.find(using: app.service as? SearchService, offline: app.connection == .offline)
-        }
         .onChange(of: app.connection) { if state.visible && state.visit == nil { state.retry() } }
         .onChange(of: state.visit) { if state.visit != nil { typing = false } }
         .onChange(of: state.focusRequest) { typing = true }
@@ -139,19 +133,17 @@ struct SearchableHome<Content: View>: View {
                 .textFieldStyle(.plain).focused($typing).autocorrectionDisabled()
                 .submitLabel(.search).onSubmit { typing = false }
                 .accessibilityLabel(prompt)
-            if !state.query.isEmpty {
-                Button { state.dismiss() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(look.palette.mute).frame(width: 44, height: 44).contentShape(.rect)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Clear search")
+            Button { state.dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .medium))
+                    .frame(width: 44, height: 44).contentShape(.rect)
             }
+            .buttonStyle(.plain).accessibilityLabel("Close search")
         }
         .font(.system(size: 16)).foregroundStyle(look.palette.foreground)
-        .padding(.leading, 14).padding(.trailing, state.query.isEmpty ? 14 : 0)
+        .padding(.leading, 14)
         .frame(minHeight: 44).background(look.palette.card, in: .capsule)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .accessibilityAction(.escape) { state.dismiss() }
-        .onAppear { if wide { typing = true } }
+        .onAppear { if wide || state.typesFirst { typing = true } }
     }
 }

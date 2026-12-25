@@ -1,7 +1,7 @@
 use cooee_birds::{BirdCue, BirdLook};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, StatefulInteractiveElement, Styled, div, point, px,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, div, point, px,
 };
 
 use crate::app::Desk;
@@ -11,8 +11,8 @@ use crate::shared::icons::icon;
 use crate::shared::style::{button, color, floating, round};
 
 impl Desk {
-    pub(super) fn chat_header(&self, name: &str, look: BirdLook, cx: &mut Context<Self>) -> Div {
-        let pill = floating(self.palette)
+    pub(crate) fn chat_pill(&self, name: &str, key: &str, look: BirdLook) -> Stateful<Div> {
+        floating(self.palette)
             .id("bird-profile")
             .h(px(44.))
             .max_w_full()
@@ -23,10 +23,15 @@ impl Desk {
             .items_center()
             .gap(px(10.))
             .font_weight(FontWeight::SEMIBOLD)
+            .child(figure(self, key, look, 24.))
+            .child(div().min_w_0().truncate().child(name.to_owned()))
+    }
+
+    pub(super) fn chat_header(&self, name: &str, look: BirdLook, cx: &mut Context<Self>) -> Div {
+        let pill = self
+            .chat_pill(name, "header", look)
             .cursor_pointer()
             .aria_label(format!("About {name}"))
-            .child(figure(self, "header", look, 24.))
-            .child(div().min_w_0().truncate().child(name.to_owned()))
             .on_click(cx.listener(|desk, _, _, cx| {
                 if desk.chat.open.is_some() {
                     desk.portrait.profile = !desk.portrait.profile;
@@ -34,6 +39,16 @@ impl Desk {
                     cx.notify();
                 }
             }));
+        let thread = self.chat.open.as_ref().map(|c| c.thread.as_str());
+        self.head(pill, thread, cx)
+    }
+
+    pub(crate) fn head(
+        &self,
+        pill: Stateful<Div>,
+        thread: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         div()
             .absolute()
             .top(px(14.))
@@ -43,12 +58,7 @@ impl Desk {
             .flex()
             .justify_center()
             .child(pill)
-            .children(
-                self.chat
-                    .open
-                    .as_ref()
-                    .map(|c| self.menu_button(&c.thread, cx)),
-            )
+            .children(thread.map(|id| self.menu_button(id, cx)))
     }
 
     fn menu_button(&self, thread: &str, cx: &mut Context<Self>) -> AnyElement {

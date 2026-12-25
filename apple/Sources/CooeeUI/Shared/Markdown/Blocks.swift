@@ -14,6 +14,17 @@ public enum MarkBlock: Equatable, Sendable {
     case table(MarkTable)
     case rule
 
+    /// What it says, without its marks.
+    var words: String {
+        switch self {
+        case .paragraph(let text), .heading(_, let text), .quote(let text): String(Inline.attributed(text).characters)
+        case .code(_, let text): text
+        case .list(let items): items.map { String(Inline.attributed($0.text).characters) }.joined(separator: " ")
+        case .table(let table): ([table.header] + table.rows).joined().joined(separator: " ")
+        case .rule: ""
+        }
+    }
+
     fileprivate var alone: Bool {
         switch self {
         case .table, .code: true

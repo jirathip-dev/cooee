@@ -11,6 +11,14 @@ use gpui::{
 impl Desk {
     pub(crate) fn chat_bubble(&self) -> u32 {
         let p = self.palette;
+        if let Some(row) = self.visited() {
+            let group = self.home.is_group(&row.thread);
+            return if group {
+                p.raised
+            } else {
+                row.bird.portrait(p.dark).bubble
+            };
+        }
         let new = self.chat.new.as_ref().and_then(|id| self.home.bot(id));
         let look = match (&self.chat.open, new) {
             (Some(chat), _) if self.home.is_group(&chat.thread) => return p.raised,

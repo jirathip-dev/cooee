@@ -7,13 +7,15 @@ extension PersonaBird {
     func portrait(dark: Bool) -> BirdPortrait {
         birdPortrait(species: species, colorway: colorway, dark: dark)
     }
+
+    /// The owner's bubble in this bird's chat.
+    func bubble(_ look: Look) -> Color { .hex(portrait(dark: look.palette.dark).bubble) }
 }
 
 extension ChatModel {
     /// The owner's bubble here: the bot's colour, or grey in a chat without one.
     func bubble(_ look: Look) -> Color {
-        guard let bird = persona?.bird else { return look.palette.raised }
-        return .hex(bird.portrait(dark: look.palette.dark).bubble)
+        persona?.bird.bubble(look) ?? look.palette.raised
     }
 }
 

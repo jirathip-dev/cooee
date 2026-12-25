@@ -22,6 +22,17 @@ impl Block {
     const fn alone(&self) -> bool {
         matches!(self, Self::Code { .. } | Self::Table(_))
     }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Self::Paragraph(spans) | Self::Heading(spans) | Self::Bullet(spans) => {
+                spans.iter().map(|s| s.text.as_str()).collect()
+            }
+            Self::Code { text, .. } => text.clone(),
+            Self::Table(rows) => rows.concat().join(" "),
+        }
+    }
 }
 
 #[cfg(any(target_os = "macos", test))]

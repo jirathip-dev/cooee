@@ -52,7 +52,7 @@ fn only_the_exact_requested_item_can_be_highlighted() {
         state
             .visit
             .as_ref()
-            .is_some_and(|v| !v.failed && v.highlighted.is_some())
+            .is_some_and(|v| !v.failed && v.lines.len() == 3)
     );
 }
 
@@ -94,4 +94,39 @@ fn new_chat_drafts_and_files_are_isolated_by_persona_and_thread() {
     state.switch(&mut editor, Draft::New("a".into()));
     assert_eq!(editor.text(), "Only for A");
     assert_eq!(editor.files()[0].name, "a.txt");
+}
+
+#[test]
+fn an_old_message_reads_as_its_chat_does() {
+    use crate::features::chat::state::Row;
+    let line = |id, who: &str| HistoryLine {
+        id,
+        who: who.into(),
+        text: "hello".into(),
+        at: 1_800_000_000_000,
+    };
+    let clock = cooee_proto::Clock {
+        now_ms: 1_800_000_000_000,
+        offset_min: 0,
+    };
+    let names = [("p2", "Analyst".to_owned())].into();
+    let kinds = |lines: &[HistoryLine]| {
+        let rows = super::reader::rows(lines, clock, &names);
+        let kind = |r: &Row| match r {
+            Row::Day(_) => "day".to_owned(),
+            Row::You { .. } => "you".to_owned(),
+            Row::Speaker { name } => name.clone(),
+            Row::Agent { mark, .. } => format!("said {}", mark.as_ref().map_or(0, |m| m.item)),
+            other => format!("{other:?}"),
+        };
+        rows.iter().map(kind).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kinds(&[line(1, "owner"), line(2, "reply"), line(3, "reply")]),
+        ["day", "you", "said 2", "said 3"]
+    );
+    assert_eq!(
+        kinds(&[line(1, "owner"), line(2, "p2"), line(3, "p2")]),
+        ["day", "you", "Analyst", "said 2", "said 3"]
+    );
 }

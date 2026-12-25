@@ -1,12 +1,13 @@
 mod bubbles;
+pub(crate) mod found;
 mod header;
 mod latest;
 pub(super) mod reactions;
 mod steps;
 
 use gpui::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, px, relative,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    Stateful, StatefulInteractiveElement, Styled, div, px, relative,
 };
 
 use crate::app::Desk;
@@ -75,20 +76,31 @@ impl Desk {
             .has_older()
             .then(|| self.load_older_button(chat.skipped_before(), cx));
         let rows = chat.rows(self.clock());
+        self.said(&chat.name, &rows, &self.chat.scroll, older, cx)
+    }
+
+    pub(crate) fn said(
+        &self,
+        name: &str,
+        rows: &[Row],
+        scroll: &ScrollHandle,
+        older: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let groups = rows
             .chunk_by(|a, b| {
                 let said = |r: &Row| matches!(r, Row::Agent { .. } | Row::File(_));
                 (said(a) && said(b)) || matches!((a, b), (Row::Tool { .. }, Row::Tool { .. }))
             })
             .enumerate()
-            .filter_map(|(i, group)| self.chat_group(&chat.name, i, group, cx));
+            .filter_map(|(i, group)| self.chat_group(name, i, group, cx));
         div()
             .id("conversation")
             .min_h_0()
             .min_w_0()
             .flex_1()
             .overflow_y_scroll()
-            .track_scroll(&self.chat.scroll)
+            .track_scroll(scroll)
             .child(
                 column()
                     .min_h(relative(1.))

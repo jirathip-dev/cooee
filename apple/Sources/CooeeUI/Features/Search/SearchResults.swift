@@ -16,13 +16,17 @@ struct SearchResults: View {
                 Button {
                     state.showLatest(row, in: app)
                     opened(row)
-                } label: { SessionRowView(row: row) }
+                } label: { SessionRowView(row: row, named: true) }
                 .buttonStyle(.plain)
             }
             if !hits.isEmpty { heading("Messages") }
             ForEach(hits, id: \.thread) { hit in
                 if let row = app.sessions.rows.first(where: { $0.id == hit.thread }) {
-                    Button { state.select(hit) } label: { result(row, hit: hit) }
+                    Button { state.select(hit) } label: {
+                        SessionRowView(
+                            row: row, selected: state.visit == hit,
+                            hit: (snippet(hit, row: row), rowTime(at: hit.at, clock: .now)))
+                    }
                         .buttonStyle(.plain)
                 }
             }
@@ -32,32 +36,15 @@ struct SearchResults: View {
 
     private func heading(_ title: String) -> some View {
         Text(title).ui(13, .medium, look).foregroundStyle(look.palette.mute)
-            .padding(.horizontal, 18).padding(.vertical, 8).accessibilityAddTraits(.isHeader)
-    }
-
-    private func result(_ row: SessionRow, hit: MessageHit) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            BirdView(bird: row.bird, mood: .idle, size: 42)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(row.title).lineLimit(1).ui(16, .medium, look)
-                    Spacer(minLength: 4)
-                    Text(Clock.since(hit.at)).ui(12, .regular, look).foregroundStyle(look.palette.mute)
-                }
-                Text(snippet(hit, row: row)).font(.system(size: 14)).lineLimit(3)
-                    .multilineTextAlignment(.leading)
-            }
-        }
-        .foregroundStyle(look.palette.foreground)
-        .padding(.horizontal, 16).padding(.vertical, 10).contentShape(.rect)
+            .padding(.horizontal, 20).padding(.vertical, 8).accessibilityAddTraits(.isHeader)
     }
 
     private func snippet(_ hit: MessageHit, row: SessionRow) -> AttributedString {
-        var text = AttributedString(searchSender(hit.who, row: row, in: app.sessions) + " · ")
-        text.foregroundColor = look.palette.mute
+        var text = AttributedString()
+        if hit.who != "owner", hit.who != "reply" { text += AttributedString(name(of: hit.who, in: app.sessions) + ": ") }
         for part in hit.parts {
             var segment = AttributedString(part.text)
-            segment.foregroundColor = part.marked ? look.palette.foreground : look.palette.mute
+            if part.marked { segment.foregroundColor = look.palette.foreground }
             if part.marked { segment.inlinePresentationIntent = .stronglyEmphasized }
             text.append(segment)
         }
@@ -81,10 +68,7 @@ struct SearchResults: View {
     }
 }
 
-func searchSender(_ who: String, row: SessionRow, in sessions: Sessions) -> String {
-    switch who {
-    case "owner": "You"
-    case "reply": row.title
-    default: sessions.personas.first { $0.id == who }?.name ?? who
-    }
+/// The bot `who` in a group.
+func name(of who: String, in sessions: Sessions) -> String {
+    sessions.personas.first { $0.id == who }?.name ?? who
 }

@@ -186,8 +186,7 @@ impl Desk {
         for link in self.files.clicked() {
             cx.open_url(&link);
         }
-        let mut jobs = self.bird_jobs();
-        self.context_bird(&mut jobs);
+        let jobs = self.bird_jobs();
         let secs = self.started.elapsed().as_secs_f32();
         changed |= self
             .birds
