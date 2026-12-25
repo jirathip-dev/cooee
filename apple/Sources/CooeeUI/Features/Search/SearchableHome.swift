@@ -126,7 +126,7 @@ struct SearchableHome<Content: View>: View {
         let prompt = scope.map { "Find in \($0)" } ?? "Search"
         return HStack(spacing: 9) {
             Image(systemName: "magnifyingglass").foregroundStyle(look.palette.mute)
-            TextField(prompt, text: Binding(get: { state.query }, set: state.edit))
+            TextField(prompt, text: Binding(get: { state.query }, set: { state.edit($0) }))
                 .textFieldStyle(.plain).focused($typing).autocorrectionDisabled()
                 .submitLabel(.search).onSubmit { typing = false }
                 .accessibilityLabel(prompt)
