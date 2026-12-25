@@ -39,7 +39,6 @@ final class HomeSearch {
     /// the last of several fast changes.
     @ObservationIgnored var source: (@MainActor () -> (SearchService?, offline: Bool))?
     @ObservationIgnored private(set) var running: Task<Void, Never>?
-    @ObservationIgnored private var drafts: [String: (String, [Attachment])] = [:]
 
     var words: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -81,7 +80,6 @@ final class HomeSearch {
 
     func disconnect() {
         dismiss()
-        drafts.removeAll()
     }
 
     func matchingNames(_ rows: [SessionRow]) -> [SessionRow] {
@@ -127,23 +125,9 @@ final class HomeSearch {
         revision &+= 1
     }
 
-    /// Retain unsent text and files when opening another conversation from a search.
+    /// Opens `row`'s chat at its end, in place of what was found.
     func showLatest(_ row: SessionRow, in app: AppModel) {
-        guard app.sessions.rows.contains(where: { $0.id == row.id }) else { dismiss(); return }
-        if app.chat?.id != row.id {
-            if let chat = app.chat, !chat.draft.isEmpty || !chat.attached.isEmpty {
-                drafts[chat.id] = (chat.draft, chat.attached)
-            }
-            app.open(row)
-        }
-        restoreDraft(app.chat)
+        if app.sessions.rows.contains(where: { $0.id == row.id }) { app.open(row) }
         dismiss()
-    }
-
-    func restoreDraft(_ chat: ChatModel?) {
-        guard let chat, chat.draft.isEmpty, chat.attached.isEmpty,
-            let draft = drafts.removeValue(forKey: chat.id) else { return }
-        chat.draft = draft.0
-        chat.attached = draft.1
     }
 }

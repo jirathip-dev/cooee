@@ -115,14 +115,16 @@ public struct ChatView: View {
 
     private var threadContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if chat.rows.isEmpty && cue == .ready && chat.pending == nil && chat.kept == nil {
+            if chat.rows.isEmpty && cue == .ready && chat.pending == nil && chat.kept.isEmpty {
                 Text(chat.isGroup ? "Say hello to everyone." : "Ask anything, or poke me.").ui(15, .regular, look)
                     .foregroundStyle(look.palette.mute).frame(maxWidth: .infinity)
             }
             ForEach(chat.rows) { row in ChatRowView(chat: chat, row: row).id(row.id) }
             if let pending = chat.pending { YouBubble(text: pending, files: []).opacity(0.6) }
-            if let kept = chat.kept {
-                KeptBubble(text: kept.text, files: kept.files.map(\.name)) { Task { await chat.resend() } }
+            ForEach(chat.kept) { kept in
+                KeptBubble(
+                    text: kept.text, files: kept.files.map(\.name),
+                    retry: { Task { await chat.resend(kept) } }, drop: { chat.forget(kept) })
             }
             Color.clear.frame(height: 1).id("end")
         }

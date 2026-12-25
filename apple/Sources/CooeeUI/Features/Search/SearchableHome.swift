@@ -41,10 +41,7 @@ struct SearchShortcuts: ViewModifier {
                     .frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
                 }
             }
-            .onChange(of: app.chat?.id) {
-                state.dismiss()
-                state.restoreDraft(app.chat)
-            }
+            .onChange(of: app.chat?.id) { state.dismiss() }
             .onChange(of: app.sessions.rows.map(\.id)) {
                 if let id = state.visit?.thread ?? state.scope, !app.sessions.rows.contains(where: { $0.id == id }) {
                     state.dismiss()

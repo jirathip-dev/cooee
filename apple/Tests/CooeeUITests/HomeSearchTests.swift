@@ -122,6 +122,5 @@ private actor DelayedLookup: SearchService {
     app.unpair()
     #expect(app.search.query.isEmpty && !app.search.visible)
     app.open(a)
-    app.search.restoreDraft(app.chat)
     #expect(app.chat?.draft.isEmpty == true)
 }

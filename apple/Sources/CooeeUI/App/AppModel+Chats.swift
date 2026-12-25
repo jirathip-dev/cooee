@@ -20,8 +20,9 @@ extension AppModel {
         }
     }
 
-    /// Opens `row`'s chat.
+    /// Opens `row`'s chat. The one already open stays as it is, with its call.
     public func open(_ row: SessionRow) {
+        guard chat?.id != row.id else { return }
         chat?.close()
         chat = chat(of: row)
     }
@@ -49,6 +50,7 @@ extension AppModel {
     public func openPendingChat() {
         guard let next = pendingChat else { return }
         pendingChat = nil
+        guard chat?.id != next.id else { return }
         chat?.close()
         chat = next
     }

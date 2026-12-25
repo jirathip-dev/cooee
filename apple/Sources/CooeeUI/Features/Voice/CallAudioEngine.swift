@@ -56,7 +56,7 @@ public actor LiveCallAudioEngine: CallAudioService {
     private let validateInputFormat: @Sendable (AVAudioFormat) throws -> AVAudioFormat
 
     internal var continuation: AsyncStream<CallSignal>.Continuation?
-    private var engine: AVAudioEngine?
+    internal private(set) var engine: AVAudioEngine?
     private var player: CallAudioPlayer?
     private var resampler = AudioResampler()
     internal var gate: VoiceGateHandle?
@@ -75,6 +75,9 @@ public actor LiveCallAudioEngine: CallAudioService {
     private var speakTask: Task<Void, Never>?
     private var sessionTask: Task<Void, Never>?
     private var ingestTask: Task<Void, Never>?
+    internal var interrupted = false
+    internal var rebuilding = false
+    internal var deviceWatch: NSObjectProtocol?
     private var audioContinuation: AsyncStream<[Float]>.Continuation?
 
     public init(
@@ -102,6 +105,7 @@ public actor LiveCallAudioEngine: CallAudioService {
     }
 
     internal func hasActiveEngine() -> Bool { engine != nil }
+    internal func hasRunningEngine() -> Bool { engine?.isRunning == true }
 
     public func start(turns: TurnsConfig, speaker: Bool) async throws -> AsyncStream<CallSignal> {
         startToken &+= 1
@@ -172,15 +176,10 @@ public actor LiveCallAudioEngine: CallAudioService {
         }
         gate?.reset()
         clearCaptureBuffers(keepingCapacity: true)
-        guard let eng = engine else { try startEngineGraph(cont: cont); return }
-        guard !eng.isRunning else { return }
-        do {
-            eng.prepare()
-            try eng.start()
-        } catch {
-            tearDownEngineGraph()
-            try startEngineGraph(cont: cont)
-        }
+        interrupted = false
+        guard engine?.isRunning != true else { return }
+        // The audio device may have changed meanwhile, so the graph is built again for the one there is now.
+        try restartEngineGraph(cont: cont)
     }
 
     private func forwardNotice(
@@ -214,6 +213,11 @@ public actor LiveCallAudioEngine: CallAudioService {
         capturing = false
     }
 
+    internal func restartEngineGraph(cont: AsyncStream<CallSignal>.Continuation) throws {
+        tearDownEngineGraph()
+        try startEngineGraph(cont: cont)
+    }
+
     private func startEngineGraph(cont: AsyncStream<CallSignal>.Continuation) throws {
         let eng = AVAudioEngine()
         let input = eng.inputNode
@@ -239,6 +243,7 @@ public actor LiveCallAudioEngine: CallAudioService {
         }
         engine = eng
         player = outPlayer
+        followDevice(of: eng)
     }
 
     private func validatedTapFormat(for input: AVAudioInputNode) throws -> AVAudioFormat {
@@ -252,6 +257,7 @@ public actor LiveCallAudioEngine: CallAudioService {
     }
 
     private func tearDownEngineGraph() {
+        forgetDevice()
         audioContinuation?.finish(); audioContinuation = nil
         ingestTask?.cancel(); ingestTask = nil
         player?.hush()
@@ -264,6 +270,7 @@ public actor LiveCallAudioEngine: CallAudioService {
     }
 
     private func handleInterrupted() {
+        interrupted = true
         playingOutput = false
         replyPlaying = false
         clearCaptureBuffers(keepingCapacity: true)
@@ -297,7 +304,7 @@ public actor LiveCallAudioEngine: CallAudioService {
         speakTask?.cancel(); speakTask = nil
         sessionTask?.cancel(); sessionTask = nil
         continuation?.finish(); continuation = nil
-        muted = false; playingOutput = false; replyPlaying = false
+        muted = false; playingOutput = false; replyPlaying = false; interrupted = false
         tearDownEngineGraph()
         gate = nil
         clearCaptureBuffers(keepingCapacity: false)
@@ -321,14 +328,14 @@ public actor LiveCallAudioEngine: CallAudioService {
     public func setPlaying(_ playing: Bool) async { replyPlaying = playing }
 
     public func speak(_ line: SpokenLine) async throws {
-        guard let player, let token = activeToken, isCurrentSession(token) else { return }
+        guard player != nil, let token = activeToken, isCurrentSession(token) else { return }
         playingOutput = true
         defer { if startToken == token { playingOutput = false } }
         for try await chunk in synthesizer.synthesize(line) {
             if Task.isCancelled || !isCurrentSession(token) { break }
-            player.schedule(chunk)
+            player?.schedule(chunk)
         }
-        if !Task.isCancelled && isCurrentSession(token) { await player.waitUntilDrained() }
+        if !Task.isCancelled && isCurrentSession(token) { await player?.waitUntilDrained() }
     }
 
     public func hush() async {

@@ -219,19 +219,19 @@ final class FakeService: ChatService, @unchecked Sendable {
     #expect(chat.rows.last == .you(Mark(item: 50, given: []), text: "thanks", files: []))
 }
 
-@MainActor @Test func aFailedSendKeepsItsAttachmentsAndKeyOnResend() async {
+@MainActor @Test func aFailedSendKeepsItsAttachmentsAndKeyOnResend() async throws {
     let service = FakeService()
     service.fails = true
     let file = CooeeFFI.Attachment(name: "deck.pdf", data: Data([1, 2, 3]))
     let chat = ChatModel(id: "t-x", title: "X", persona: nil, service: service)
     chat.attached = [file]
     await chat.submit()
-    #expect(chat.kept?.text == "" && chat.kept?.files == [file] && chat.problem != nil)
-    let firstKey = chat.kept?.randomId
+    #expect(chat.kept.first?.text == "" && chat.kept.first?.files == [file] && chat.problem != nil)
+    let kept = try #require(chat.kept.first)
     service.fails = false
-    await chat.resend()
-    #expect(chat.kept == nil && chat.problem == nil && service.sentRecords.count == 2)
-    #expect(service.sentRecords[1].randomId == firstKey)
+    await chat.resend(kept)
+    #expect(chat.kept.isEmpty && chat.problem == nil && service.sentRecords.count == 2)
+    #expect(service.sentRecords[1].randomId == kept.randomId)
     #expect(service.sentRecords[1].files == [file])
 }
 
@@ -408,7 +408,7 @@ final class FakeService: ChatService, @unchecked Sendable {
     #expect(service.pickedModels[0].model == "claude-sonnet-4")
     // The thread's saved effort is kept: `/model` sends no effort rather than resetting it.
     #expect(service.pickedModels[0].effort == nil)
-    #expect(chat.draft.isEmpty && chat.problem == nil && chat.kept == nil)
+    #expect(chat.draft.isEmpty && chat.problem == nil && chat.kept.isEmpty)
     #expect(chat.persona?.model == "claude-sonnet-4")
     #expect(chat.commands[2].detail == "Switch the model · claude-sonnet-4")
     #expect(chat.items.contains { $0.id == 60 })
@@ -434,7 +434,7 @@ final class FakeService: ChatService, @unchecked Sendable {
     service.pickModelFails = true
     chat.draft = "/model bogus"
     await chat.submit()
-    #expect(chat.draft == "/model bogus" && chat.kept == nil && chat.problem != nil)
+    #expect(chat.draft == "/model bogus" && chat.kept.isEmpty && chat.problem != nil)
 
     // `/stop` invokes stop() without sending literal text.
     service.pickModelFails = false

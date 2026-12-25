@@ -150,6 +150,7 @@ final class FakeVoiceNoteService: VoiceNoteService, @unchecked Sendable {
     var transcript = "Quick status update"
     var transcribeError: Error?
     var transcribed: [Data] = []
+    var whileTranscribing: (@Sendable () async -> Void)?
     var audioBytes = Data("m4a-bytes".utf8)
     var durationSeconds: UInt32 = 5
     var playedBytes: [Data] = []
@@ -182,6 +183,7 @@ final class FakeVoiceNoteService: VoiceNoteService, @unchecked Sendable {
 
     func transcribe(m4aData: Data, locale: Locale) async throws -> String {
         transcribed.append(m4aData)
+        await whileTranscribing?()
         if let transcribeError { throw transcribeError }
         return transcript
     }

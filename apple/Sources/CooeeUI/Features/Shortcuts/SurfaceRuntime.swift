@@ -1,6 +1,19 @@
 import CooeeFFI
 import Foundation
 
+/// Why a message from Siri, Shortcuts or a notification didn't go.
+public enum SurfaceError: Error, Equatable, CustomLocalizedStringResourceConvertible {
+    case unpaired, goneChat, otherBot
+
+    public var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .unpaired: "Cooee isn’t connected to a server. Open Cooee to connect it."
+        case .goneChat: "That chat isn’t there any more. Nothing was sent."
+        case .otherBot: "That chat is with another bot. Nothing was sent."
+        }
+    }
+}
+
 /// Injectable cache & client factory for App Intents and the Share Extension so tests run without Keychain or network.
 public final class SurfaceRuntime: @unchecked Sendable {
     public static let shared = SurfaceRuntime()

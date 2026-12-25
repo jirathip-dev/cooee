@@ -91,6 +91,20 @@ public struct PushPayload: Sendable, Equatable {
         return nil
     }
 
+    /// What tells the owner that `answer` didn't arrive. A tap opens its chat, where a reply waits to be sent again.
+    public static func missed(_ answer: PushAnswer) -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "Not sent"
+        content.threadIdentifier = answer.thread
+        content.sound = .default
+        switch answer.action {
+        case .reply(let text): content.body = "“\(text)” is kept in the chat. Tap to send it again."
+        case .say(let text): content.body = "“\(text)” didn’t reach the bot. Tap to answer in the chat."
+        case .allow, .deny: content.body = "Your answer didn’t reach the bot. Tap to answer in the chat."
+        }
+        return content
+    }
+
     private static func parseItem(_ raw: Any?) -> UInt64? {
         if let value = raw as? UInt64 { return value }
         if let value = raw as? Int, value >= 0 { return UInt64(value) }

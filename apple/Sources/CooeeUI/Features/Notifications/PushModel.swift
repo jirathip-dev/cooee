@@ -10,7 +10,11 @@ public final class PushModel {
     public var status: String?
 
     @ObservationIgnored private var apnsToken: String?
-    @ObservationIgnored internal var service: PushService?
+    @ObservationIgnored private var activityToken: String?
+    @ObservationIgnored internal private(set) var service: PushService?
+    @ObservationIgnored private var moving: Task<Void, Never>?
+    /// Told when the server changes: the app ends the Live Activity of the one it left.
+    @ObservationIgnored public var onMoved: (() -> Void)?
     /// Asks the system for permission; the app sets it.
     @ObservationIgnored public var onRequest: (() async -> Void)?
     @ObservationIgnored public var onEnabledChange: ((Bool) -> Void)?
@@ -18,6 +22,24 @@ public final class PushModel {
     internal init(service: PushService?) {
         self.service = service
     }
+
+    /// Moves this device's notifications off the server being left and on to `next`, which has never seen its tokens.
+    internal func move(to next: PushService?) {
+        let left = service
+        let before = moving
+        service = next
+        endpoints = []
+        onMoved?()
+        moving = Task {
+            await before?.value
+            if let left, let token = apnsToken { _ = try? await left.unregisterApns(token: token, env: Self.defaultEnv) }
+            guard next != nil else { return }
+            if enabled, let token = apnsToken { await register(token: token) }
+            if let token = activityToken { await registerActivity(token: token, activity: nil) }
+        }
+    }
+
+    internal func settled() async { await moving?.value }
 
     /// Registers this device's APNs hex token with the hub (`POST /push/apns`).
     public func register(token: String, env: ApnsEnvironment? = PushModel.defaultEnv) async {
@@ -55,6 +77,7 @@ public final class PushModel {
     public func registerActivity(
         token: String, activity: String?, env: ApnsEnvironment? = PushModel.defaultEnv
     ) async {
+        if activity == nil { activityToken = token }
         guard let service else { return }
         _ = try? await service.registerActivity(token: token, activity: activity, env: env)
     }

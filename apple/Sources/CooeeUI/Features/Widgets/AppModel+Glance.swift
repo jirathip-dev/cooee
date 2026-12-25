@@ -6,6 +6,7 @@ extension AppModel {
     /// Writes the latest glance, personas, and recent threads to `glanceFolder` (the App Group container in the app)
     /// so Widgets, Live Activities, App Intents, and the Share Extension stay fresh.
     public func syncGlanceCache() async -> GlanceCache {
+        let generation = serviceGeneration
         let now = UInt64(Date.now.timeIntervalSince1970 * 1000)
         let snapshot: CachedSnapshot
         if let overview = try? await (service as? GlanceService)?.glance() {
@@ -26,11 +27,17 @@ extension AppModel {
         }
         let host = service?.serverURL?.host() ?? ""
         let cache = GlanceCache(glance: snapshot, personas: personas, threads: threads, host: host)
-        if let glanceFolder {
-            try? cache.write(GlanceCache.file(in: glanceFolder))
-            WidgetCenter.shared.reloadAllTimelines()
-        }
+        if serviceGeneration == generation { store(cache) }
         return cache
+    }
+
+    /// Empties the cache: widgets, Siri and Share must not show or send to a server that was left.
+    func forgetGlance() { store(GlanceCache()) }
+
+    private func store(_ cache: GlanceCache) {
+        guard let glanceFolder else { return }
+        try? cache.write(GlanceCache.file(in: glanceFolder))
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func derivedSnapshot(now: UInt64) -> CachedSnapshot {

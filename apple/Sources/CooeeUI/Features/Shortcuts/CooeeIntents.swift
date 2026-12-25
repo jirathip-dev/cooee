@@ -166,8 +166,9 @@ public struct SendToThreadIntent: AppIntent {
 
     public func perform() async throws -> some IntentResult {
         let runtime = SurfaceRuntime.shared
+        guard let stored = runtime.server() else { throw SurfaceError.unpaired }
         let cache = runtime.cached()
-        let row = cache?.place(of: persona.id, named: thread?.id)
+        let row = try (cache ?? GlanceCache()).place(of: persona.id, named: thread?.id)
         let parts = row.map { [$0.title, $0.thread == thread?.id ? "" : "the latest thread"] } ?? ["a new chat"]
         let place = parts.filter { !$0.isEmpty }.joined(separator: " · ")
         let bird = SurfaceActivity.bird(for: persona.id, in: cache?.personas ?? [])
@@ -180,7 +181,6 @@ public struct SendToThreadIntent: AppIntent {
         ) {
             SendSnippetView(bird: bird, personaName: whoName, place: place, text: words)
         }
-        guard let stored = runtime.server() else { return .result() }
         let service = try runtime.service(for: stored)
         let cachedPersona = cache?.personas.first { $0.id == persona.id }
         try await Self.deliver(

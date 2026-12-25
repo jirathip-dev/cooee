@@ -1,22 +1,9 @@
 // One open chat (`@Observable`): its page, its stream folded in as it arrives, the turn and its queue, the
 // composer's draft, and the owner's moves (send or queue, stop, send now / edit / remove, answer a card). A send
-// that fails keeps its text as the unsent bubble.
+// that fails keeps its text as an unsent bubble.
 import CooeeFFI
 import Foundation
 import Observation
-
-/// A message that didn't go, kept with its files and idempotency key to send again.
-public struct KeptMessage: Equatable, Sendable {
-    public let text: String
-    public let files: [Attachment]
-    public let randomId: String
-
-    public init(text: String, files: [Attachment] = [], randomId: String) {
-        self.text = text
-        self.files = files
-        self.randomId = randomId
-    }
-}
 
 @MainActor @Observable
 public final class ChatModel: Identifiable {
@@ -29,11 +16,7 @@ public final class ChatModel: Identifiable {
     /// Why the last message got no reply.
     public internal(set) var failure: ChatFailure?
     public internal(set) var pending: String?
-    /// The message that didn't go, kept with its files and key to send again.
-    public var kept: KeptMessage?
-    public var draft = ""
-    /// Files picked to go with the next message.
-    public var attached: [Attachment] = []
+    public let unsent: Unsent
     private(set) var felt: Felt?
     /// The file shown over the chat.
     var opened: OpenFile?
@@ -73,6 +56,7 @@ public final class ChatModel: Identifiable {
         title: String,
         persona: PersonaCard?,
         service: ChatService?,
+        unsent: Unsent? = nil,
         deviceKey: @escaping KeyProvider = { try DeviceKeychain(server: $0).key() },
         call: CallModel = CallModel(),
         voiceNote: VoiceNoteModel = VoiceNoteModel(),
@@ -83,9 +67,12 @@ public final class ChatModel: Identifiable {
         self.persona = persona
         self.service = service
         self.deviceKey = deviceKey
+        let unsent = unsent ?? Unsent()
+        self.unsent = unsent
         self.call = call
         self.voiceNote = voiceNote
         self.dictation = dictation
+        voiceNote.onLeft = { unsent.attach($0) }
         self.call.canStartCapture = { [weak self] in
             guard let self else { return false }
             return !self.dictation.isCapturing && !self.voiceNote.isCapturing
@@ -99,6 +86,18 @@ public final class ChatModel: Identifiable {
             return !self.call.isCapturing && !self.dictation.isCapturing
         }
     }
+
+    public var draft: String {
+        get { unsent.draft }
+        set { unsent.draft = newValue }
+    }
+
+    public var attached: [Attachment] {
+        get { unsent.attached }
+        set { unsent.attached = newValue }
+    }
+
+    public var kept: [KeptMessage] { unsent.kept }
 
     /// The chat's rows, the streaming reply last.
     public var rows: [ChatRow] {

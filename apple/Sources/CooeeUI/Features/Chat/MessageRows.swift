@@ -18,6 +18,7 @@ internal struct KeptBubble: View {
     let text: String
     let files: [String]
     let retry: () -> Void
+    let drop: () -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
@@ -27,6 +28,10 @@ internal struct KeptBubble: View {
                     .ui(13, .medium, look).foregroundStyle(look.palette.red)
             }
             .buttonStyle(.plain)
+        }
+        .contextMenu {
+            Button("Send again", systemImage: "arrow.up", action: retry)
+            Button("Delete", systemImage: "trash", role: .destructive, action: drop)
         }
     }
 }

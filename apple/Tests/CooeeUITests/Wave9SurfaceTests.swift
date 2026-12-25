@@ -13,7 +13,7 @@ import UserNotifications
 
 // MARK: - Recording Surface Service Stub
 
-private final class RecordingSurfaceService: GlanceService, PushService, @unchecked Sendable {
+final class RecordingSurfaceService: GlanceService, PushService, @unchecked Sendable {
     private let base = FixtureService()
     private let lock = NSLock()
     private var _answers: [(thread: String, item: UInt64, option: String, value: String?)] = []
@@ -71,6 +71,7 @@ private final class RecordingSurfaceService: GlanceService, PushService, @unchec
     func passkeyChallenge() async throws -> Challenge { try await base.passkeyChallenge() }
     func registerPasskey(passkey: NewPasskey) async throws { try await base.registerPasskey(passkey: passkey) }
     func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {
+        if failSend { throw NSError(domain: "test", code: 500) }
         lock.withLock { _answers.append((thread, item, option, value)) }
         try await base.answer(thread: thread, item: item, option: option, value: value, passkey: passkey)
     }
@@ -136,9 +137,11 @@ private final class RecordingSurfaceService: GlanceService, PushService, @unchec
     #expect(order.contains("chief"))
     #expect(Set(order).count == loaded.personas.count)
 
-    // place(of:named:) locates an explicit thread ID first, falling back to latest thread for persona.
-    #expect(loaded.place(of: "analyst")?.thread == "t-analyst")
-    #expect(loaded.place(of: "missing", named: "t-researcher")?.thread == "t-researcher")
+    // A named thread must be the persona's own; none is its latest.
+    #expect(try loaded.place(of: "analyst", named: nil)?.thread == "t-analyst")
+    #expect(try loaded.place(of: "researcher", named: "t-researcher")?.thread == "t-researcher")
+    #expect(throws: SurfaceError.otherBot) { try loaded.place(of: "analyst", named: "t-researcher") }
+    #expect(throws: SurfaceError.goneChat) { try loaded.place(of: "analyst", named: "t-gone") }
 
     // Since formatting
     #expect(Since.clock(1_000, 126_000) == "2:05")
@@ -431,7 +434,7 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
     #expect(service.stops == ["t-analyst"])
 
     // SendToThreadIntent.deliver posts into the persona's existing thread.
-    let targetRow = cache.place(of: "analyst")
+    let targetRow = cache.latest(of: "analyst")
     try await SendToThreadIntent.deliver(
         service: service, to: targetRow, personaId: "analyst", agent: "claude", text: "Run the weekly rollup"
     )

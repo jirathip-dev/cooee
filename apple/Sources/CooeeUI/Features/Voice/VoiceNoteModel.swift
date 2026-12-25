@@ -40,6 +40,9 @@ public final class VoiceNoteModel {
     @ObservationIgnored internal let service: VoiceNoteService
     @ObservationIgnored private let locale: Locale
     @ObservationIgnored internal var canStartCapture: (@MainActor () -> Bool)?
+    /// Takes a recording left without a transcript when its chat closed.
+    @ObservationIgnored internal var onLeft: ((VoiceNoteAudio) -> Void)?
+    @ObservationIgnored private var left = false
     @ObservationIgnored private var clockTask: Task<Void, Never>?
     @ObservationIgnored internal var audioCache: VoiceNoteCache
     @ObservationIgnored private var holdGeneration: UInt64 = 0
@@ -148,13 +151,15 @@ public final class VoiceNoteModel {
         await service.cancelRecording()
     }
 
-    /// Synchronously cancels any active recording or playback, drops kept audio, and tears down audio asynchronously
-    /// (used on chat close).
+    /// Synchronously cancels any active recording or playback, and tears down audio asynchronously (used on chat
+    /// close). A finished recording still goes where it was headed; one without a transcript goes to `onLeft`.
     public func close() {
-        let wasRecording = isCapturing
+        let wasRecording = isRecording
+        left = true
+        if case .untranscribed(let note) = phase { onLeft?(note.audio) }
         let wasPlaying = playingFile != nil || pausedFile != nil
         holdGestureActive = false; error = nil
-        resetHoldState()
+        if phase != .transcribing { resetHoldState() }
         playbackGeneration &+= 1; playingFile = nil; pausedFile = nil; playbackProgress = 0
         audioCache.clear()
         guard wasRecording || wasPlaying else { return }
@@ -209,7 +214,7 @@ public final class VoiceNoteModel {
 
     private func enterHoldingState() -> UInt64 {
         holdGeneration &+= 1
-        recorderStarted = false; error = nil
+        recorderStarted = false; left = false; error = nil
         tenths = 0; level = 0; bars = []; dragOffset = .zero
         playbackGeneration &+= 1
         playingFile = nil; pausedFile = nil; playbackProgress = 0
@@ -289,6 +294,7 @@ public final class VoiceNoteModel {
             if transcript.isEmpty { throw TranscribeError.emptyAudio }
         } catch {
             guard holdGeneration == gen else { return }
+            guard !left else { settle(.idle); onLeft?(audio); return }
             settle(.untranscribed(UntranscribedNote(audio: audio, goal: goal)))
             self.error = error.localizedDescription
             return

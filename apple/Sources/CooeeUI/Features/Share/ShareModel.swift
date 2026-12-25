@@ -79,7 +79,7 @@ public final class ShareModel {
     public var recipients: [CachedPersona] { cache?.shareOrder ?? [] }
 
     public func destination(for persona: CachedPersona) -> CachedGlanceRow? {
-        cache?.place(of: persona.id)
+        cache?.latest(of: persona.id)
     }
 
     public func load() {
@@ -111,7 +111,7 @@ public final class ShareModel {
         guard let persona = picked, let stored = server, !sending else { return }
         sending = true
         deliveryFailed = false
-        let target = cache?.place(of: persona.id)
+        let target = cache?.latest(of: persona.id)
         let (text, files) = item.message(note)
         let runtime = self.runtime
         let task = Task {

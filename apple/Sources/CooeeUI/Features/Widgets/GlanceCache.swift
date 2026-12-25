@@ -224,9 +224,13 @@ public struct GlanceCache: Codable, Sendable, Equatable {
         threads.filter { $0.persona == persona }.max { $0.since < $1.since }
     }
 
-    /// Where a send to `persona` lands: the named thread, else its latest, else `nil` for a new chat.
-    public func place(of persona: String, named thread: String? = nil) -> CachedGlanceRow? {
-        thread.flatMap { id in threads.first { $0.thread == id } } ?? latest(of: persona)
+    /// Where a send to `persona` lands: the named thread, else its latest, else `nil` for a new chat. A named thread
+    /// that is gone or another bot's is refused, so a message never reaches a bot that wasn't named.
+    public func place(of persona: String, named thread: String?) throws -> CachedGlanceRow? {
+        guard let thread else { return latest(of: persona) }
+        guard let row = threads.first(where: { $0.thread == thread }) else { throw SurfaceError.goneChat }
+        guard row.persona == persona else { throw SurfaceError.otherBot }
+        return row
     }
 
     /// Personas ordered for the share sheet: those with a chat newest first, then the rest in order.

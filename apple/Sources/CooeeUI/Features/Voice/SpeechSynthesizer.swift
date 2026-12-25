@@ -246,7 +246,8 @@ public final class CallAudioPlayer: @unchecked Sendable {
         node.scheduleBuffer(buffer) { [weak self] in
             self?.bufferCompleted(generation: gen)
         }
-        if !node.isPlaying { node.play() }
+        // A node of a stopped engine can't play; `hush()` clears what waits when the engine is built again.
+        if !node.isPlaying, node.engine?.isRunning == true { node.play() }
     }
 
     /// Immediately silences playback for barge-in (< 20 ms).

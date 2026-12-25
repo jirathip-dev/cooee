@@ -9,9 +9,6 @@ import UserNotifications
 internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate,
     @unchecked Sendable
 {
-    @MainActor internal static weak var activeApp: AppModel?
-    @MainActor private static var pendingToken: String?
-    @MainActor private static var pendingAnswers: [PushAnswer] = []
     private static let disabledKey = "cooee.notifications.disabled"
 
     @MainActor internal static var notificationsDisabled: Bool {
@@ -19,22 +16,16 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         set { UserDefaults.standard.set(newValue, forKey: disabledKey) }
     }
 
-    @MainActor internal static func attach(app: AppModel) {
-        activeApp = app
-        if let token = pendingToken {
-            pendingToken = nil
-            Task { await app.push.register(token: token) }
+    /// Shows `content` as a notification of the app's own.
+    internal static func tell(_ content: UNNotificationContent) async {
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    @MainActor internal static func endActivities() {
+        Task {
+            for activity in Activity<CooeeActivity>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
         }
-        if !pendingAnswers.isEmpty {
-            let queued = pendingAnswers
-            pendingAnswers = []
-            Task {
-                for answer in queued {
-                    await app.handlePushAnswer(answer)
-                }
-            }
-        }
-        startActivityTokenObservers(app: app)
     }
 
     @MainActor internal static func requestAuthorization() async {
@@ -50,6 +41,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         setupNotifications()
+        Self.followActivityTokens(of: Launch.shared.push)
         return true
     }
 
@@ -59,11 +51,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in
             guard !Self.notificationsDisabled else { return }
-            if let app = Self.activeApp {
-                await app.push.register(token: hex)
-            } else {
-                Self.pendingToken = hex
-            }
+            await Launch.shared.push.register(token: hex)
         }
     }
 
@@ -71,7 +59,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
         Task { @MainActor in
-            Self.activeApp?.push.status = error.localizedDescription
+            Launch.shared.push.status = error.localizedDescription
         }
     }
 
@@ -80,7 +68,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         let payload = PushPayload(content: notification.request.content)
-        let activeThread = await MainActor.run { Self.activeApp?.chat?.id }
+        let activeThread = await MainActor.run { Launch.shared.chat?.id }
         return PushPayload.presentationOptions(for: payload, activeThread: activeThread)
     }
 
@@ -99,14 +87,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         case .openThread(let thread):
             await MainActor.run { SurfaceRouter.open(.thread(thread)) }
         case .answer(let answer):
-            let app = await MainActor.run { () -> AppModel? in
-                if let app = Self.activeApp { return app }
-                Self.pendingAnswers.append(answer)
-                return nil
-            }
-            if let app {
-                await app.handlePushAnswer(answer)
-            }
+            await Launch.shared.handlePushAnswer(answer)
         }
     }
 
@@ -125,7 +106,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
             identifier: "approval", actions: [allow, deny, say], intentIdentifiers: [])
 
         let reply = UNTextInputNotificationAction(
-            identifier: "reply", title: "Reply", options: [],
+            identifier: "reply", title: "Reply", options: [.authenticationRequired],
             textInputButtonTitle: "Send", textInputPlaceholder: "Message…")
         let replyCategory = UNNotificationCategory(
             identifier: "reply", actions: [reply], intentIdentifiers: [])
@@ -142,23 +123,21 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
 
     @MainActor private static var activityTasks: [Task<Void, Never>] = []
 
-    @MainActor private static func startActivityTokenObservers(app: AppModel) {
-        for task in activityTasks { task.cancel() }
-        activityTasks.removeAll()
-        activityTasks.append(Task { @MainActor [weak app] in
+    @MainActor private static func followActivityTokens(of push: PushModel) {
+        activityTasks.append(Task { @MainActor in
             for await tokenData in Activity<CooeeActivity>.pushToStartTokenUpdates {
                 let hex = tokenData.map { String(format: "%02x", $0) }.joined()
-                await app?.push.registerActivity(token: hex, activity: nil)
+                await push.registerActivity(token: hex, activity: nil)
             }
         })
-        activityTasks.append(Task { @MainActor [weak app] in
+        activityTasks.append(Task { @MainActor in
             for await activity in Activity<CooeeActivity>.activityUpdates {
                 let activityId = activity.id
                 let updates = activity.pushTokenUpdates
-                Self.activityTasks.append(Task { @MainActor [weak app] in
+                Self.activityTasks.append(Task { @MainActor in
                     for await tokenData in updates {
                         let hex = tokenData.map { String(format: "%02x", $0) }.joined()
-                        await app?.push.registerActivity(token: hex, activity: activityId)
+                        await push.registerActivity(token: hex, activity: activityId)
                     }
                 })
             }

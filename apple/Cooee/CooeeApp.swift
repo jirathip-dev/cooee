@@ -12,7 +12,7 @@ import UIKit
 internal struct CooeeApp: App {
     @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
 
-    @State private var app = Launch.app()
+    @State private var app = Launch.shared
 
     internal init() {
         CooeeShortcuts.updateAppShortcutParameters()
@@ -21,23 +21,22 @@ internal struct CooeeApp: App {
     internal var body: some Scene {
         WindowGroup {
             RootView(app: app)
-                .task { await startApp() }
+                .task {
+                    AppIconLive.apply(app.icon.choice)
+                    await Launch.open(app)
+                }
+                .onChange(of: app.chat?.call.isCapturing == true) { _, calling in
+                    UIApplication.shared.isIdleTimerDisabled = calling
+                }
         }
-    }
-
-    @MainActor private func startApp() async {
-        app.push.enabled = !PushDelegate.notificationsDisabled
-        app.icon.onChange = { AppIconLive.apply($0) }
-        app.push.onRequest = { await PushDelegate.requestAuthorization() }
-        app.push.onEnabledChange = { PushDelegate.notificationsDisabled = !$0 }
-        AppIconLive.apply(app.icon.choice)
-        PushDelegate.attach(app: app)
-        await Launch.open(app)
     }
 }
 
 @MainActor
 internal enum Launch {
+    /// The one app, there before any window: a notification's answer can start the app in the background.
+    internal static let shared = app()
+
     internal static let arguments = ProcessInfo.processInfo.arguments
 
     internal static func value(_ flag: String) -> String? {
@@ -46,7 +45,7 @@ internal enum Launch {
         return next.hasPrefix("-") ? nil : next
     }
 
-    internal static func app() -> AppModel {
+    private static func app() -> AppModel {
         ServerKeychain.purgeLegacyDefaults()
         let app = AppModel.launch(
             arguments: arguments,
@@ -55,6 +54,12 @@ internal enum Launch {
             device: device
         )
         app.glanceFolder = GlanceCache.sharedFolder
+        app.icon.onChange = { AppIconLive.apply($0) }
+        app.onMissedAnswer = { await PushDelegate.tell($0) }
+        app.push.enabled = !PushDelegate.notificationsDisabled
+        app.push.onRequest = { await PushDelegate.requestAuthorization() }
+        app.push.onEnabledChange = { PushDelegate.notificationsDisabled = !$0 }
+        app.push.onMoved = { PushDelegate.endActivities() }
         return app
     }
 

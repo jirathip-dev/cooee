@@ -53,7 +53,7 @@ private func turn(_ state: String) -> TurnState {
     service.fails = true
     chat.draft = "again"
     await chat.submit()
-    #expect(chat.felt?.feel == .failed && chat.kept != nil)
+    #expect(chat.felt?.feel == .failed && !chat.kept.isEmpty)
 }
 
 @MainActor @Test func droppedFilesGoWithTheNextMessage() async {

@@ -4,7 +4,7 @@ import Foundation
 
 extension ChatModel {
     /// Sends the draft, runs a slash command (`/model <model>`, `/stop`), or queues behind the turn while the agent
-    /// works; a send failure keeps the message as the unsent bubble.
+    /// works; a send failure keeps the message as an unsent bubble.
     public func submit() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attached.isEmpty else { return }
@@ -47,11 +47,16 @@ extension ChatModel {
         }
     }
 
-    /// Sends the kept message again with its original attachments and key.
-    public func resend() async {
-        guard let message = kept else { return }
-        kept = nil
+    /// Sends a kept message again with its original attachments and key.
+    public func resend(_ message: KeptMessage) async {
+        guard unsent.take(message) else { return }
         await deliver(message)
+    }
+
+    /// Drops a kept message.
+    public func forget(_ message: KeptMessage) {
+        feel(.picked)
+        unsent.take(message)
     }
 
     private func deliver(_ message: KeptMessage) async {
@@ -73,7 +78,7 @@ extension ChatModel {
             dictation.error = nil
             voiceNote.error = nil
         } catch {
-            kept = message
+            unsent.keep(message)
             problem = error.localizedDescription
             feel(.failed)
         }
@@ -214,8 +219,7 @@ extension ChatModel {
 
     /// Attaches a stopped voice note to the composer and fills the draft with its transcript.
     public func attachVoiceNote(transcript: String, audio: VoiceNoteAudio) {
-        let file = Attachment(name: audio.filename, data: audio.data)
-        attached.append(file)
+        unsent.attach(audio)
         if !transcript.isEmpty {
             draft = draft.isEmpty ? transcript : "\(draft)\n\(transcript)"
         }

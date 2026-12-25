@@ -3,6 +3,7 @@
 import CooeeFFI
 import Foundation
 import Observation
+import UserNotifications
 
 @MainActor @Observable
 public final class AppModel {
@@ -39,12 +40,14 @@ public final class AppModel {
     @ObservationIgnored internal private(set) var service: ChatService? {
         didSet {
             search.disconnect()
-            push.service = service as? PushService
+            push.move(to: service as? PushService)
         }
     }
     /// Where `refresh()` caches Home for widgets; nil, the default, writes nothing. The app sets the App Group folder.
     @ObservationIgnored public var glanceFolder: URL?
     @ObservationIgnored public var pairingTransport: PairingTransport = LivePairingTransport()
+    /// Shows a notification for an answer from another one that didn't arrive; the app sets it.
+    @ObservationIgnored public var onMissedAnswer: ((UNNotificationContent) async -> Void)?
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
     @ObservationIgnored private var subscription: Subscription?
     @ObservationIgnored private var listening: Task<Void, Never>?
@@ -52,6 +55,7 @@ public final class AppModel {
         didSet { hasLoadedHome = false }
     }
     @ObservationIgnored var pendingChat: ChatModel?
+    @ObservationIgnored private var unsent: [String: Unsent] = [:]
     @ObservationIgnored private var panelModels: [String: PersonaPanelModel] = [:]
 
     /// Whether a server is set up (or `-fixtures` demo mode); not whether it answers.
@@ -123,6 +127,8 @@ public final class AppModel {
         newChat = nil
         showNewGroup = false
         showPanel = false
+        unsent.removeAll()
+        forgetGlance()
     }
 
     public func openSettings(_ section: SettingsSection = .look) {
@@ -157,8 +163,16 @@ public final class AppModel {
 
     internal var hasHomeSubscription: Bool { subscription != nil }
 
+    /// What the owner wrote in `thread` and hasn't sent.
+    func unsent(in thread: String) -> Unsent {
+        if let known = unsent[thread] { return known }
+        let fresh = Unsent()
+        unsent[thread] = fresh
+        return fresh
+    }
+
     internal func makeChat(id: String, title: String, persona: PersonaCard?, service: ChatService?) -> ChatModel {
-        let model = ChatModel(id: id, title: title, persona: persona, service: service)
+        let model = ChatModel(id: id, title: title, persona: persona, service: service, unsent: unsent(in: id))
         seat(model)
         let generation = serviceGeneration
         // A late 401 from a chat on a server since replaced (re-paired or unpaired) must not clear the new pairing.
