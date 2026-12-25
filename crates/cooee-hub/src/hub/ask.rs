@@ -253,7 +253,7 @@ impl Hub {
         });
         match open {
             Some(x) => self.send_after(&x, message, rid, &[], by, None).map(|_| x),
-            None => self.seat(target, (message, rid), |r| {
+            None => self.seat(target, (message, rid, &[]), |r| {
                 id.clone_into(&mut r.asked_by);
                 format!("{}\n\n{by}", r.instructions.trim_end())
                     .trim_start()

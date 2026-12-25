@@ -7,15 +7,14 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Chat, Config, Shed, ShedError, Store, StoreError,
-    agents::AUTO,
+    Body, Config, Shed, ShedError, Store, StoreError,
     api::StreamEvent,
     logins::LoginError,
     shed_proto::{TerminalInfo, flow},
 };
 
-use super::glance::summary;
 use super::live::Live;
+use super::stored::stored;
 use super::{areas::Areas, home};
 use crate::push::Push;
 
@@ -129,22 +128,7 @@ impl Hub {
             config,
             ..
         } = seed;
-        let (mut threads, mut terminals) = (BTreeMap::new(), HashMap::new());
-        for id in store.ids()? {
-            let mut meta = store.load(&id)?;
-            let default = ["", "System default"].contains(&meta.account.as_str());
-            if default {
-                let signs_in = providers.for_agent(&meta.agent).is_some();
-                if signs_in { AUTO } else { "" }.clone_into(&mut meta.account);
-            }
-            let terminal = meta.terminal.clone();
-            let (items, unseen) = store.glance(&id, meta.read.unwrap_or(0))?;
-            let mut live = Live::new(meta, Chat::default());
-            live.unloaded = Some(summary(&live.meta, &items, unseen));
-            let live = Arc::new(Mutex::new(live));
-            terminals.insert(terminal, Arc::clone(&live));
-            threads.insert(id, live);
-        }
+        let (threads, terminals) = stored(&store, &providers)?;
         let (turns, next) = mpsc::channel();
         let (texts, unsent) = mpsc::channel();
         let hub = Arc::new(Self {

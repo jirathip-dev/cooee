@@ -121,21 +121,27 @@ impl Hub {
         random_id: &str,
         recipe: &Recipe,
     ) -> Result<String, HubError> {
-        self.start_in(agent, folder, (text, random_id), recipe)
+        self.start_in(agent, folder, (text, random_id, &[]), recipe)
     }
 
-    fn start_in(
+    pub(super) fn start_in(
         &self,
         agent: &str,
         folder: &Path,
-        (text, random_id): (&str, &str),
+        (text, random_id, files): (&str, &str, &[Upload]),
         recipe: &Recipe,
     ) -> Result<String, HubError> {
         self.shed.hello()?;
         let (id, fresh) = self.admit(agent, folder, text, random_id, recipe)?;
+        let files = if files.is_empty() {
+            Vec::new()
+        } else {
+            self.keep(&id, files)?
+        };
         let first = Queued {
             text: text.to_owned(),
             random_id: random_id.to_owned(),
+            files,
             ..Queued::default()
         };
         self.connect(&id, (fresh, false), first, recipe)?;

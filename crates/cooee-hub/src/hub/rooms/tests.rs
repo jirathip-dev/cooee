@@ -1,11 +1,11 @@
 use std::fs;
 
 use cooee_core::api::StreamEvent;
-use cooee_core::shed_proto::{ApprovalOption, EventKind, Reported};
+use cooee_core::shed_proto::{ApprovalOption, EventKind};
 use cooee_core::{Body, Reason, RoomTurn, Thread};
 use serde_json::json;
 
-use super::super::tests::{ask, event, hub, scratch};
+use super::super::tests::{ask, event, hub, scratch, state};
 use super::super::*;
 
 #[test]
@@ -192,13 +192,6 @@ fn a_bot_that_fails_says_why_and_the_next_one_goes_on() {
     let asked = json!({ "id": 1, "at": 1, "kind": "you", "text": "hi", "random_id": "r" });
     fs::write(threads.join("s1.jsonl"), format!("{asked}\n")).unwrap();
     let hub = hub(&dir);
-    let state = |state: &str, note: Option<&str>| {
-        EventKind::State(Box::new(Reported {
-            state: state.to_owned(),
-            note: note.map(str::to_owned),
-            ..Reported::default()
-        }))
-    };
     hub.apply(event("s1", 1, state("working", None)));
     hub.apply(event("s1", 2, state("error", Some("the network dropped"))));
     let slice = hub.slice("room", None, 50, 0).unwrap();
@@ -247,7 +240,8 @@ fn only_a_stop_cancels_a_members_session_as_it_starts() {
     )
     .unwrap();
     let hub = hub(&dir);
-    hub.started("room", "ada", Ok("s1".to_owned())).unwrap();
+    hub.started("room", ("ada", 0), Ok("s1".to_owned()))
+        .unwrap();
     assert_eq!(seated(&hub), "s1");
 
     fs::write(
@@ -257,7 +251,10 @@ fn only_a_stop_cancels_a_members_session_as_it_starts() {
     .unwrap();
     let hub = self::hub(&dir);
     hub.cancel("room").unwrap();
-    let cancelled = hub.started("room", "ada", Ok("s1".to_owned()));
+    let cancelled = hub.started("room", ("ada", 0), Ok("s1".to_owned()));
     assert!(matches!(cancelled, Err(HubError::Shed(_))), "{cancelled:?}");
-    hub.started("room", "ada", Ok("s1".to_owned())).unwrap();
+    hub.started("room", ("ada", 0), Ok("s1".to_owned()))
+        .unwrap();
 }
+
+mod turn;

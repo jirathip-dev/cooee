@@ -200,7 +200,11 @@ impl Chat {
                 i.body,
                 Body::Approval {
                     chosen: None,
-                    card: Card { request: None, .. },
+                    card: Card {
+                        request: None,
+                        form: None,
+                        ..
+                    },
                     ..
                 }
             )

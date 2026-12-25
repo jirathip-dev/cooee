@@ -1,8 +1,8 @@
 use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
-use cooee_core::{Body, Calls as _, Change, Item, Queued, ShedError, Via, routines::Mark};
+use cooee_core::{Body, Calls as _, Change, Item, Queued, ShedError, shed_proto::Reported};
 
-use crate::hub::{Hub, HubError, Upload, live::Live, lock, now, refused};
+use crate::hub::{Hub, HubError, live::Live, lock, now, refused};
 
 impl Hub {
     pub(in crate::hub) fn deliver(
@@ -12,9 +12,11 @@ impl Hub {
         before: &str,
     ) -> Result<Item, HubError> {
         let start = cooee_core::clock::instant();
-        let (terminal, ended, handover, prompt, dir) = {
+        let (terminal, was, handover, prompt, dir) = {
             let mut l = lock(live);
-            l.sending.push(q.random_id.clone());
+            if !l.sending.contains(&q.random_id) {
+                l.sending.push(q.random_id.clone());
+            }
             let handover = l.meta.handover.clone();
             let before = if !before.trim().is_empty() {
                 before
@@ -24,17 +26,16 @@ impl Hub {
                 crate::hub::ask::OWNER_NOTE
             };
             let prompt = self.compose(&l, &q, before);
-            let ended = l.chat.turn.state == "ended";
             (
                 l.meta.terminal.clone(),
-                ended,
+                l.chat.turn.state.clone(),
                 handover,
                 prompt,
                 self.files.join(&l.meta.id),
             )
         };
         let files = q.files.iter().map(|f| dir.join(f));
-        let sent = self.prompt(&terminal, ended, (prompt.trim(), files));
+        let sent = self.prompt(&terminal, &was, (prompt.trim(), files));
         let mut l = lock(live);
         l.sending.retain(|r| *r != q.random_id);
         let mismatch = match &sent {
@@ -80,6 +81,7 @@ impl Hub {
             self.save(live)?;
         }
         live.sent = Some(start);
+        self.unlist(live, &q.random_id)?;
         if let Some(card) = q
             .denied
             .or(q.acted)
@@ -106,10 +108,10 @@ impl Hub {
     pub(in crate::hub) fn prompt(
         &self,
         terminal: &str,
-        ended: bool,
+        was: &str,
         (prompt, files): (&str, impl Iterator<Item = PathBuf>),
     ) -> Result<(), HubError> {
-        let got = ended.then(|| self.shed.get(terminal));
+        let got = (was == "ended").then(|| self.shed.get(terminal));
         match got {
             Some(Err(e)) if e.code() == Some(cooee_core::shed_proto::ErrorCode::NoSuchTerminal) => {
                 return Err(e.into());
@@ -137,79 +139,14 @@ impl Hub {
                 })?;
             attachments.push(handle);
         }
-        Ok(self.shed.prompt_with(terminal, prompt, attachments)?)
-    }
-
-    /// Queues the owner's message, sent `via` voice or typed, for when the turn ends (between turns it goes at once); once per `random_id`.
-    pub fn queue(
-        &self,
-        id: &str,
-        text: &str,
-        random_id: &str,
-        files: &[Upload],
-        via: Option<Via>,
-    ) -> Result<Vec<Queued>, HubError> {
-        let live = self.live(id)?;
-        if self.mentioned(&live, text, random_id, files)?.is_some() {
-            return Ok(lock(&live).meta.queue.clone());
+        let sent = self.shed.prompt_with(terminal, prompt, attachments);
+        if sent.is_err() && !matches!(was, "working" | "blocked") {
+            let idle = Reported {
+                state: "done".to_owned(),
+                ..Reported::default()
+            };
+            self.shed.state(terminal, &idle).ok();
         }
-        self.queue_as(id, (text, random_id), files, (None, via))
-    }
-
-    /// [`Hub::queue`] by `routine` (#75) when given, not the owner, sent `via` voice or typed.
-    pub fn queue_as(
-        &self,
-        id: &str,
-        (text, random_id): (&str, &str),
-        files: &[Upload],
-        (routine, via): (Option<Mark>, Option<Via>),
-    ) -> Result<Vec<Queued>, HubError> {
-        self.enqueue(id, random_id, |l| {
-            Ok(Queued {
-                routine,
-                via,
-                ..self.take(l, text, random_id, files)?
-            })
-        })
-    }
-
-    pub(in crate::hub) fn enqueue(
-        &self,
-        id: &str,
-        random_id: &str,
-        make: impl FnOnce(&Live) -> Result<Queued, HubError>,
-    ) -> Result<Vec<Queued>, HubError> {
-        let live = self.live(id)?;
-        let mut l = lock(&live);
-        let have = l.meta.queue.iter().any(|q| q.random_id == random_id);
-        if have || Self::sent(&l, random_id).is_some() {
-            return Ok(l.meta.queue.clone());
-        }
-        let q = make(&l)?;
-        l.meta.queue.push(q);
-        self.queued(&mut l)?;
-        let next = self.drain(&mut l)?;
-        drop(l);
-        self.send_next(&live, next)?;
-        Ok(lock(&live).meta.queue.clone())
-    }
-
-    /// Takes queued message `random_id` out of the queue; with `now`, sends it into the turn in progress (steers).
-    pub fn unqueue(&self, id: &str, random_id: &str, now: bool) -> Result<Vec<Queued>, HubError> {
-        let live = self.live(id)?;
-        let mut l = lock(&live);
-        let Some(at) = l.meta.queue.iter().position(|q| q.random_id == random_id) else {
-            return Err(HubError::Refused(
-                "that message isn't queued any more".to_owned(),
-            ));
-        };
-        let q = l.meta.queue.remove(at);
-        if !now {
-            self.unacted(&mut l, &q)?;
-        }
-        self.queued(&mut l)?;
-        drop(l);
-        self.send_next(&live, now.then_some(q))?;
-        Ok(lock(&live).meta.queue.clone())
+        Ok(sent?)
     }
 }

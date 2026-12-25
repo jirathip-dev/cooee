@@ -113,7 +113,7 @@ impl Hub {
                 return Err(refused(format!("say what to hand to {}", to.name())));
             }
             None => self
-                .seat(to.id(), (text, &rid), |r| {
+                .seat(to.id(), (text, &rid, &[]), |r| {
                     from.clone_into(&mut r.handed_by);
                     format!("{}\n\n{before}", r.instructions.trim_end())
                         .trim()

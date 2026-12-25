@@ -27,33 +27,20 @@ impl Hub {
             l.publish(self, vec![Change::Item(tapped.clone())])?;
             (l.meta.terminal.clone(), tapped)
         };
-        let sent = match &tapped.body {
-            Body::Approval { card, .. }
-                if matches!(
-                    card.form.as_deref(),
-                    Some(
-                        "mcp"
-                            | "skill"
-                            | "memory"
-                            | "routine"
-                            | "secret"
-                            | "tool"
-                            | "change"
-                            | "keep"
-                    )
-                ) =>
-            {
-                Ok(self.proposal_answer(id, item, option, value))
-            }
-            Body::Approval { card, .. }
-                if card.form.as_deref() == Some(super::fallback::FALLBACK) =>
-            {
-                Ok(super::fallback::waited(option))
-            }
-            Body::Approval { card, .. } if card.form.as_deref() == Some("persona") => {
-                Ok(self.persona_answer(id, item, option))
-            }
-            _ => return self.shed_approve(&live, &terminal, tapped, option),
+        let form = match &tapped.body {
+            Body::Approval { card, .. } => card.form.as_deref(),
+            _ => None,
+        };
+        let sent = match form {
+            None => return self.shed_approve(&live, &terminal, tapped, option),
+            Some(
+                "mcp" | "skill" | "memory" | "routine" | "secret" | "tool" | "change" | "keep",
+            ) => Ok(self.proposal_answer(id, item, option, value)),
+            Some(super::fallback::FALLBACK) => Ok(super::fallback::waited(option)),
+            Some("persona") => Ok(self.persona_answer(id, item, option)),
+            Some(other) => Err(HubError::Refused(format!(
+                "this version can't answer a {other} card"
+            ))),
         };
         self.settle_answer(&live, item, option, sent)
     }
@@ -243,7 +230,7 @@ impl Hub {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{hub, scratch, seed};
-    use cooee_core::Body;
+    use super::*;
 
     fn note(item: &cooee_core::Item) -> &str {
         match &item.body {
@@ -275,5 +262,18 @@ mod tests {
         hub.pick("t", "", Some("")).unwrap();
         let (meta, _) = hub.thread("t").unwrap();
         assert_eq!((meta.model.as_str(), meta.effort.as_str()), ("", ""));
+    }
+
+    #[test]
+    fn a_card_this_version_doesnt_know_is_refused_and_stays_open() {
+        let dir = scratch("card-unknown");
+        let card = serde_json::json!({ "id": 1, "at": 1, "kind": "approval", "tool": "Buy it", "form": "purchase",
+            "options": [{ "id": "approve", "name": "approve", "kind": "" }] });
+        seed(&dir, "t", &format!("{card}\n"));
+        let hub = hub(&dir);
+        let answer = hub.approve("t", 1, "approve", None, "me");
+        assert!(matches!(&answer, Err(HubError::Refused(why)) if why.contains("purchase")));
+        let items = hub.slice("t", None, 10, 0).unwrap().items;
+        assert!(items[0].waits(), "{items:?}");
     }
 }

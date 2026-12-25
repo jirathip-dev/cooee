@@ -1,0 +1,131 @@
+use std::{fs, path::Path};
+
+use cooee_core::shed_proto::{ErrorCode, Method, RpcError};
+use serde_json::{Value, json};
+
+use super::super::super::tests::{followed, hub, scratch};
+use super::super::super::*;
+
+fn stored(dir: &Path, id: &str, extra: &Value, lines: &[Value]) {
+    let mut thread =
+        json!({ "id": id, "title": id, "messages": [], "terminal": format!("cooee-{id}") });
+    let extra = extra.as_object().unwrap().clone();
+    thread.as_object_mut().unwrap().extend(extra);
+    let meta = json!({ "format": 1, "thread": thread });
+    let threads = dir.join("data/threads");
+    fs::write(threads.join(format!("{id}.json")), meta.to_string()).unwrap();
+    let lines: Vec<String> = lines.iter().map(|l| l.to_string() + "\n").collect();
+    fs::write(threads.join(format!("{id}.jsonl")), lines.concat()).unwrap();
+}
+
+fn group(dir: &Path, lines: &[Value]) {
+    let room = json!({ "kind": "room", "asked_at": now() - 9 * 60_000,
+        "members": [{ "persona": "ada", "session": "s1" }, { "persona": "bo" }, { "persona": "cy" }],
+        "round": [{ "member": "ada", "reason": "round" }] });
+    stored(dir, "room", &room, lines);
+}
+
+fn option(id: &str, kind: &str) -> Value {
+    json!({ "id": id, "name": id, "kind": kind })
+}
+
+fn ask(id: u64, at: u64) -> Value {
+    json!({ "id": id, "at": at, "seq": id, "kind": "approval", "tool": "Edit src/lib.rs",
+        "options": [option("allow", "allow_once"), option("reject", "reject_once")] })
+}
+
+fn member(dir: &Path, lines: &[Value]) {
+    stored(
+        dir,
+        "s1",
+        &json!({ "room": "room", "profile": "ada" }),
+        lines,
+    );
+}
+
+#[test]
+fn a_file_sent_to_a_group_reaches_the_bot_and_a_failed_send_is_heard_again() {
+    let dir = scratch("room-files");
+    let you = json!({ "id": 1, "at": 1, "speaker": "owner", "kind": "you", "text": "what is this?",
+        "random_id": "r", "files": ["17-0-cat.png"] });
+    group(&dir, &[you]);
+    member(&dir, &[]);
+    fs::create_dir_all(dir.join("data/files/room")).unwrap();
+    fs::write(dir.join("data/files/room/17-0-cat.png"), "meow").unwrap();
+    let (hub, server) = followed("cooee-s1", &dir);
+    server.answer(Method::Upload, json!({ "handle": "h1", "size": 4 }));
+    server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "down"));
+    let heard = || hub.thread("room").unwrap().0.members[0].heard;
+    hub.take_turn("room").unwrap();
+    assert_eq!(heard(), 0);
+
+    let live = hub.live("room").unwrap();
+    let ada = cooee_core::RoomTurn::new("ada".into(), cooee_core::Reason::Round);
+    lock(&live).meta.round = vec![ada];
+    server.answer(Method::Send, json!({}));
+    hub.take_turn("room").unwrap();
+    assert!(heard() >= 1);
+    let seen = server.seen();
+    let last = |method| seen.iter().rfind(|(m, _)| *m == method).unwrap().1.clone();
+    assert_eq!(last(Method::Upload)["file"], "cat.png");
+    let sent = last(Method::Send);
+    let said = "[Owner]: what is this?\\n(attached: cat.png)";
+    assert!(sent["text"].as_str().unwrap().contains(said), "{sent}");
+    assert_eq!(sent["attachments"], json!(["h1"]));
+}
+
+#[test]
+fn a_question_open_before_a_restart_still_blocks_its_group() {
+    let dir = scratch("room-asks-restart");
+    group(&dir, &[]);
+    let you = json!({ "id": 2, "at": 2, "kind": "you", "text": "go", "random_id": "r" });
+    member(&dir, &[ask(1, 1), you, ask(3, now() - 8 * 60_000)]);
+    let hub = hub(&dir);
+    let state = |hub: &Hub| {
+        hub.list()
+            .into_iter()
+            .find(|r| r.id == "room")
+            .unwrap()
+            .state
+    };
+    assert_eq!(state(&hub), "blocked");
+    let asks = hub.slice("room", None, 50, 0).unwrap().asks;
+    assert_eq!(asks.len(), 1, "an earlier turn's question is over");
+    assert_eq!((asks[0].member.as_str(), asks[0].item.id), ("ada", 3));
+    hub.watch(now() + 10 * 60_000);
+    assert_eq!(hub.thread("room").unwrap().0.round.len(), 1);
+
+    hub.member("room", "ada", true, None).ok();
+    assert_eq!(hub.slice("room", None, 50, 0).unwrap().asks.len(), 0);
+    let live = hub.live("room").unwrap();
+    let l = lock(&live);
+    assert_eq!(l.asks.paused, 0);
+    assert!(
+        l.meta.asked_at >= now() - 2 * 60_000,
+        "the wait moved the deadline"
+    );
+}
+
+#[test]
+fn a_bot_taken_out_while_it_starts_has_its_new_session_closed() {
+    let dir = scratch("room-left-starting");
+    group(&dir, &[]);
+    member(&dir, &[]);
+    let (hub, server) = followed("cooee-s1", &dir);
+    server.answer(Method::Kill, json!({}));
+    hub.started("room", ("gone", 0), Ok("s1".to_owned()))
+        .unwrap();
+    assert!(hub.thread("s1").unwrap().0.closed);
+}
+
+#[test]
+fn a_chat_that_cant_be_read_is_left_out_and_the_rest_open() {
+    let dir = scratch("unreadable");
+    group(&dir, &[]);
+    member(&dir, &[]);
+    fs::write(dir.join("data/threads/broken.json"), "{ not json").unwrap();
+    let hub = hub(&dir);
+    assert!(hub.thread("room").is_ok() && hub.thread("s1").is_ok());
+    assert!(matches!(hub.thread("broken"), Err(HubError::NoThread(_))));
+    assert!(dir.join("data/threads/broken.json").exists());
+}

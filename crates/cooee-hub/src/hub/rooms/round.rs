@@ -1,15 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use cooee_core::{
-    Body, Change, Failure, Item, Reason, RoomTurn, Turn, agents, api::StreamEvent,
-    shed_proto::ErrorCode,
-};
+use cooee_core::{Body, Change, Item, Reason, RoomTurn, agents, api::StreamEvent};
 
 use super::{
-    DEADLINE, OWNER, OpenAsks, PASS, TURNS, WIND_DOWN, addresses_owner, display, named, refused,
-    seated, stop, unheard,
+    DEADLINE, OWNER, OpenAsks, PASS, TURNS, addresses_owner, display, named, refused, seated, stop,
 };
-use crate::hub::{Hub, HubError, Recipe, Upload, live::Live, lock, now};
+use crate::hub::{Hub, HubError, Upload, live::Live, lock, now};
 
 const GO_ON: &str = "Send a message to go on.";
 
@@ -69,103 +65,6 @@ impl Hub {
         Ok(item)
     }
 
-    pub(in crate::hub) fn take_turn(&self, room: &str) -> Result<(), HubError> {
-        let live = self.live(room)?;
-        let (persona, session, prompt, random_id) = {
-            let mut l = lock(&live);
-            let Some(turn) = l.meta.round.first().cloned() else {
-                if l.meta.taken > 0 {
-                    l.meta.taken = 0;
-                    self.save(&l)?;
-                    l.emit(stop("done"));
-                }
-                return Ok(());
-            };
-            let (persona, reason) = (turn.member, turn.reason);
-            l.meta.taken = l.meta.taken.saturating_add(1);
-            let last_turn = usize::from(l.meta.taken) >= TURNS;
-            l.doing.clear();
-            l.emit(StreamEvent::RoomTurn(RoomTurn::new(
-                persona.clone(),
-                reason,
-            )));
-            let names = agents::list(self.config_dir(), &self.data);
-            let name = |s: &str| display(&names, s);
-            let last = l.chat.items.last().map_or(0, |i| i.id);
-            let Live { meta, chat, .. } = &mut *l;
-            let others = meta.members.iter().filter(|m| m.persona != persona);
-            let others: Vec<String> = others.map(|m| name(&m.persona)).collect();
-            let m = meta.members.iter_mut().find(|m| m.persona == persona);
-            let m = m.ok_or_else(|| refused(format!("{persona} left")))?;
-            let lines = unheard(&chat.items, m.heard, &persona, &names);
-            m.heard = last;
-            let mut prompt = lines.join("\n\n");
-            if last_turn {
-                prompt = format!("{prompt}\n\n{WIND_DOWN}");
-            }
-            let who = (name(&persona), others.join(", "));
-            let out = (persona.clone(), m.session.clone(), (who, prompt));
-            self.store.save(meta)?;
-            (out.0, out.1, out.2, format!("{room}-{persona}-{last}"))
-        };
-        let ((me, others), prompt) = prompt;
-        let start_fresh = || {
-            let intro = format!(
-                "You are {me}, a member of a room with the owner and {others}. Write @ and a member's name to give \
-                 them the next turn. Reply exactly {PASS} when you have nothing to add.\n\n{prompt}"
-            );
-            self.seat(&persona, (&intro, &random_id), |r| {
-                room.clone_into(&mut r.room);
-            })
-        };
-        let started = if session.is_empty() {
-            start_fresh()
-        } else {
-            match self.send(&session, &prompt, &random_id, &[], None) {
-                Err(HubError::Shed(e)) if e.code() == Some(ErrorCode::NoSuchTerminal) => {
-                    start_fresh()
-                }
-                reply => reply.map(|_| session),
-            }
-        };
-        self.started(room, &persona, started)
-    }
-
-    pub(in crate::hub) fn started(
-        &self,
-        room: &str,
-        persona: &str,
-        started: Result<String, HubError>,
-    ) -> Result<(), HubError> {
-        let live = self.live(room)?;
-        let mut l = lock(&live);
-        let stopped = std::mem::take(&mut l.stopped_starting);
-        match started {
-            Ok(session) => {
-                if let Some(m) = l.meta.members.iter_mut().find(|m| m.persona == persona) {
-                    m.session.clone_from(&session);
-                }
-                self.save(&l)?;
-                drop(l);
-                if stopped {
-                    self.cancel(&session)
-                } else {
-                    Ok(())
-                }
-            }
-            Err(e) => {
-                drop(l);
-                let turn = Turn {
-                    state: "unconnected".to_owned(),
-                    note: Some(e.to_string()),
-                    ..Turn::default()
-                };
-                let why = Failure::of(&turn, &[]).map(|f| f.why);
-                self.failed(room, persona, &why.unwrap_or_default())
-            }
-        }
-    }
-
     pub(in crate::hub) fn failed(
         &self,
         room: &str,
@@ -184,24 +83,6 @@ impl Hub {
         l.publish(self, vec![Change::Item(item)])?;
         drop(l);
         self.replied(room, persona, None)
-    }
-
-    pub(in crate::hub) fn seat(
-        &self,
-        persona: &str,
-        (prompt, random_id): (&str, &str),
-        seat: impl FnOnce(&mut Recipe),
-    ) -> Result<String, HubError> {
-        let starter = self
-            .areas
-            .rooms
-            .starter
-            .get()
-            .ok_or_else(|| refused("no starter"))?;
-        let (agent, folder, mut recipe) = starter(self, persona)?;
-        seat(&mut recipe);
-        self.place(&folder)
-            .and_then(|folder| self.start(&agent, &folder, prompt, random_id, &recipe))
     }
 
     pub(in crate::hub) fn replied(

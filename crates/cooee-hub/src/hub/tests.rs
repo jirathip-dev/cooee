@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use cooee_core::shed_proto::{ApprovalOption, Event, EventKind};
+use cooee_core::shed_proto::{ApprovalOption, Event, EventKind, Method, Reported};
 use cooee_core::{Config, Shed, api::StreamEvent};
 use serde_json::json;
 use tokio::sync::broadcast;
@@ -87,4 +87,25 @@ pub(super) fn ask(
         call,
         parent_call: None,
     }
+}
+
+pub(super) fn followed(name: &str, dir: &Path) -> (Arc<Hub>, shed_client::fake::Server) {
+    let server = shed_client::fake::Server::start().unwrap();
+    let terminal = json!({ "name": name, "labels": {}, "cwd": "/", "cmd": [], "keep": false, "state": "running",
+        "reported": { "state": "done" }, "flow": { "state": "running", "since": 0, "row": "" } });
+    server.answer(Method::Get, terminal.clone());
+    server.answer(Method::State, terminal);
+    let hub = hub_on(dir, server.socket().parent().unwrap());
+    while !server.seen().iter().any(|(m, _)| *m == Method::Events) {
+        std::thread::yield_now();
+    }
+    (hub, server)
+}
+
+pub(super) fn state(state: &str, note: Option<&str>) -> EventKind {
+    EventKind::State(Box::new(Reported {
+        state: state.to_owned(),
+        note: note.map(str::to_owned),
+        ..Reported::default()
+    }))
 }

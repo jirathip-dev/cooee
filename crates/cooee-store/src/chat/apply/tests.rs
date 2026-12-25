@@ -109,15 +109,25 @@ fn session_events_carry_capabilities_effort_and_policy_while_leaving_unknown_abs
 }
 
 #[test]
-fn shed_s_answer_goes_to_the_newest_open_approval_not_a_stale_one() {
+fn shed_s_answer_goes_to_its_newest_open_approval_not_a_stale_one_or_cooees_own() {
     let mut chat = Chat::default();
     let stale = chat.push(1, 0, approval()).id;
     chat.end(2, 0, Some("cancelled"));
     let now = chat.push(3, 0, approval()).id;
+    let mut own = approval();
+    if let Body::Approval { card, .. } = &mut own {
+        card.form = Some("skill".to_owned());
+    }
+    let own = chat.push(4, 0, own).id;
     chat.approved(1, "yes".to_owned());
     let chosen = |id: u64| match &chat.items.iter().find(|i| i.id == id).unwrap().body {
         Body::Approval { chosen, .. } => chosen.clone(),
         _ => unreachable!(),
     };
     assert_eq!((chosen(stale), chosen(now)), (None, Some("yes".to_owned())));
+    assert_eq!(
+        chosen(own),
+        None,
+        "cooee's own card is not shed's to answer"
+    );
 }

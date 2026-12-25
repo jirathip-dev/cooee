@@ -1,27 +1,25 @@
 use std::{path::PathBuf, sync::OnceLock};
 
 use cooee_core::{
-    Body, Item, Kind, Member, Thread,
+    Kind, Member, Thread,
     agents::{self, Agent, Notify},
-    api::{RoomAsk, RoomStop, StreamEvent},
+    api::{RoomStop, StreamEvent},
     mention_key, mentions,
 };
 
 use super::{Hub, HubError, Recipe, lock, now};
 use crate::push::{Level, Note};
 
+mod asks;
 mod round;
+mod turn;
+
+pub(super) use asks::{OpenAsks, waits_in_room};
 
 fn stop(reason: &str) -> StreamEvent {
     StreamEvent::RoomStop(RoomStop {
         reason: reason.to_owned(),
     })
-}
-
-#[derive(Debug, Default)]
-pub(super) struct OpenAsks {
-    pub(super) open: Vec<RoomAsk>,
-    pub(super) paused: u64,
 }
 
 /// How a room member's session starts, given its persona: its agent, folder and recipe.
@@ -60,19 +58,6 @@ fn named(text: &str, members: &[Member], names: &[Agent]) -> Vec<String> {
 
 fn addresses_owner(text: &str) -> bool {
     mentions(text).any(|(_, w)| w == "you" || w == OWNER)
-}
-
-fn unheard(items: &[Item], heard: u64, persona: &str, names: &[Agent]) -> Vec<String> {
-    items
-        .iter()
-        .filter(|i| i.id > heard && i.speaker != persona)
-        .filter_map(|i| match &i.body {
-            Body::You { text, .. } | Body::Agent { text, .. } => {
-                Some(format!("[{}]: {text}", display(names, &i.speaker)))
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 fn display(names: &[Agent], id: &str) -> String {
@@ -144,44 +129,6 @@ impl Hub {
         let note = Note::new(room, (key, &name, line), item);
         if self.lets(persona, &note) {
             self.push.send(&note.in_room(room, &name, item));
-        }
-    }
-
-    pub(super) fn room_ask(&self, meta: &Thread, item: Item) {
-        let Ok(room) = self.live(&meta.room) else {
-            return;
-        };
-        let mut l = lock(&room);
-        let open = matches!(&item.body, Body::Approval { tapped: None, chosen: None, card, .. } if card.line.is_none());
-        let (was, before) = (l.turn().state, l.asks.open.len());
-        l.asks
-            .open
-            .retain(|a| a.session != meta.id || a.item.id != item.id);
-        let ask = RoomAsk {
-            member: meta.profile.clone(),
-            session: meta.id.clone(),
-            item,
-        };
-        l.emit(StreamEvent::RoomAsk(ask.clone()));
-        let at = now();
-        if open {
-            l.asks.open.push(ask);
-            l.asks.paused = if l.asks.paused == 0 {
-                at
-            } else {
-                l.asks.paused
-            };
-        } else if l.asks.open.is_empty() && l.asks.paused > 0 {
-            l.meta.asked_at += at.saturating_sub(l.asks.paused);
-            l.asks.paused = 0;
-            if let Err(e) = self.save(&l) {
-                cooee_core::note!("cooee: room {}: {e}", l.meta.id);
-            }
-        }
-        let turn = l.turn();
-        if turn.state != was || l.asks.open.len() != before {
-            l.emit(StreamEvent::State(turn));
-            self.relist(&l);
         }
     }
 
@@ -260,6 +207,7 @@ impl Hub {
         let at = l.meta.members.iter().position(|m| m.persona == persona);
         let mut gone = String::new();
         let had_turn = l.taking().is_some_and(|t| t.member == persona);
+        let was = l.turn().state;
         match (at, remove) {
             (Some(_), true) if l.meta.members.len() <= FEWEST => {
                 return Err(refused(format!("A group needs at least {FEWEST} bots.")));
@@ -268,6 +216,7 @@ impl Hub {
                 gone = l.meta.members.remove(at).session;
                 l.meta.round.retain(|t| t.member != persona);
                 l.asks.open.retain(|a| a.member != persona);
+                l.go_on_once_answered(now());
             }
             (None, false) if l.meta.members.len() >= MEMBERS => {
                 return Err(refused(format!("A group has at most {MEMBERS} bots.")));
@@ -289,6 +238,11 @@ impl Hub {
         }
         self.save(&l)?;
         let members = seated(&l.meta);
+        let turn = l.turn();
+        if turn.state != was {
+            l.emit(StreamEvent::State(turn));
+            self.relist(&l);
+        }
         if remove && had_turn {
             self.next_turn(&mut l)?;
         }

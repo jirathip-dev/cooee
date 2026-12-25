@@ -7,8 +7,7 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Change, Queued, ShedError, Streamed,
-    api::StreamEvent,
+    Body, Change, ShedError, Streamed,
     shed_proto::{self, Event},
 };
 
@@ -172,7 +171,7 @@ impl Hub {
         let next = live
             .publish(self, changes)
             .map_err(HubError::from)
-            .and_then(|()| self.drain(live));
+            .map(|()| Self::drain(live));
         Some(After {
             next,
             reply,
@@ -227,38 +226,11 @@ impl Hub {
         }
     }
 
-    pub(super) fn drain(&self, live: &mut Live) -> Result<Option<Queued>, HubError> {
-        let between = !matches!(
-            live.chat.turn.state.as_str(),
-            "working" | "blocked" | "ended"
-        );
-        if !between || live.meta.queue.is_empty() || live.meta.closed || !live.sending.is_empty() {
-            return Ok(None);
-        }
-        let next = live.meta.queue.remove(0);
-        self.queued(live)?;
-        Ok(Some(next))
-    }
-
-    pub(super) fn send_next(
-        &self,
-        live: &Mutex<Live>,
-        next: Option<Queued>,
-    ) -> Result<(), HubError> {
-        next.map_or(Ok(()), |q| self.deliver(live, q, "").map(drop))
-    }
-
-    pub(super) fn queued(&self, live: &mut Live) -> Result<(), HubError> {
-        self.save(live)?;
-        let queue = live.meta.queue.clone();
-        live.emit(StreamEvent::Queue(queue));
-        Ok(())
-    }
-
     /// Surfaces each working turn with no shed event for 30 minutes before `now` as needs-you, once: the thread shows blocked with a note, and a push says so.
     pub fn watch(&self, now: u64) {
         self.deadlines(now);
         self.expire(now);
+        self.send_waiting();
         for live in self.all() {
             let mut live = lock(&live);
             if live.stuck || live.chat.turn.state != "working" || now < live.moved + STUCK {

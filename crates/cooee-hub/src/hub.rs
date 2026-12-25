@@ -23,6 +23,7 @@ mod memory;
 mod models;
 mod one_chat;
 mod proposals;
+mod queue;
 mod react;
 mod read;
 mod relaunch;
@@ -38,6 +39,7 @@ mod setup;
 mod show;
 mod skills;
 mod start;
+mod stored;
 mod surface;
 #[cfg(test)]
 mod tests;
