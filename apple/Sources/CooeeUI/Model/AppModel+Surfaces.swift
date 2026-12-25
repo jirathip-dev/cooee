@@ -16,9 +16,9 @@ extension AppModel {
         onAppIconChange?(choice)
     }
 
-    /// Writes the latest glance, personas, and recent threads to the App Group container so Widgets,
-    /// Live Activities, App Intents, and the Share Extension stay fresh.
-    public func syncGlanceCache(writeToShared: Bool = true) async -> GlanceCache {
+    /// Writes the latest glance, personas, and recent threads to `glanceFolder` (the App Group container in the app)
+    /// so Widgets, Live Activities, App Intents, and the Share Extension stay fresh.
+    public func syncGlanceCache() async -> GlanceCache {
         let now = UInt64(Date.now.timeIntervalSince1970 * 1000)
         let snapshot: CachedSnapshot
         if let overview = try? await surfaceService?.glance() {
@@ -39,8 +39,8 @@ extension AppModel {
         }
         let host = service?.serverURL?.host() ?? ""
         let cache = GlanceCache(glance: snapshot, personas: personas, threads: threads, host: host)
-        if writeToShared {
-            cache.writeShared()
+        if let glanceFolder {
+            try? cache.write(GlanceCache.file(in: glanceFolder))
             WidgetCenter.shared.reloadAllTimelines()
         }
         return cache

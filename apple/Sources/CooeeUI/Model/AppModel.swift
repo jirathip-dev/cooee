@@ -43,6 +43,8 @@ public final class AppModel {
     @ObservationIgnored internal private(set) var service: ChatService? {
         didSet { search.disconnect() }
     }
+    /// Where `refresh()` caches Home for widgets; nil, the default, writes nothing. The app sets the App Group folder.
+    @ObservationIgnored public var glanceFolder: URL?
     @ObservationIgnored public var pairingTransport: PairingTransport = LivePairingTransport()
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
     @ObservationIgnored public var onAppIconChange: ((AppIconChoice) -> Void)?

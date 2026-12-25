@@ -184,12 +184,14 @@ internal enum Launch {
 
     internal static func app() -> AppModel {
         ServerKeychain.purgeLegacyDefaults()
-        return AppModel.launch(
+        let app = AppModel.launch(
             arguments: arguments,
             environment: ProcessInfo.processInfo.environment,
             credentials: ServerKeychain(),
             device: device
         )
+        app.glanceFolder = GlanceCache.sharedFolder
+        return app
     }
 
     internal static var device: String {

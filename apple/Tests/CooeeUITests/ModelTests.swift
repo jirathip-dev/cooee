@@ -55,6 +55,7 @@ final class FakeService: ChatService, @unchecked Sendable {
     var answered: [String] = []
     var read: [(thread: String, item: UInt64)] = []
     var eventsCalls = 0
+    var subscribe: ((String) -> Subscription)?
     var fails = false
     var startFails = false
     var pausePage: (@Sendable () async throws -> Void)?
@@ -142,7 +143,8 @@ final class FakeService: ChatService, @unchecked Sendable {
     }
     func events(threadId: String, since: String, listener: EventListener) throws -> Subscription {
         eventsCalls += 1
-        throw Down()
+        guard let subscribe else { throw Down() }
+        return subscribe(threadId)
     }
     func homeChanges(listener: EventListener) throws -> Subscription { throw Down() }
 }

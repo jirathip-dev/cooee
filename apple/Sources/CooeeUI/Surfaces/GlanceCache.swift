@@ -262,8 +262,6 @@ public struct GlanceCache: Codable, Sendable, Equatable {
     }
 
     public static func readShared() -> GlanceCache? { read(file(in: sharedFolder)) }
-
-    public func writeShared() { try? write(Self.file(in: Self.sharedFolder)) }
 }
 
 /// Formats elapsed durations between two Unix-millisecond timestamps (`2:14` running, `12m` waiting).

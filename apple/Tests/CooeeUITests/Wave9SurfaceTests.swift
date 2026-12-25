@@ -108,6 +108,20 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
 
 // MARK: - GlanceCache, Routes & Push Actions
 
+@MainActor @Test func refreshCachesHomeOnlyInTheFolderTheAppGivesIt() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cooee-glance-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = AppModel(service: FixtureService())
+    #expect(app.glanceFolder == nil)
+    await app.refresh()
+    #expect(app.hasLoadedHome && !FileManager.default.fileExists(atPath: dir.path))
+
+    app.glanceFolder = dir
+    await app.refresh()
+    let cached = try #require(GlanceCache.read(GlanceCache.file(in: dir)))
+    #expect(cached.threads.map(\.thread) == app.sessions.rows.map(\.id))
+}
+
 @Test func glanceCacheRoundTripsAndOrdersShareRecipients() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cooee-glance-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: dir) }
