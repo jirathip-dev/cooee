@@ -2,6 +2,7 @@ use std::{
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
+    time::Duration,
 };
 
 use cooee_core::{
@@ -202,4 +203,27 @@ fn the_hooks_listener_answers_only_its_hooks() {
         api.starts_with("HTTP/1.0 404"),
         "nothing but the hooks: {api}"
     );
+}
+
+#[test]
+fn the_hooks_listener_reads_a_late_body_before_it_refuses_the_call() {
+    let port = free_port();
+    let hooks = format!(
+        "[hooks]\nbind = \"127.0.0.1:{port}\"\nurl = \"https://mac.example/hooks/github\"\n"
+    );
+    let (_cooee, _shed) = served("api-hooks-late", &hooks);
+    for (call, status) in [("POST /hooks/nope", "404"), ("PUT /hooks/github", "405")] {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let head = format!("{call} HTTP/1.0\r\nHost: x\r\nContent-Length: 2\r\n\r\n");
+        s.write_all(head.as_bytes()).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        let early = s.peek(&mut [0; 1]);
+        assert!(early.is_err(), "{call} was answered before its body");
+        s.write_all(b"{}").unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        assert!(out.starts_with(&format!("HTTP/1.0 {status}")), "{out}");
+    }
 }

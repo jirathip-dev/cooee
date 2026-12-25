@@ -3,8 +3,9 @@ use std::sync::Arc;
 use axum::{
     Router,
     body::{Body, Bytes},
-    extract::{DefaultBodyLimit, Path, State},
-    http::HeaderMap,
+    extract::{DefaultBodyLimit, Path, Request, State},
+    http::{HeaderMap, request::Parts},
+    middleware::{Next, from_fn},
     response::Response,
 };
 use cooee_core::routines::runtime::Runner;
@@ -79,7 +80,11 @@ pub(crate) async fn alerts(
     answer(done.await.unwrap_or_else(|e| (500, e.to_string())))
 }
 
-/// The hooks' router over `runner`.
+async fn body_first(parts: Parts, body: Bytes, next: Next) -> Response {
+    next.run(Request::from_parts(parts, Body::from(body))).await
+}
+
+/// The hooks' router over `runner`: it reads a call's whole body before it answers, as closing on an unread one can lose the answer.
 pub fn router(runner: Hooked) -> Router {
     Router::new()
         .route("/hooks/github", post(github))
@@ -87,6 +92,7 @@ pub fn router(runner: Hooked) -> Router {
         .route("/hooks/mail/{id}", post(mail))
         .route("/hooks/alerts", post(alerts))
         .fallback(async || ApiError::not_found())
+        .layer(from_fn(body_first))
         .layer(DefaultBodyLimit::max(2 << 20))
         .with_state(runner)
 }
