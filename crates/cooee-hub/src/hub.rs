@@ -9,6 +9,7 @@ mod discard;
 mod events;
 mod expire;
 mod fallback;
+mod file;
 mod folders;
 mod fresh;
 mod glance;

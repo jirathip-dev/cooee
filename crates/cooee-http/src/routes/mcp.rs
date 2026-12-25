@@ -1,9 +1,13 @@
 use std::time::Duration;
 
-use axum::{Router, extract::State, http::HeaderMap};
+use axum::{
+    Router,
+    extract::{DefaultBodyLimit, State},
+    http::HeaderMap,
+};
 use cooee_core::{
-    Item,
-    api::{AgentAsk, PersonaUpdate, SecretAsk, SkillProposal},
+    FILE_MAX, Item,
+    api::{AgentAsk, FileSend, PersonaUpdate, SecretAsk, SkillProposal},
     mail::MailAsk,
     mcp::{Grant, Proposal},
     memory,
@@ -208,8 +212,23 @@ async fn secret(
     .await
 }
 
+async fn file(
+    State(app): State<AppState>,
+    h: HeaderMap,
+    Json(a): Json<AgentAsk>,
+) -> Result<Answer<String>> {
+    asked(&app, (&h, a), |hub, me, s| {
+        hub.send_file(me, args::<FileSend>(s)?)
+    })
+    .await
+}
+
 pub(super) fn routes() -> Router<AppState> {
+    let file = Router::new()
+        .route("/mcp/agent/file", post(file))
+        .layer(DefaultBodyLimit::max(FILE_MAX / 3 * 4 + (64 << 10)));
     Router::new()
+        .merge(file)
         .route("/mcp/agent/ask", post(ask))
         .route("/mcp/agent/mail", post(mail))
         .route("/mcp/agent/remember", post(remember))

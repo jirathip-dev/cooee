@@ -22,7 +22,7 @@ fn sentence(said: &str) -> Option<String> {
 fn unanswered(items: &[Item]) -> bool {
     let last = items.iter().rev().find_map(|i| match &i.body {
         Body::You { .. } => Some(true),
-        Body::Agent { .. } => Some(false),
+        Body::Agent { .. } | Body::File(_) => Some(false),
         Body::Card(r) => Some(r.sent.is_some()),
         _ => None,
     });

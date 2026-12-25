@@ -17,7 +17,7 @@ mod threads;
 mod turns;
 mod upkeep;
 
-pub use agent::{AgentAsk, PersonaUpdate, SecretAsk, SkillProposal};
+pub use agent::{AgentAsk, FileSend, PersonaUpdate, SecretAsk, SkillProposal};
 pub use alive::{Activity, Alive, Feel, Haptic, StateRow, Tally};
 pub use chat::{
     Archive, Attach, Find, HITS, Hit, Home, Message, ModelPick, Mute, PersonaRow, QueuedRef,

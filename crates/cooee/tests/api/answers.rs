@@ -136,3 +136,38 @@ fn retry_starts_a_stopped_agent_again_before_it_sends() {
     assert!(sent, "{:?}", shed.seen());
     assert_eq!(owners(&page(&cooee, &id)), 1);
 }
+
+#[test]
+fn a_bot_sends_the_owner_a_file_and_the_app_reads_it_back() {
+    let (cooee, _shed) = chat("api-answers-file");
+    let id = create(&cooee, "write the plan");
+    item(&cooee, &id, |i| yours(i, "write the plan"));
+    let key = fs::read_to_string(cooee.data.join("mcp.key")).unwrap();
+    let bearer = format!("Bearer {}", mcp::token(&key, &id));
+    let auth = [("Authorization", bearer.as_str())];
+    let send = |file: &Value| {
+        let ask = json!({ "thread": id, "server": file });
+        cooee.send("POST", "/mcp/agent/file", &auth, &ask)
+    };
+    let r =
+        send(&json!({ "name": "../Friday plan.html", "title": "Friday plan", "data": "PHA+aGk=" }));
+    assert_eq!(r.status, 200, "{}", r.text());
+    let shown = item(&cooee, &id, |i| matches!(i.body, Body::File(_)));
+    let Body::File(file) = shown.body else {
+        panic!("not a file");
+    };
+    assert_eq!((file.title.as_str(), file.size), ("Friday plan", 5));
+    let r = cooee.get(&format!("/threads/{id}/files/{}", file.name));
+    assert_eq!((r.status, r.text().as_str()), (200, "<p>hi"));
+    let home: cooee_core::api::Home = cooee.typed("/home");
+    assert_eq!(home.threads[0].last, "Friday plan");
+    let bad = [
+        json!({ "name": "a.txt", "data": "" }),
+        json!({ "name": "a.txt", "data": "%" }),
+    ];
+    for file in bad {
+        assert_eq!(send(&file).status, 400);
+    }
+    let big = json!({ "name": "a.bin", "data": "AAAA".repeat((3 << 20) / 4) });
+    assert_eq!(send(&big).status, 200, "larger than the other calls may be");
+}

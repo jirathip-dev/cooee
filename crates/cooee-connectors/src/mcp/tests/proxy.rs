@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::mcp::{Child, own::serve_on, proxy::run};
 
-const COOEE_TOOLS: [&str; 12] = [
+const COOEE_TOOLS: [&str; 13] = [
     "ask_persona",
     "create_routine",
     "history",
@@ -17,6 +17,7 @@ const COOEE_TOOLS: [&str; 12] = [
     "react",
     "remember",
     "secret",
+    "send_file",
     "skill",
     "stop_routine",
     "update_persona",

@@ -1,3 +1,4 @@
+pub(super) mod file;
 mod persona;
 mod routine;
 
@@ -19,6 +20,7 @@ pub(crate) const ALL: &[Own] = &[
     REACT,
     REMEMBER,
     persona::SECRET,
+    file::SEND_FILE,
     persona::SKILL,
     routine::STOP_ROUTINE,
     persona::UPDATE_PERSONA,

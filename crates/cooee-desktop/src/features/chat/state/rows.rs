@@ -1,6 +1,6 @@
 use cooee_proto::action::Kind;
 use cooee_proto::agents::show::Reply;
-use cooee_proto::{Body, ChatCard, Clock, Failure, Folded, Item};
+use cooee_proto::{Body, ChatCard, Clock, Failure, Folded, Item, SentFile};
 
 use super::Chat;
 use crate::shared::lane::Lane;
@@ -48,7 +48,7 @@ pub enum Row {
     Day(String),
     You {
         text: String,
-        files: Vec<String>,
+        files: Vec<SentFile>,
         mark: Mark,
     },
     Speaker {
@@ -70,6 +70,7 @@ pub enum Row {
         card: Box<ChatCard>,
     },
     Folded(Folded),
+    File(SentFile),
     Failed(Failure),
     Note(String),
     Queued {
@@ -131,7 +132,7 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
     Some(match body {
         Body::You { text, files, .. } => Row::You {
             text: text.clone(),
-            files: files.clone(),
+            files: files.iter().map(|f| SentFile::own(f)).collect(),
             mark: Mark::of(item),
         },
         Body::Agent { text, .. } => Row::Agent {
@@ -154,6 +155,7 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
         },
         Body::Approval { .. } => asked(thread, item)?,
         Body::Card(reply) => own(thread, item, reply),
+        Body::File(file) => Row::File(file.clone()),
         Body::Link { text, .. } | Body::Note { text } | Body::Ended { text } => {
             Row::Note(text.clone())
         }
@@ -171,6 +173,7 @@ fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
             Row::Agent { .. }
                 | Row::Tool { .. }
                 | Row::Card { .. }
+                | Row::File(_)
                 | Row::Folded(_)
                 | Row::Failed(_)
         )

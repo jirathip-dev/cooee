@@ -17,11 +17,12 @@ public struct Mark: Equatable, Sendable {
     public var given: [Reaction]
 }
 
-/// One bubble of a reply. The message's last bubble carries its mark.
+/// One bubble of a reply, or a file under it. The message's last bubble carries its mark.
 public struct ReplyPart: Equatable, Sendable, Identifiable {
     public var id: String
-    public var blocks: [MarkBlock]
+    public var blocks: [MarkBlock] = []
     public var mark: Mark?
+    public var file: ChatFile?
 }
 
 /// One row of the chat.
@@ -76,6 +77,7 @@ public enum Timeline {
         case .card(.table(let title, let columns, let cells), nil):
             let table = MarkBlock.table(MarkTable(header: columns, trailing: [], rows: cells))
             reply(Markdown.blocks(title) + [table], as: id, mark, in: &rows)
+        case .file(let file): join([ReplyPart(id: id, file: file)], as: id, in: &rows)
         case .card(_, let folded?): rows.append(.folded(id: item.id, folded))
         case .card(let card, nil): rows.append(.card(id: item.id, card))
         case .note(let text): if !text.isEmpty { rows.append(.note(id: item.id, text: text)) }
@@ -94,6 +96,10 @@ public enum Timeline {
         var parts = Markdown.bubbles(blocks).enumerated().map { ReplyPart(id: "\(id)-\($0)", blocks: $1) }
         guard !parts.isEmpty else { return }
         parts[parts.count - 1].mark = mark
+        join(parts, as: id, in: &rows)
+    }
+
+    private static func join(_ parts: [ReplyPart], as id: String, in rows: inout [ChatRow]) {
         if case .reply(let first, let said) = rows.last {
             rows[rows.count - 1] = .reply(id: first, said + parts)
         } else {

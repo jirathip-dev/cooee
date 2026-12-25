@@ -1,7 +1,7 @@
 use cooee_proto::action::Kind;
 use cooee_proto::{Body, ChatCard, Folded, Item};
 
-use super::card::CardView;
+use super::{ChatFile, card::CardView};
 
 /// A tool row's state: ACP's `pending`/`in_progress` run, `completed` is done, `failed` failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -54,6 +54,9 @@ pub enum ItemBody {
         card: CardView,
         folded: Option<Folded>,
     },
+    File {
+        file: ChatFile,
+    },
     Note {
         text: String,
     },
@@ -90,6 +93,7 @@ impl ItemBody {
                 card: CardView::new(&reply.card),
                 folded: reply.card.folded(reply.sent.as_ref()),
             },
+            Body::File(file) => Self::File { file: file.into() },
             Body::Approval { tool, .. } => Self::Note { text: tool.clone() },
             Body::Plan { entries } => Self::Note {
                 text: format!("Plan · {} steps", entries.len()),
@@ -157,6 +161,16 @@ mod tests {
                 text: "**ok**".into()
             }
         );
+    }
+
+    #[test]
+    fn a_bot_s_file_comes_with_its_words() {
+        let sent = r#"{"id":4,"at":1,"kind":"file","name":"1-0-a.pdf","title":"Plan","size":84000,"parts":2}"#;
+        let ItemBody::File { file } = body(sent) else {
+            panic!("not a file");
+        };
+        assert_eq!(file.about, "2 pages · 84 KB");
+        assert_eq!(file.save_as, "Plan.pdf");
     }
 
     #[test]

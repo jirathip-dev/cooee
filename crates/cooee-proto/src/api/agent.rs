@@ -16,6 +16,18 @@ pub struct SecretAsk {
     pub save: bool,
 }
 
+/// An agent's `send_file`: what the owner sees it as, and its bytes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileSend {
+    /// Its file name.
+    pub name: String,
+    /// The name the owner sees; empty: its file name.
+    #[serde(default)]
+    pub title: String,
+    /// Its bytes in base64.
+    pub data: String,
+}
+
 /// An agent's `skill` proposal (#218): the skill, and the one it edits.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

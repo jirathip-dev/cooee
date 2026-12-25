@@ -77,8 +77,8 @@ impl Desk {
         let rows = chat.rows(self.clock());
         let groups = rows
             .chunk_by(|a, b| {
-                matches!((a, b), (Row::Agent { .. }, Row::Agent { .. }))
-                    || matches!((a, b), (Row::Tool { .. }, Row::Tool { .. }))
+                let said = |r: &Row| matches!(r, Row::Agent { .. } | Row::File(_));
+                (said(a) && said(b)) || matches!((a, b), (Row::Tool { .. }, Row::Tool { .. }))
             })
             .enumerate()
             .filter_map(|(i, group)| self.chat_group(&chat.name, i, group, cx));
@@ -122,7 +122,7 @@ impl Desk {
             Row::Note(text) => self.quiet(text).into_any_element(),
             Row::You { text, files, mark } => self.mine(text, files, Some(mark), cx),
             Row::Unsent { text } => self.mine(text, &[], None, cx),
-            Row::Agent { .. } => self.replies(i, group, cx),
+            Row::Agent { .. } | Row::File(_) => self.replies(i, group, cx),
             Row::Tool { .. } => self.steps(i, group, cx),
             Row::Card { thread, item, card } => self.card(thread, *item, card, cx),
             Row::Folded(line) => self.folded(line),

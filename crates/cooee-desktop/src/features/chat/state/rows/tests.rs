@@ -56,3 +56,14 @@ fn a_limit_shows_one_failure_that_holds_the_other_accounts() {
         matches!(rows.last(), Some(Row::Failed(f)) if f.item == Some(7) && f.accounts.len() == 1)
     );
 }
+
+#[test]
+fn a_bots_file_follows_its_reply_without_a_new_speaker() {
+    let items = json!([
+        { "id": 1, "at": 0, "seq": 1, "kind": "agent", "text": "Here it is.", "stop_reason": "end_turn" },
+        { "id": 2, "at": 0, "seq": 2, "kind": "file", "name": "1-0-a.pdf", "title": "Plan.pdf", "size": 84000 },
+    ]);
+    let rows = rows_of(&items, "done");
+    assert!(matches!(&rows[2], Row::Agent { .. }), "{rows:?}");
+    assert!(matches!(&rows[3], Row::File(f) if f.about() == "84 KB"));
+}

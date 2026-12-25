@@ -50,7 +50,7 @@ struct YouBubble: View {
                     .bubble(bubble ?? look.palette.raised)
                     .reactable(mark, mine: true)
             }
-            ForEach(files.filter { $0 != voice?.0 }, id: \.self) { FileCard(name: $0) }
+            ForEach(files.filter { $0 != voice?.0 }, id: \.self) { FileCard(file: ownFile(name: $0)) }
         }
         .padding(.leading, 60)
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -64,9 +64,13 @@ struct ReplyBubbles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
-                MarkdownBlocks(blocks: part.blocks)
-                    .bubble(look.palette.card, joined: index > 0, index < parts.count - 1)
-                    .reactable(part.mark)
+                if let file = part.file {
+                    FileCard(file: file)
+                } else {
+                    MarkdownBlocks(blocks: part.blocks)
+                        .bubble(look.palette.card, joined: index > 0, index < parts.count - 1)
+                        .reactable(part.mark)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,24 +79,25 @@ struct ReplyBubbles: View {
 
 struct FileCard: View {
     @Environment(\.look) private var look
-    let name: String
-
-    private var kind: String {
-        let kind = (name as NSString).pathExtension.uppercased()
-        return kind.isEmpty ? "FILE" : kind
-    }
+    let file: ChatFile
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(kind).ui(10, .bold, look).foregroundStyle(look.palette.mute)
+            Text(file.badge).ui(10, .bold, look).foregroundStyle(look.palette.mute)
                 .frame(width: 44, height: 52)
                 .background(look.palette.background, in: .rect(cornerRadius: 7))
                 .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(look.palette.edge, lineWidth: 1) }
-            Text(name).ui(15, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(file.title).ui(15, .semibold, look).foregroundStyle(look.palette.foreground)
+                if !file.about.isEmpty { Text(file.about).ui(13, .regular, look).foregroundStyle(look.palette.mute) }
+            }
+            .lineLimit(1)
             Spacer(minLength: 0)
+            Image(systemName: "chevron.right").ui(13, .semibold, look).foregroundStyle(look.palette.mute)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: 340)
         .background(look.palette.card, in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
     }
 }

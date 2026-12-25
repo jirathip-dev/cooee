@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{
     grant,
     rpc::{error, put, reply},
-    tools::{ALL, Own},
+    tools::{ALL, Own, file},
 };
 
 type Ask<'a> = &'a dyn Fn(&str, &Value) -> Result<Value, String>;
@@ -47,12 +47,12 @@ fn call(ask: Ask<'_>, thread: &str, id: &Value, msg: &Value) -> Value {
         .unwrap_or_default();
     let name = msg.pointer("/params/name").and_then(Value::as_str);
     let (path, said) = route(name);
-    let server = if path == "/mcp/agent/chief" {
-        json!({ "tool": name, "arguments": args })
-    } else {
-        args
+    let server = match path {
+        "/mcp/agent/chief" => Ok(json!({ "tool": name, "arguments": args })),
+        _ if name == Some(file::SEND_FILE.0) => file::read(args),
+        _ => Ok(args),
     };
-    let got = ask(path, &json!({ "thread": thread, "server": server }));
+    let got = server.and_then(|s| ask(path, &json!({ "thread": thread, "server": s })));
     let image = got.as_ref().ok().and_then(|v| v.get("image")).cloned();
     let said = got.map(|v| {
         let v = v.get("text").unwrap_or(&v);

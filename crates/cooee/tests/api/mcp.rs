@@ -2,13 +2,14 @@ use serde_json::json;
 
 use crate::served;
 
-const TOOLS: [(&str, &str); 10] = [
+const TOOLS: [(&str, &str); 11] = [
     ("ask", r#"{"persona":"ada","message":"hi"}"#),
     ("mail", r#"{"list":true}"#),
     ("remember", r#"{"text":"a note"}"#),
     ("history", r#"{"query":"tea"}"#),
     ("persona", r#"{"character":"Kind."}"#),
     ("skill", r#"{"read":"bills"}"#),
+    ("file", r#"{"name":"a.txt","data":"aGk="}"#),
     ("grant", r#""gmail""#),
     ("call", r#"{"server":"gmail","tool":"send"}"#),
     ("react", r#"{"emoji":"👋"}"#),

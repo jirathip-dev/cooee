@@ -116,6 +116,8 @@ pub enum Body {
         reason = "#776: show::Reply is the persona's card as read"
     )]
     Card(crate::agents::show::Reply),
+    #[expect(missing_docs, reason = "SentFile says what it is")]
+    File(super::SentFile),
     #[serde(alias = "handoff", alias = "frame", alias = "row")]
     Note {
         text: String,

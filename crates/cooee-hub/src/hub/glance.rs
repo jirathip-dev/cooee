@@ -44,6 +44,7 @@ pub(super) fn summary(meta: &Thread, items: &[Item], unseen: usize) -> Glance {
         Body::Approval { tool, .. } => tool,
         Body::Plan { .. } => "plan",
         Body::Card(_) => "card",
+        Body::File(f) => &f.title,
         Body::Routine { name, .. } => name,
         Body::Fresh { .. } => "fresh start",
     });

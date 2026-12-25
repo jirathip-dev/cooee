@@ -60,7 +60,7 @@ fn a_slice_reads_as_the_designs_rows() {
         rows[1],
         Row::You {
             text: "Summarise".into(),
-            files: vec!["q3-deck.pdf".into()],
+            files: vec![cooee_proto::SentFile::own("q3-deck.pdf")],
             mark: Mark {
                 item: 1,
                 emojis: Vec::new()

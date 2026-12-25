@@ -3,6 +3,7 @@ mod card;
 mod clock;
 mod events;
 mod failure;
+mod file;
 mod home;
 mod page;
 mod panel;
@@ -17,6 +18,7 @@ pub use events::{
     ChatItem, ContextUse, QueuedMessage, Reaction, RoomAskEvent, StreamEvent, TurnState,
 };
 pub use failure::{ChatFailure, chat_failure};
+pub use file::{ChatFile, own_file, sealed_page};
 pub use home::{ChatAbout, PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
 pub use page::ThreadPage;
 pub use panel::{
@@ -38,7 +40,8 @@ use cooee_proto::api::{self, Challenge, Health, PairAsked, Status};
 use cooee_proto::pairing::{Assertion, NewPasskey};
 use cooee_proto::shed_proto::{Capabilities, Policy};
 use cooee_proto::{
-    BirdMood, BirdSpecies, ChartKind, Detail, Ending, Folded, PersonaBird, Reason, RoomTurn,
+    BirdMood, BirdSpecies, ChartKind, Detail, Ending, FileKind, Folded, PersonaBird, Reason,
+    RoomTurn,
 };
 
 /// A paired server: where it is and the token its cookie carries (the legacy `Server`).
@@ -150,6 +153,16 @@ pub struct Assertion {
     pub client: String,
     pub auth: String,
     pub sig: String,
+}
+
+#[uniffi::remote(Enum)]
+pub enum FileKind {
+    Page,
+    Pdf,
+    Image,
+    Text,
+    Office,
+    Other,
 }
 
 #[uniffi::remote(Enum)]

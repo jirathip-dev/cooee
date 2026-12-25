@@ -37,6 +37,18 @@ private func said(_ id: String, _ text: String) -> ChatRow {
     #expect(parts.map { $0.mark?.item } == [nil, 2, 3], "a message's last bubble takes its reactions")
 }
 
+@Test func aBotsFileSitsUnderItsReplyAndTheOwnersLosesItsStoredPrefix() {
+    var plan = ownFile(name: "1798178881000-0-plan.pdf")
+    #expect((plan.title, plan.badge, plan.kind) == ("plan.pdf", "PDF", .pdf))
+    plan.about = "2 pages · 84 KB"
+    let items = [Fixtures.item(1, .agent(text: "Here it is.")), Fixtures.item(2, .file(file: plan))]
+    guard case .reply(_, let parts) = Timeline.rows(items).last else {
+        Issue.record("no reply")
+        return
+    }
+    #expect(parts.map(\.file) == [nil, plan])
+}
+
 @Test func theClockSaysRowTimes() {
     let now = Date(timeIntervalSince1970: 10_000)
     #expect(Clock.since(9_990_000, now: now) == "now")
