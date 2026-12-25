@@ -1,54 +1,10 @@
 use cooee_core::{
-    api::{Empty, SecretCall, SecretList, SignIn},
-    logins::View,
+    api::{SecretCall, SecretList},
     pairing::Assertion,
 };
 use serde_json::json;
 
 use crate::{served, support::Authenticator};
-
-#[test]
-fn the_signins_list_is_typed_and_an_unknown_provider_or_account_is_refused() {
-    let (cooee, _shed) = served("api-signins", "");
-    let all: Vec<SignIn> = cooee.typed("/signins");
-    assert!(all.is_empty(), "no providers configured: {all:?}");
-    let r = cooee.get("/signins/claude/default");
-    assert_eq!(r.status, 400, "{}", r.text());
-    assert!(
-        r.text().contains("no account claude/default"),
-        "{}",
-        r.text()
-    );
-    let _: Empty = cooee.post("/logins", &json!({}));
-    let r = cooee.get("/logins/nobody");
-    assert_eq!(r.status, 400, "{}", r.text());
-    assert_eq!(r.header("cooee-error"), Some("1"));
-    for (path, body) in [
-        ("/logins/nobody", json!(null)),
-        ("/logins/nobody/signout", json!({ "account": "default" })),
-    ] {
-        let r = cooee.send("POST", path, &[], &body);
-        assert_eq!(r.status, 400, "{path}: {}", r.text());
-    }
-    let r = cooee.send(
-        "POST",
-        "/logins/nobody/send",
-        &[],
-        &json!({ "text": "123" }),
-    );
-    assert_eq!(r.status, 400, "no login is running: {}", r.text());
-    let _: Empty = cooee.post("/logins/nobody/cancel", &json!({}));
-    assert_eq!(cooee.stranger().get("/signins").status, 401);
-}
-
-#[test]
-fn a_login_view_decodes_on_the_client() {
-    let view: View = cooee_core::api::decode(
-        br#"{"state":"none","screen":"","links":[],"why":null,"account":null}"#,
-    )
-    .unwrap();
-    assert_eq!(view.state, "none");
-}
 
 #[test]
 fn secrets_list_names_only_and_each_change_needs_face_id() {

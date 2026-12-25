@@ -14,6 +14,7 @@ mod places;
 mod routines;
 mod send;
 mod settings;
+mod signins;
 mod status;
 pub(crate) mod threads;
 mod turns;

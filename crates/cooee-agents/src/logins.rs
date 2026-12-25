@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::AtomicU64},
     thread,
 };
 
@@ -11,12 +11,16 @@ use crate::{
     shed_proto::{Account, AccountAdd},
 };
 
+mod answer;
+mod kept;
 mod launch;
 mod sign_in;
+mod sign_out;
 #[cfg(test)]
 mod tests;
 
-pub use cooee_proto::logins::View;
+pub use cooee_proto::logins::{SignInStep, View};
+use sign_in::Open;
 
 /// Why a sign-in step was refused: cooee's own reason, or shed's.
 #[derive(Debug, thiserror::Error)]
@@ -29,11 +33,6 @@ pub enum LoginError {
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-enum Login {
-    Running(String),
-    Ended(String, Option<Box<Account>>),
 }
 
 /// A provider as the sign-ins sheet shows it: its accounts as shed last read them, `default` first.
@@ -49,7 +48,8 @@ pub struct Sheet {
 pub struct Logins {
     shed: Shed,
     providers: Providers,
-    live: Mutex<BTreeMap<String, Login>>,
+    live: Mutex<BTreeMap<String, Open>>,
+    turns: AtomicU64,
 }
 
 impl Logins {
@@ -59,7 +59,8 @@ impl Logins {
         let logins = Arc::new(Self {
             shed,
             providers,
-            live: Mutex::new(BTreeMap::new()),
+            live: Mutex::default(),
+            turns: AtomicU64::default(),
         });
         let (adopting, data) = (Arc::clone(&logins), data.join("accounts"));
         thread::spawn(move || adopting.adopt(&data));
@@ -113,7 +114,11 @@ impl Logins {
         });
         let sheet = |p: &Arc<dyn Provider>| Sheet {
             provider: p.spec().clone(),
-            accounts: (all.iter().filter(|a| a.provider == p.spec().name).cloned()).collect(),
+            accounts: (all
+                .iter()
+                .filter(|a| a.provider == self.accounts_of(p.spec())))
+            .cloned()
+            .collect(),
         };
         self.providers.iter().map(sheet).collect()
     }
@@ -133,9 +138,15 @@ impl Logins {
         Some(self.providers.for_agent(agent)?.spec().name.clone())
     }
 
+    fn accounts_of<'a>(&'a self, spec: &'a Spec) -> &'a str {
+        let known = (self.providers.record(&spec.agent)).map(|r| r.agent.as_str());
+        known.filter(|n| !n.is_empty()).unwrap_or(&spec.name)
+    }
+
     fn provider(&self, name: &str) -> Result<&Arc<dyn Provider>, LoginError> {
-        self.providers
-            .named(name)
+        let accounts = |p: &&Arc<dyn Provider>| self.accounts_of(p.spec()) == name;
+        (self.providers.iter().find(accounts))
+            .or_else(|| self.providers.named(name))
             .ok_or_else(|| LoginError::Refused(format!("no provider {name}")))
     }
 }

@@ -7,7 +7,7 @@ use crate::{FfiError, runtime};
 
 #[uniffi::export]
 impl CooeeClient {
-    /// `GET /signins`: every provider account with its state and usage windows.
+    /// `GET /signins`: every provider account with its state and the week's use.
     pub async fn signins(&self) -> Result<Vec<SignInRow>, FfiError> {
         let conn = self.conn.clone();
         runtime::run(async move {
@@ -27,7 +27,7 @@ impl CooeeClient {
         .await
     }
 
-    /// `POST /logins/{provider}`: starts an inline shed CLI login for `account` (or a new account when `add_new`).
+    /// `POST /logins/{provider}`: opens a sign-in for `account` (or a new account when `add_new`).
     pub async fn login_start(
         &self,
         provider: String,
@@ -47,18 +47,18 @@ impl CooeeClient {
         .await
     }
 
-    /// `GET /logins/{provider}`: reads the live shed login terminal's screen, links and state.
+    /// `GET /logins/{provider}`: where the open sign-in stands.
     pub async fn login_view(&self, provider: String) -> Result<LoginScreen, FfiError> {
         let conn = self.conn.clone();
         let path = safe_path("/logins", &provider, "")?;
         runtime::run(async move {
             let view: View = conn.get(&path).await?.ok()?.decode()?;
-            Ok(view.into())
+            Ok(LoginScreen::new(&provider, view))
         })
         .await
     }
 
-    /// `POST /logins/{provider}/send`: sends a pasted code or answer into the running login terminal.
+    /// `POST /logins/{provider}/send`: hands the open sign-in the code or address the owner pasted.
     pub async fn login_send(&self, provider: String, text: String) -> Result<(), FfiError> {
         let conn = self.conn.clone();
         let path = safe_path("/logins", &provider, "/send")?;
@@ -69,7 +69,7 @@ impl CooeeClient {
         .await
     }
 
-    /// `POST /logins/{provider}/cancel`: cancels the running login terminal.
+    /// `POST /logins/{provider}/cancel`: cancels the open sign-in.
     pub async fn login_cancel(&self, provider: String) -> Result<(), FfiError> {
         let conn = self.conn.clone();
         let path = safe_path("/logins", &provider, "/cancel")?;

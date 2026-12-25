@@ -41,6 +41,7 @@ impl Desk {
     pub(crate) fn toggle_settings(&mut self, cx: &mut Context<Self>) {
         if self.settings.open {
             self.settings.open = false;
+            self.chat.fields.active = None;
         } else {
             self.show_settings(self.settings.page, cx);
         }
@@ -50,6 +51,7 @@ impl Desk {
     pub(crate) fn show_settings(&mut self, page: &'static Page, cx: &mut Context<Self>) {
         self.dismiss_search(cx);
         self.chat.close_menus();
+        self.chat.fields.active = None;
         self.error = None;
         self.settings = SettingsState { open: true, page };
         (page.load)(self, cx);

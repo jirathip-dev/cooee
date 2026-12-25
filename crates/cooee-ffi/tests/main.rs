@@ -10,6 +10,7 @@ mod rooms;
 mod roundtrip;
 mod routines;
 mod search;
+mod signins;
 mod streams;
 mod surfaces;
 mod threads;

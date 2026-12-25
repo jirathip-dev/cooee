@@ -18,7 +18,7 @@ internal final class FixtureStore: @unchecked Sendable {
     var pairAsks: [PairAskInfo] = Fixtures.samplePairAsks()
     var passkeys: [PasskeyInfo] = Fixtures.samplePasskeys()
     var connectors: ConnectorsData = Fixtures.sampleConnectors()
-    var loginOutput: [String: String] = [:]
+    var login: (provider: String, account: String)?
 
     @discardableResult
     func with<T>(_ body: (FixtureStore) throws -> T) rethrows -> T {

@@ -22,7 +22,7 @@ impl Logins {
         let named = |a: &Account| a.name != DEFAULT;
         let on = match account.as_str() {
             DEFAULT => None,
-            AUTO => (self.shed.accounts(Some(&p.spec().name)))
+            AUTO => (self.shed.accounts(Some(self.accounts_of(p.spec()))))
                 .is_ok_and(|all| all.iter().any(named))
                 .then(|| account.clone()),
             _ => Some(account.clone()),
@@ -38,12 +38,12 @@ impl Logins {
     #[must_use]
     pub fn sign_in(&self, agent: &str, account: Option<&str>) -> Option<AccountSignIn> {
         let p = self.providers.for_agent(agent)?;
-        let all = self.shed.accounts(Some(&p.spec().name)).ok()?;
+        let all = self.shed.accounts(Some(self.accounts_of(p.spec()))).ok()?;
         let account = account.filter(|a| !a.is_empty()).unwrap_or(AUTO);
         let rank = |s: &AccountSignIn| match s {
             AccountSignIn::SignedOut => 0,
-            AccountSignIn::Limited => 1,
-            AccountSignIn::Drifted => 2,
+            AccountSignIn::Drifted => 1,
+            AccountSignIn::Limited => 2,
             AccountSignIn::Ready => 3,
         };
         let on = all

@@ -120,6 +120,18 @@
             #expect(renderView(view, width: 900, height: 660, scheme: .dark) != nil)
         }
 
+        // Sign-ins: each kind of card
+        for provider in ["codex", "claude"] {
+            let model = SignInsModel(service: service)
+            await model.load()
+            await model.start(provider: provider, account: "default")
+            while model.card?.screen.step == .starting { await Task.yield() }
+            model.stopPolling()
+            for scheme in [ColorScheme.dark, .light] {
+                #expect(renderView(SignInsView(model: model), width: 390, height: 700, scheme: scheme) != nil)
+            }
+        }
+
         // 5. Pairing view
         let pairModel = PairingModel(device: "iPhone") { _, _ in }
         #expect(renderView(PairingView(model: pairModel), width: 540, height: 580, scheme: .dark) != nil)

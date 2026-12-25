@@ -1,7 +1,6 @@
 use cooee_proto::api::SignIn;
-use cooee_proto::logins::View;
+use cooee_proto::logins::{SignInStep, View, about, label, says, sign_out_says};
 use cooee_proto::provider::AccountSignIn;
-use cooee_proto::shed_proto::Window;
 
 /// A provider account's sign-in state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -23,81 +22,93 @@ impl From<AccountSignIn> for AccountState {
     }
 }
 
-/// One provider usage window (percentage used & optional reset timestamp).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct UsageWindow {
-    pub id: String,
-    pub used_pct: u32,
-    pub resets_at: Option<u64>,
-}
-
-impl From<Window> for UsageWindow {
-    fn from(w: Window) -> Self {
-        Self {
-            id: w.id,
-            used_pct: w.used_pct,
-            resets_at: w.resets_at,
-        }
-    }
-}
-
-/// One provider account in Settings › Sign-ins (`GET /signins`).
+/// One provider account in Settings › Sign-ins (`GET /signins`), in the words both apps show.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SignInRow {
     pub id: String,
     pub provider: String,
     pub account: String,
-    pub title: String,
-    pub who: Option<String>,
-    pub folder: Option<String>,
+    /// What the owner calls the provider: `ChatGPT`.
+    pub name: String,
+    /// `Signed in · work account · 15% of this week used`.
+    pub about: String,
     pub state: AccountState,
-    pub resets_at: Option<u64>,
-    pub hot: Option<String>,
-    pub windows: Vec<UsageWindow>,
-    pub read_at: Option<u64>,
+    pub can_sign_out: bool,
+    /// What the question before a sign-out says: the bots that use the account.
+    pub sign_out_says: String,
 }
 
 impl From<SignIn> for SignInRow {
     fn from(s: SignIn) -> Self {
-        let (windows, read_at) = match s.account.usage {
-            Some(u) => (
-                u.windows.into_iter().map(Into::into).collect(),
-                Some(u.read_at),
-            ),
-            None => (Vec::new(), None),
-        };
+        let (provider, account) = (s.account.provider.clone(), s.account.name.clone());
         Self {
             id: s.id,
-            provider: s.account.provider,
-            account: s.account.name,
-            title: s.title,
-            who: s.account.who,
-            folder: s.account.folder.map(|p| p.display().to_string()),
+            name: label(&provider),
+            about: about(&s.account, s.state),
             state: s.state.into(),
-            resets_at: s.resets_at,
-            hot: s.hot,
-            windows,
-            read_at,
+            can_sign_out: s.can_sign_out,
+            sign_out_says: sign_out_says(&provider, &account, &s.bots),
+            provider,
+            account,
         }
     }
 }
 
-/// Live state of an inline shed CLI login (`GET /logins/{provider}`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+/// Where a sign-in stands, and so what its card shows.
+#[uniffi::remote(Enum)]
+pub enum SignInStep {
+    None,
+    Starting,
+    EnterCode,
+    PasteCode,
+    PasteAddress,
+    Checking,
+    Unclear,
+    Done,
+    Failed,
+}
+
+/// The card of an open sign-in (`GET /logins/{provider}`).
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoginScreen {
-    pub state: String,
-    pub screen: String,
-    pub links: Vec<String>,
+    pub step: SignInStep,
+    /// `Sign in to ChatGPT`.
+    pub title: String,
+    /// What the owner does now.
+    pub says: String,
+    pub link: Option<String>,
+    pub code: Option<String>,
+    /// Why it failed, or why the last code was refused.
     pub why: Option<String>,
 }
 
-impl From<View> for LoginScreen {
-    fn from(v: View) -> Self {
+impl LoginScreen {
+    /// The card of `provider`'s sign-in `view`.
+    #[must_use]
+    pub fn new(provider: &str, view: View) -> Self {
         Self {
-            state: v.state,
-            screen: v.screen,
-            links: v.links,
-            why: v.why,
+            step: view.step,
+            title: format!("Sign in to {}", label(provider)),
+            says: says(provider, view.step),
+            link: view.link,
+            code: view.code,
+            why: view.why,
         }
     }
+}
+
+impl std::fmt::Debug for LoginScreen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginScreen")
+            .field("step", &self.step)
+            .field("why", &self.why)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The card of a sign-in the owner has just asked for, before the server answers.
+#[uniffi::export]
+#[must_use]
+pub fn login_opening(provider: &str) -> LoginScreen {
+    LoginScreen::new(provider, SignInStep::Starting.into_view())
 }

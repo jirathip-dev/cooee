@@ -40,7 +40,7 @@ pub use routines::{
     weekday_label,
 };
 pub use rules::{AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem};
-pub use signins::{AccountState, LoginScreen, SignInRow, UsageWindow};
+pub use signins::{AccountState, LoginScreen, SignInRow, login_opening};
 pub use skills::{SkillItem, TeachAction};
 pub use surfaces::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 

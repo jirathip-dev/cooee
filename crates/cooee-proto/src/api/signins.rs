@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{provider::AccountSignIn, shed_proto::Account};
@@ -20,6 +22,12 @@ pub struct SignIn {
     /// Its fullest usage window's id, when at or over [`WARN_PCT`].
     #[serde(default)]
     pub hot: Option<String>,
+    /// The bots that can't work without it, by name.
+    #[serde(default)]
+    pub bots: Vec<String>,
+    /// Whether cooee can sign it out.
+    #[serde(default)]
+    pub can_sign_out: bool,
     /// shed's account, usage windows and all.
     pub account: Account,
 }
@@ -42,8 +50,14 @@ pub struct AccountRef {
 }
 
 /// `POST /logins/{provider}/send`: a code from the sign-in page, typed into the login.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoginCode {
     /// The code.
     pub text: String,
+}
+
+impl fmt::Debug for LoginCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoginCode").finish_non_exhaustive()
+    }
 }

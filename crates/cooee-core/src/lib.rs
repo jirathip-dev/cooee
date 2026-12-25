@@ -25,7 +25,7 @@ pub use cooee_agents::{
 };
 pub use cooee_auth::{Claim, Credential, Device, Devices, devices, label, pairing, secrets};
 pub use cooee_base::{
-    clock, disk, gitignore, group, links, note, out, random, redact, runner, say, say_open, sha256,
+    clock, disk, gitignore, group, note, out, random, redact, runner, say, say_open, sha256,
     write_private,
 };
 pub use cooee_connectors::connectors;

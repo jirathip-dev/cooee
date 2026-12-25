@@ -90,7 +90,7 @@ import Testing
     #expect(model.asksMode == .all)
 }
 
-@MainActor @Test func settingsModelManagesSignInsDevicesApprovalsPasskeysAndConnectors() async {
+@MainActor @Test func settingsModelManagesSignInsDevicesApprovalsPasskeysAndConnectors() async throws {
     let service = FixtureService()
     let settings = SettingsModel(service: service)
     await settings.loadAll()
@@ -99,13 +99,16 @@ import Testing
     #expect(settings.connectors.needsSignInCount == 1)
     #expect(settings.devices.pairAsks.count == 1)
 
-    // Sign-ins: inline login start + send code flips Gemini ready.
-    await settings.signIns.start(provider: "gemini", account: "default", addNew: false)
-    #expect(settings.signIns.activeProvider == "gemini" && settings.signIns.screen != nil)
-    await settings.signIns.sendCode("ABCD-1234")
-    #expect(settings.signIns.rows.first { $0.provider == "gemini" }?.state == .ready)
+    // Sign-ins: a pasted code signs the account in.
+    await settings.signIns.signOut(settings.signIns.rows[2])
+    #expect(settings.signIns.rows[2].state == .signedOut)
+    await settings.signIns.start(provider: "gemini", account: "work")
+    while settings.signIns.card?.canAnswer != true { await Task.yield() }
+    settings.signIns.answer = "ABCD-1234"
+    await settings.signIns.send()
+    #expect(try await service.signins()[2].state == .ready)
     await settings.signIns.cancel()
-    #expect(settings.signIns.activeProvider == nil)
+    #expect(settings.signIns.card == nil)
 
     // Devices: approve pending `maple` ask adds device; rename & pair code work.
     if let ask = settings.devices.pairAsks.first {

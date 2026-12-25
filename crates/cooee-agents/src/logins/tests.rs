@@ -6,6 +6,8 @@ use shed_client::{fake::Server, proto::Method};
 use super::*;
 use crate::{agents::Agent, provider::AccountSignIn};
 
+mod signing;
+
 fn scratch(name: &str) -> PathBuf {
     let d = crate::scratch::owned(
         std::env::temp_dir().join(format!("cooee-logins-{name}-{}", std::process::id())),

@@ -576,6 +576,26 @@ as a bare marker: that is a `Turn::default()` here, the one shape a client ever 
 
 - `Answer::Form` — A form's values, by field name.
 
+## [`crates/cooee-proto/src/logins.rs`](../crates/cooee-proto/src/logins.rs)
+
+- `SignInStep::None` — No sign-in is open.
+
+- `SignInStep::Starting` — The provider's page isn't known yet.
+
+- `SignInStep::EnterCode` — The owner types `code` into the page.
+
+- `SignInStep::PasteCode` — The owner pastes the code the page shows. `why` is set when the last one was refused.
+
+- `SignInStep::PasteAddress` — The owner pastes the address the browser couldn't open. `why` is set when the last one was refused.
+
+- `SignInStep::Checking` — The provider checks what the owner did.
+
+- `SignInStep::Unclear` — The provider's screen has no page or code cooee knows.
+
+- `SignInStep::Done` — Signed in.
+
+- `SignInStep::Failed` — It ended without a sign-in. `why` says how.
+
 ## [`crates/cooee-proto/src/rules/reach.rs`](../crates/cooee-proto/src/rules/reach.rs)
 
 **`reached`**

@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use axum::{
     Router,
     extract::{Path, State},
 };
 use cooee_core::{
+    agents::Agent,
     api::{AccountRef, Empty, LoginCode, LoginStart, SignIn, WARN_PCT},
     logins::{Logins, View},
     provider::AccountSignIn,
@@ -36,7 +39,7 @@ fn title(a: &Account) -> String {
     format!("{} · {who}", a.provider)
 }
 
-pub(super) fn sign_in(a: Account) -> SignIn {
+fn sign_in(a: Account) -> SignIn {
     let resets_at = a
         .limited_until
         .or_else(|| fullest(&a).and_then(|w| w.resets_at));
@@ -49,6 +52,8 @@ pub(super) fn sign_in(a: Account) -> SignIn {
         state: AccountSignIn::of(&a),
         resets_at,
         hot,
+        bots: Vec::new(),
+        can_sign_out: false,
         account: a,
     }
 }
@@ -61,10 +66,19 @@ fn done(r: Result<(), HubError>) -> Answer<Empty> {
     Answer(r.map(|()| Empty {}))
 }
 
+fn listed(l: &Logins, personas: &[Agent]) -> Vec<SignIn> {
+    let all = accounts(l);
+    let row = |a: &Account| SignIn {
+        bots: l.bots(a, &all, personas),
+        can_sign_out: l.can_sign_out(a),
+        ..sign_in(a.clone())
+    };
+    all.iter().map(row).collect()
+}
+
 async fn signins(State(app): State<AppState>, _: Paired) -> Result<Answer<Vec<SignIn>>> {
-    let all = on_logins(&app.logins, |l| {
-        Ok(accounts(l).into_iter().map(sign_in).collect())
-    });
+    let hub = Arc::clone(&app.hub);
+    let all = on_logins(&app.logins, move |l| Ok(listed(l, &hub.personas())));
     Ok(Answer(all.await))
 }
 
@@ -73,13 +87,11 @@ async fn signin(
     _: Paired,
     Path((provider, name)): Path<(String, String)>,
 ) -> Result<Answer<SignIn>> {
+    let hub = Arc::clone(&app.hub);
     let found = on_logins(&app.logins, move |l| {
-        let account = accounts(l)
-            .into_iter()
-            .find(|a| a.provider == provider && a.name == name);
-        account
-            .map(sign_in)
-            .ok_or_else(|| refused(format!("no account {provider}/{name}")))
+        let id = format!("{provider}/{name}");
+        let mut all = listed(l, &hub.personas()).into_iter();
+        (all.find(|s| s.id == id)).ok_or_else(|| refused(format!("no account {id}")))
     });
     Ok(Answer(found.await))
 }

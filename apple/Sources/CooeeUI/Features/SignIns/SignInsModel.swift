@@ -2,21 +2,51 @@ import CooeeFFI
 import Foundation
 import Observation
 
-/// The accounts the agents run on, and the sign-in under way.
+/// The accounts the bots run on, and the sign-in under way.
 @MainActor @Observable
 public final class SignInsModel {
+    /// The card of one sign-in, from Sign in until it is done, cancelled or closed.
+    struct Card {
+        let provider: String
+        /// The account, or none to add a new one.
+        let account: String?
+        var screen: LoginScreen
+        /// Why the last thing the owner did here failed.
+        var problem: String?
+        /// Why the last look at the sign-in failed. The next good one clears it.
+        var lost: String?
+        var busy = false
+        /// Whether the owner copied this sign-in's code.
+        var copied = false
+
+        /// Whether nothing runs on the Mini any more.
+        var over: Bool { [.none, .done, .failed].contains(screen.step) }
+        /// Everything that is wrong, each reason once.
+        var wrong: [String] {
+            [screen.why, problem, lost == problem ? nil : lost].compactMap(\.self)
+        }
+        var canAnswer: Bool { !busy && [.pasteCode, .pasteAddress].contains(screen.step) }
+    }
+
     public private(set) var rows: [SignInRow] = []
-    public private(set) var checking = false
-    public private(set) var activeProvider: String?
-    public private(set) var screen: LoginScreen?
-    public private(set) var busy = false
     public private(set) var problem: String?
+    private(set) var card: Card?
+    /// What the owner typed or pasted. It stays when it can't be sent.
+    var answer = ""
+    /// The account that couldn't be signed out, and why.
+    private(set) var kept: (id: String, why: String)?
 
     @ObservationIgnored private let service: SignInService?
+    @ObservationIgnored private let pause: @MainActor () async -> Void
     @ObservationIgnored private var poll: Task<Void, Never>?
 
-    public init(service: SignInService?) {
+    /// `pause` waits between two looks at an open sign-in.
+    public init(
+        service: SignInService?,
+        pause: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
+    ) {
         self.service = service
+        self.pause = pause
     }
 
     public func stopPolling() {
@@ -24,6 +54,7 @@ public final class SignInsModel {
         poll = nil
     }
 
+    /// Loads the accounts, and goes on following a sign-in that Settings was closed on.
     public func load() async {
         guard let service else { return }
         do {
@@ -32,88 +63,121 @@ public final class SignInsModel {
         } catch {
             problem = error.localizedDescription
         }
+        if let card, !card.over, poll == nil { follow() }
     }
 
-    public func check() async {
+    /// Asks the Mini to read every account again, and shows what it read.
+    func check(after pause: Duration = .seconds(5)) async {
+        guard let service, (try? await service.checkLogins()) != nil else { return }
+        try? await Task.sleep(for: pause)
+        if !Task.isCancelled, let read = try? await service.signins() { rows = read }
+    }
+
+    /// Signs in to `account` of `provider`, or to a new account without one.
+    func start(provider: String, account: String?) async {
+        if let card, !card.over {
+            self.card?.problem = "Finish or cancel this sign-in first."
+            return
+        }
+        await open(provider: provider, account: account)
+    }
+
+    /// Starts the failed or stuck sign-in over, for the same account.
+    func again() async {
+        guard let old = card, !old.busy else { return }
+        if !old.over, await !tell({ try await $0.loginCancel(provider: old.provider) }) { return }
+        await open(provider: old.provider, account: old.account)
+    }
+
+    /// Notes that the owner copied the card's code. The next sign-in's code starts as not copied.
+    func copied() { card?.copied = true }
+
+    /// Hands over the code or address in `answer`.
+    func send() async {
+        guard let card, card.canAnswer else { return }
+        let text = answer
+        if await tell({ try await $0.loginSend(provider: card.provider, text: text) }) { answer = "" }
+    }
+
+    /// Cancels the sign-in, or closes the card of one that failed.
+    func cancel() async {
+        guard let card, !card.busy else { return }
+        if await tell({ try await $0.loginCancel(provider: card.provider) }) { close() }
+        await load()
+    }
+
+    func signOut(_ row: SignInRow) async {
         guard let service else { return }
-        checking = true
-        defer { checking = false }
+        kept = nil
         do {
-            try await service.checkLogins()
-            rows = try await service.signins()
-            problem = nil
+            try await service.loginSignout(provider: row.provider, account: row.account)
+            await load()
         } catch {
-            problem = error.localizedDescription
+            kept = (row.id, error.localizedDescription)
         }
     }
 
-    public func start(provider: String, account: String?, addNew: Bool) async {
+    private func open(provider: String, account: String?) async {
         guard let service else { return }
-        busy = true
-        defer { busy = false }
+        close()
+        card = Card(provider: provider, account: account, screen: loginOpening(provider: provider))
         do {
-            try await service.loginStart(provider: provider, account: account, addNew: addNew)
-            activeProvider = provider
-            screen = try await service.loginView(provider: provider)
-            problem = nil
-            beginPoll(provider: provider)
+            try await service.loginStart(provider: provider, account: account, addNew: account == nil)
+            follow()
         } catch {
-            problem = error.localizedDescription
+            card?.screen.step = .failed
+            card?.screen.says = ""
+            card?.screen.why = error.localizedDescription
         }
     }
 
-    public func sendCode(_ text: String) async {
-        guard let service, let provider = activeProvider else { return }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+    private func close() {
+        stopPolling()
+        card = nil
+        answer = ""
+    }
+
+    /// Makes a call the card waits for, and shows in it why the call failed.
+    private func tell(_ call: (SignInService) async throws -> Void) async -> Bool {
+        guard let service else { return false }
+        card?.busy = true
+        card?.problem = nil
+        defer { card?.busy = false }
         do {
-            try await service.loginSend(provider: provider, text: trimmed)
-            screen = try await service.loginView(provider: provider)
-            rows = try await service.signins()
-            problem = nil
+            try await call(service)
+            return true
         } catch {
-            problem = error.localizedDescription
+            card?.problem = error.localizedDescription
+            return false
         }
     }
 
-    public func cancel() async {
-        poll?.cancel()
-        poll = nil
-        let provider = activeProvider
-        activeProvider = nil
-        screen = nil
-        guard let service, let provider else { return }
-        try? await service.loginCancel(provider: provider)
-    }
-
-    public func signOut(provider: String, account: String) async {
-        guard let service else { return }
-        do {
-            try await service.loginSignout(provider: provider, account: account)
-            rows = try await service.signins()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    private func beginPoll(provider: String) {
-        poll?.cancel()
-        poll = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(900))
-                guard let self, let service = self.service, self.activeProvider == provider else { return }
-                if let view = try? await service.loginView(provider: provider) {
-                    self.screen = view
-                    if view.state != "running" {
-                        await self.load()
-                        if view.state == "none" || view.why == "the login command finished" {
-                            self.activeProvider = nil
-                        }
-                        return
-                    }
-                }
+    private func follow() {
+        stopPolling()
+        poll = Task { [weak self, pause] in
+            while !Task.isCancelled, await self?.look() == true {
+                await pause()
             }
+        }
+    }
+
+    /// Reads where the sign-in stands. False once there is nothing more to follow.
+    private func look() async -> Bool {
+        guard let service, let provider = card?.provider else { return false }
+        do {
+            let screen = try await service.loginView(provider: provider)
+            guard !Task.isCancelled, let shown = card else { return false }
+            card?.lost = nil
+            if screen.step != shown.screen.step { card?.problem = nil }
+            card?.screen = screen
+            if screen.step == .done || screen.step == .none {
+                close()
+                await load()
+            }
+            return card?.over == false
+        } catch {
+            if !Task.isCancelled { card?.lost = error.localizedDescription }
+            return !Task.isCancelled
         }
     }
 }

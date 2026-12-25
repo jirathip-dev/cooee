@@ -1,7 +1,7 @@
 use crate::features::bot::panel::BotPanel;
 use crate::features::connectors::Connectors;
 use crate::features::devices::Devices;
-use crate::features::signins::SignIns;
+use crate::features::signins::state::SignIns;
 
 #[derive(Default)]
 pub(crate) struct Parts {

@@ -58,19 +58,6 @@ fn redact_runs(word: &str, out: &mut String) {
     }
 }
 
-/// The `http(s)://` links in `text`, in order, without the punctuation around them.
-#[must_use]
-pub fn links(text: &str) -> Vec<String> {
-    text.split_whitespace()
-        .map(|w| w.trim_start_matches(['(', '[', '<', '"', '\'']))
-        .filter(|w| w.starts_with("https://") || w.starts_with("http://"))
-        .map(|w| {
-            w.trim_end_matches(['.', ',', ';', ')', ']', '>', '"', '\''])
-                .to_owned()
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,13 +82,5 @@ mod tests {
         );
         let path = "https://key.example.com/token=b?id=1";
         assert_eq!(redact(path), path);
-    }
-
-    #[test]
-    fn finds_links_without_trailing_punctuation() {
-        assert_eq!(
-            links("visit https://example.com/a?b=1. or (http://localhost:1455/cb) now"),
-            ["https://example.com/a?b=1", "http://localhost:1455/cb"]
-        );
     }
 }

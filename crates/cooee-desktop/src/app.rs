@@ -267,6 +267,7 @@ impl Render for Desk {
             .children(file)
             .children(self.chat_menu(cx))
             .children(self.group_layers(cx))
+            .children(self.signin_menu(cx))
             .children(self.sheet_view(cx))
     }
 }

@@ -15,12 +15,10 @@ impl AccountSignIn {
     #[must_use]
     pub fn of(a: &shed_proto::Account) -> Self {
         use shed_proto::{Drift, flow::account::State as AccountFlow};
-        if a.drift == Some(Drift::Drifted) {
-            return Self::Drifted;
-        }
         match a.flow.as_ref().map(|f| f.state) {
             Some(AccountFlow::SignedIn) => Self::Ready,
             Some(AccountFlow::AtLimit | AccountFlow::Switched) => Self::Limited,
+            Some(AccountFlow::SignedOut) | None if a.drift == Some(Drift::Drifted) => Self::Drifted,
             Some(AccountFlow::SignedOut) | None => Self::SignedOut,
         }
     }
@@ -42,58 +40,32 @@ mod tests {
 
     #[test]
     fn maps_flow_and_drift_and_serializes_kebab_case_wire_values() {
+        use AccountFlow::{AtLimit, SignedIn, SignedOut, Switched};
+        let old = Some(Drift::Drifted);
         let cases = [
+            (Some(SignedIn), None, AccountSignIn::Ready, "ready"),
+            (Some(AtLimit), None, AccountSignIn::Limited, "limited"),
+            (Some(Switched), None, AccountSignIn::Limited, "limited"),
             (
-                Account {
-                    flow: Some(flow(AccountFlow::SignedIn)),
-                    ..Account::default()
-                },
-                AccountSignIn::Ready,
-                "\"ready\"",
-            ),
-            (
-                Account {
-                    flow: Some(flow(AccountFlow::AtLimit)),
-                    ..Account::default()
-                },
-                AccountSignIn::Limited,
-                "\"limited\"",
-            ),
-            (
-                Account {
-                    flow: Some(flow(AccountFlow::Switched)),
-                    ..Account::default()
-                },
-                AccountSignIn::Limited,
-                "\"limited\"",
-            ),
-            (
-                Account {
-                    flow: Some(flow(AccountFlow::SignedOut)),
-                    ..Account::default()
-                },
+                Some(SignedOut),
+                None,
                 AccountSignIn::SignedOut,
-                "\"signed-out\"",
+                "signed-out",
             ),
-            (
-                Account::default(),
-                AccountSignIn::SignedOut,
-                "\"signed-out\"",
-            ),
-            (
-                Account {
-                    flow: Some(flow(AccountFlow::SignedIn)),
-                    drift: Some(Drift::Drifted),
-                    ..Account::default()
-                },
-                AccountSignIn::Drifted,
-                "\"drifted\"",
-            ),
+            (None, None, AccountSignIn::SignedOut, "signed-out"),
+            (Some(SignedIn), old, AccountSignIn::Ready, "ready"),
+            (Some(AtLimit), old, AccountSignIn::Limited, "limited"),
+            (Some(SignedOut), old, AccountSignIn::Drifted, "drifted"),
+            (None, old, AccountSignIn::Drifted, "drifted"),
         ];
-        for (account, want, wire) in cases {
-            let got = AccountSignIn::of(&account);
-            assert_eq!(got, want);
-            assert_eq!(serde_json::to_string(&got).unwrap(), wire);
+        for (state, drift, want, wire) in cases {
+            let got = AccountSignIn::of(&Account {
+                flow: state.map(flow),
+                drift,
+                ..Account::default()
+            });
+            assert_eq!(got, want, "{state:?} {drift:?}");
+            assert_eq!(serde_json::to_value(got).unwrap(), wire);
         }
     }
 }

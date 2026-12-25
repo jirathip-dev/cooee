@@ -29,8 +29,6 @@ const MODELS: &str =
 
 const RULES: &str = r#"[{"id":"rl1","effect":"allow","kind":"run","pattern":"cargo test*","folder":"~/work","by":"settings","at":1700000000000,"words":"Allow running cargo test* in ~/work"}]"#;
 
-const SIGNINS: &str = r#"[{"id":"claude/default","title":"claude · main login","state":"ready","resets_at":null,"hot":null,"account":{"provider":"claude","name":"default","usage":{"windows":[{"id":"session","used_pct":34,"resets_at":null}],"read_at":1700000000}}}]"#;
-
 const DEVICES: &str =
     r#"[{"id":"d1","label":"Mac","created":1700000000000,"used":1700000000000,"me":true}]"#;
 
@@ -54,7 +52,6 @@ async fn fake() -> String {
             get(|| async { json(r#"{"asks":"risky"}"#) })
                 .put(|| async { json(r#"{"asks":"all"}"#) }),
         )
-        .route("/api/v1/signins", get(|| async { json(SIGNINS) }))
         .route("/api/v1/devices", get(|| async { json(DEVICES) }))
         .route("/api/v1/pair/asks", get(|| async { json("[]") }))
         .route("/api/v1/passkeys", get(|| async { json("[]") }))
@@ -109,8 +106,6 @@ async fn panels_and_rules_roundtrip() {
 async fn settings_and_connectors_roundtrip() {
     let c = client(&fake().await, Some("tok"));
 
-    let signins = c.signins().await.unwrap();
-    assert_eq!(signins[0].windows[0].id, "session");
     let devices = c.devices().await.unwrap();
     assert!(devices[0].me);
     let connectors = c.connectors().await.unwrap();

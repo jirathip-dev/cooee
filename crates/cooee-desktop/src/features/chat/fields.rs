@@ -17,6 +17,7 @@ use crate::shared::typing::dots;
 const RENAME: &str = "rename";
 const TITLE: &str = "title";
 const NO_CARD: u64 = 0;
+const SIGN_IN: &str = "sign-in";
 const PAUSE_MS: u64 = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -42,6 +43,10 @@ impl Field {
     pub(crate) fn title(thread: &str) -> Self {
         Self::of(thread, NO_CARD, TITLE)
     }
+
+    pub(crate) fn sign_in(provider: &str) -> Self {
+        Self::of(provider, NO_CARD, SIGN_IN)
+    }
 }
 
 #[derive(Default)]
@@ -66,6 +71,11 @@ impl Fields {
 
     pub(crate) fn leave_title(&mut self) {
         self.active = self.active.take().filter(|f| f.name != TITLE);
+    }
+
+    pub(crate) fn leave_sign_in(&mut self) {
+        self.typed.retain(|f, _| f.name != SIGN_IN);
+        self.active = self.active.take().filter(|f| f.name != SIGN_IN);
     }
 
     pub(super) fn settle(&mut self, now_ms: u64, waits: impl FnOnce(&Field) -> bool) {
@@ -174,6 +184,9 @@ impl Desk {
         {
             return self.rename_chat(field, cx);
         }
+        if field.name == SIGN_IN {
+            return self.send_sign_in(cx);
+        }
         let card = self.chat.open.as_ref().and_then(|c| c.card(field.item));
         let answer = match card {
             Some(ChatCard::Choice(_)) => Answer::Other {
@@ -260,6 +273,11 @@ mod tests {
         fields.active = Some(Field::title("t"));
         fields.leave_title();
         assert_eq!(fields.active, None);
+        let code = Field::sign_in("claude");
+        fields.typed.insert(code.clone(), "abc#123".into());
+        fields.active = Some(code.clone());
+        fields.leave_sign_in();
+        assert!(fields.typed(&code).is_empty() && fields.active.is_none());
     }
 
     #[test]

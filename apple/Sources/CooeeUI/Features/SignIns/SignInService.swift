@@ -2,7 +2,7 @@ import CooeeFFI
 import Foundation
 
 /// The accounts the agents run on.
-public protocol SignInService: ChatService {
+public protocol SignInService: AnyObject, Sendable {
     func signins() async throws -> [SignInRow]
     func checkLogins() async throws
     func loginStart(provider: String, account: String?, addNew: Bool) async throws
