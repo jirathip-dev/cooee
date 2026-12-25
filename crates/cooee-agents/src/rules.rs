@@ -102,21 +102,24 @@ impl Rules {
         } else {
             vec![a.subject.clone()]
         };
-        let hit = |effect: Effect, p: &str| {
-            self.rule.iter().find(|r| {
+        let rules = |effect: Effect| {
+            self.rule.iter().filter(move |r| {
                 r.effect == effect
                     && r.kind == a.kind
                     && r.folder.as_ref().is_none_or(|f| folder.starts_with(f))
-                    && r.matches(p, folder)
             })
         };
         let reached = if a.kind == Kind::Run {
             reached(&a.subject)
         } else {
-            parts.clone()
+            Vec::new()
         };
         for effect in [Effect::Deny, Effect::Ask] {
-            if let Some(r) = reached.iter().find_map(|p| hit(effect, p)) {
+            let caught = |r: &&Rule| match a.kind {
+                Kind::Run => reached.iter().any(|c| r.reaches(c)),
+                _ => r.matches(&a.subject, folder),
+            };
+            if let Some(r) = rules(effect).find(caught) {
                 return Verdict {
                     effect,
                     rule: Some(r.clone()),
@@ -125,14 +128,12 @@ impl Rules {
         }
         let hidden = hidden(&a.subject);
         let line = (parts.len() > 1).then(|| spaced(&a.subject));
-        let whole = self.rule.iter().find(|r| {
-            r.effect == Effect::Allow
-                && r.kind == a.kind
-                && r.folder.as_ref().is_none_or(|f| folder.starts_with(f))
-                && line.as_ref() == Some(&r.pattern)
-        });
+        let whole = rules(Effect::Allow).find(|r| line.as_ref() == Some(&r.pattern));
         let allowed: Option<Vec<&Rule>> = whole.map_or_else(
-            || parts.iter().map(|p| hit(Effect::Allow, p)).collect(),
+            || {
+                let allows = |p: &String| rules(Effect::Allow).find(|r| r.matches(p, folder));
+                parts.iter().map(allows).collect()
+            },
             |r| Some(vec![r]),
         );
         match allowed.as_deref() {

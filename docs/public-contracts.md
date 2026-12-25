@@ -554,13 +554,31 @@ as a bare marker: that is a `Turn::default()` here, the one shape a client ever 
 
 - `Answer::Form` — A form's values, by field name.
 
-## [`crates/cooee-proto/src/rules/rule.rs`](../crates/cooee-proto/src/rules/rule.rs)
+## [`crates/cooee-proto/src/rules/reach.rs`](../crates/cooee-proto/src/rules/reach.rs)
 
 **`reached`**
 
-Every command `line` could run, for a deny or ask rule to catch: each command, its quotes, `$(..)`, backticks
-and brackets opened, from each of its words on, so `env cargo publish`, `sudo ..`, `VAR=1 ..`, `sh -c '..'` and
-`$(..)` all reach `cargo publish`. It errs toward a match (`echo cargo publish` asks too), never toward a miss.
+The commands `line` could run, for a deny or ask rule to catch. The line is read several ways: with its quotes,
+`$(..)`, backticks and brackets as edges between commands, with its quotes and backslashes dropped, and with its words
+unquoted as the shell does it, where quoted text and brackets stay inside their word. Unquoting decodes `$'..'`
+(`$'\x72m'` is `rm`) and reads `$".."` as `".."`. It is applied again to its own result, up to three deep, so the
+script in `sh -c '..'` is unquoted as well.
+
+Each reading gives a command once, from its first word: `env cargo publish` comes back whole, not also as
+`cargo publish`. Match the results with `Rule::reaches`, which looks from every word on. `Rule::matches` looks from the
+first word only, so it misses a wrapped command.
+
+The readings err toward a match: `echo 'cargo publish'` reaches `cargo publish` too. They can still miss a command:
+variables, globs and brace lists are not expanded, and `$'..'` is not decoded in a script nested deeper than that.
+
+## [`crates/cooee-proto/src/rules/rule.rs`](../crates/cooee-proto/src/rules/rule.rs)
+
+**`Rule::reaches`**
+
+Whether a run rule is about the command `line`, one of those `reached` returns, read from any of its words on. So
+`cargo publish *` reaches `cargo publish`, `env cargo publish`, `sudo cargo publish --dry-run` and
+`VAR=1 cargo publish`, and also `echo cargo publish`. It is for deny and ask rules. An allow rule uses
+`Rule::matches` on each of `commands`, so it never allows a wrapper for the command it wraps.
 
 ## [`crates/cooee-routines/src/ops/alert.rs`](../crates/cooee-routines/src/ops/alert.rs)
 

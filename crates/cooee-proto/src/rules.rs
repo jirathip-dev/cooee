@@ -4,13 +4,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::Kind;
 
+mod ansi;
 mod approve;
 mod asks;
+mod glob;
+mod reach;
 mod rule;
 
 pub use approve::{Request, approval, harness_option};
 pub use asks::Asks;
-pub use rule::{commands, hidden, reached, spaced};
+pub use reach::{commands, hidden, reached, spaced};
 
 /// What a rule answers; the strictest matching one wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
