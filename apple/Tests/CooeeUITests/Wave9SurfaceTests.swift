@@ -13,7 +13,7 @@ import UserNotifications
 
 // MARK: - Recording Surface Service Stub
 
-private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable {
+private final class RecordingSurfaceService: GlanceService, PushService, @unchecked Sendable {
     private let base = FixtureService()
     private let lock = NSLock()
     private var _answers: [(thread: String, item: UInt64, option: String, value: String?)] = []
@@ -178,16 +178,16 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
 @MainActor @Test func connectorCallbackRouteOpensSettingsAndCompletesFlow() async throws {
     let service = FixtureService()
     let app = AppModel(service: service)
-    await app.settingsModel.loadConnectors()
-    await app.settingsModel.addConnector("notion")
+    await app.settings.connectors.load()
+    await app.settings.connectors.add("notion")
 
     let callback = try #require(SurfaceRoute.parse(URL(string: "cooee://connector?flow=flow-notion")!))
     await app.handleRoute(callback)
 
     #expect(app.showSettings)
     #expect(app.settingsSection == .connectors)
-    #expect(app.settingsModel.attachAfterConnect == "notion")
-    let notion = try #require(app.settingsModel.connectors.connectors.first { $0.name == "notion" })
+    #expect(app.settings.connectors.attachAfterConnect == "notion")
+    let notion = try #require(app.settings.connectors.data.connectors.first { $0.name == "notion" })
     #expect(!notion.needsSignIn)
 }
 
@@ -380,25 +380,25 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
     let service = RecordingSurfaceService()
     let app = AppModel(service: service)
     var applied: [AppIconChoice] = []
-    app.onAppIconChange = { applied.append($0) }
-    app.selectAppIcon(.cockatoo)
+    app.icon.onChange = { applied.append($0) }
+    app.icon.select(.cockatoo)
     #expect(applied == [.cockatoo])
-    #expect(app.appIcon == .cockatoo)
+    #expect(app.icon.choice == .cockatoo)
 
-    await app.registerApns(token: "deadbeef", env: .sandbox)
+    await app.push.register(token: "deadbeef", env: .sandbox)
     #expect(service.apnsRegistered == ["deadbeef"])
-    #expect(app.notificationsEnabled)
+    #expect(app.push.enabled)
 
-    await app.registerActivity(token: "cafe01", activity: "act-1", env: .sandbox)
+    await app.push.registerActivity(token: "cafe01", activity: "act-1", env: .sandbox)
     #expect(service.activityRegistered.first?.token == "cafe01")
     #expect(service.activityRegistered.first?.activity == "act-1")
 
-    await app.sendTestPush()
-    #expect(app.pushStatus == "sent")
+    await app.push.sendTest()
+    #expect(app.push.status == "sent")
 
-    await app.unregisterApns(env: .sandbox)
+    await app.push.unregister(env: .sandbox)
     #expect(service.apnsUnregistered == ["deadbeef"])
-    #expect(!app.notificationsEnabled)
+    #expect(!app.push.enabled)
 }
 
 // MARK: - App Intents

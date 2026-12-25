@@ -31,13 +31,13 @@ impl Desk {
                 field
                     .id("composer-field")
                     .overflow_y_scroll()
-                    .track_scroll(&self.draft_scroll)
+                    .track_scroll(&self.chat.composer.scroll)
                     .min_w_0()
                     .flex_1()
                     .text_size(px(16.))
                     .on_click(cx.listener(|desk, _, _, cx| {
                         desk.search.close();
-                        desk.active_secret = None;
+                        desk.chat.secrets.active = None;
                         cx.notify();
                     })),
             )
@@ -66,15 +66,15 @@ impl Desk {
             .cursor_pointer()
             .font_weight(FontWeight::LIGHT)
             .text_size(px(20.))
-            .text_color(color(if self.composer_menu {
+            .text_color(color(if self.chat.composer.menu {
                 p.lead
             } else {
                 p.foreground
             }))
             .child("+")
             .on_click(cx.listener(|desk, _, _, cx| {
-                desk.composer_menu = !desk.composer_menu;
-                desk.model_picker = None;
+                desk.chat.composer.menu = !desk.chat.composer.menu;
+                desk.chat.composer.models = None;
                 cx.notify();
             }))
     }
@@ -82,7 +82,7 @@ impl Desk {
     fn draft_field(&self) -> Div {
         let p = self.palette;
         let name = self.target_name();
-        let typed = self.composer.text();
+        let typed = self.chat.composer.draft.text();
         let placeholder = match name {
             Some(ref n) => Composer::placeholder(n),
             None => "Pick a chat or press + to start a new one".into(),
@@ -100,18 +100,21 @@ impl Desk {
 
     fn target_name(&self) -> Option<String> {
         self.chat
+            .open
             .as_ref()
             .map(|c| c.name.clone())
             .filter(|n| !n.is_empty())
             .or_else(|| {
-                let id = self.new_chat.as_ref()?;
-                self.sidebar
+                let id = self.chat.new.as_ref()?;
+                self.home
+                    .sidebar
                     .pinned
                     .iter()
                     .find(|pin| &pin.id == id)
                     .map(|pin| pin.name.clone())
                     .or_else(|| {
                         self.home
+                            .data
                             .as_ref()?
                             .personas
                             .iter()
@@ -122,7 +125,7 @@ impl Desk {
     }
 
     fn composer_right(&self, cx: &mut Context<Self>) -> AnyElement {
-        match self.composer.right() {
+        match self.chat.composer.draft.right() {
             Right::Mic => div()
                 .flex()
                 .flex_none()
@@ -193,9 +196,9 @@ impl Desk {
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
-        let has_chat = self.chat.is_some();
-        let has_new = self.new_chat.is_some();
-        match self.composer.submit_for(has_chat, has_new) {
+        let has_chat = self.chat.open.is_some();
+        let has_new = self.chat.new.is_some();
+        match self.chat.composer.draft.submit_for(has_chat, has_new) {
             SubmitOutcome::NoTarget => {
                 self.error = Some("Pick a chat or click + to start a new one.".into());
             }
@@ -220,42 +223,42 @@ impl Desk {
         if self.link.is_none() {
             return self.connect_key(event, cx);
         }
-        if let Some(key_id) = self.active_secret.clone() {
+        if let Some(key_id) = self.chat.secrets.active.clone() {
             return self.secret_key(key_id, event, cx);
         }
         if self.search_key(event, cx) {
             return;
         }
         match k.key.as_str() {
-            "enter" if k.modifiers.shift => self.composer.insert("\n"),
+            "enter" if k.modifiers.shift => self.chat.composer.draft.insert("\n"),
             "enter" => return self.submit(cx),
-            "backspace" => self.composer.backspace(),
+            "backspace" => self.chat.composer.draft.backspace(),
             "escape" => {
                 self.portrait.profile = false;
                 self.error = None;
-                self.composer_menu = false;
-                self.model_picker = None;
+                self.chat.composer.menu = false;
+                self.chat.composer.models = None;
             }
             "v" if k.modifiers.platform => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
-                    self.composer.insert(&text);
+                    self.chat.composer.draft.insert(&text);
                 }
             }
             _ if k.modifiers.platform || k.modifiers.control => return,
             _ => match &k.key_char {
-                Some(ch) => self.composer.insert(ch),
+                Some(ch) => self.chat.composer.draft.insert(ch),
                 None => return,
             },
         }
-        self.draft_scroll.scroll_to_bottom();
+        self.chat.composer.scroll.scroll_to_bottom();
         cx.notify();
     }
 
     fn secret_key(&mut self, key_id: (String, u64), event: &KeyDownEvent, cx: &mut Context<Self>) {
         let k = &event.keystroke;
-        let entry = self.secrets.entry(key_id).or_default();
+        let entry = self.chat.secrets.typed.entry(key_id).or_default();
         match k.key.as_str() {
-            "escape" => self.active_secret = None,
+            "escape" => self.chat.secrets.active = None,
             "backspace" => {
                 entry.pop();
             }

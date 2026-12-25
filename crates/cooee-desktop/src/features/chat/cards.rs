@@ -101,8 +101,8 @@ impl Desk {
     ) -> AnyElement {
         let p = self.palette;
         let key = (thread.to_owned(), item);
-        let focused = self.active_secret.as_ref() == Some(&key);
-        let value = self.secrets.get(&key).map_or("", String::as_str);
+        let focused = self.chat.secrets.active.as_ref() == Some(&key);
+        let value = self.chat.secrets.typed(&key);
         let shown = if value.is_empty() && !focused {
             div()
                 .text_color(color(p.mute))
@@ -127,7 +127,7 @@ impl Desk {
             .text_size(px(14.))
             .child(shown)
             .on_click(cx.listener(move |desk, _, _, cx| {
-                desk.active_secret = Some(key.clone());
+                desk.chat.secrets.active = Some(key.clone());
                 cx.notify();
             }))
             .into_any_element()
@@ -173,9 +173,9 @@ impl Desk {
                 .on_click(cx.listener(move |desk, _, _, cx| {
                     let value = if is_secret && !rejects {
                         let key = (thread_for_click.clone(), item);
-                        let typed = desk.secrets.get(&key).cloned().unwrap_or_default();
+                        let typed = desk.chat.secrets.typed(&key).to_owned();
                         if typed.is_empty() {
-                            desk.active_secret = Some(key);
+                            desk.chat.secrets.active = Some(key);
                             desk.error = Some("Enter the secret value before approving.".into());
                             cx.notify();
                             return;

@@ -63,7 +63,7 @@ impl Desk {
         let prompt = s
             .scope
             .as_ref()
-            .and_then(|id| self.sidebar.rows.iter().find(|r| &r.thread == id))
+            .and_then(|id| self.home.row(id))
             .map_or_else(|| "Search".to_owned(), |r| format!("Find in {}", r.name));
         let field = div()
             .min_w_0()
@@ -131,13 +131,11 @@ impl Desk {
                 .into_any_element();
         }
         let names = self.names();
-        let hits = self.search.hits.iter().filter_map(|hit| {
-            self.sidebar
-                .rows
-                .iter()
-                .find(|r| r.thread == hit.thread)
-                .map(|r| (r, hit))
-        });
+        let hits = self
+            .search
+            .hits
+            .iter()
+            .filter_map(|hit| self.home.row(&hit.thread).map(|r| (r, hit)));
         let entries = names
             .iter()
             .map(|r| (*r, None))
@@ -277,6 +275,7 @@ impl Desk {
             "reply" => row.name.clone(),
             _ => self
                 .home
+                .data
                 .as_ref()
                 .and_then(|home| home.personas.iter().find(|p| p.persona.id == who))
                 .map_or_else(|| who.to_owned(), |p| p.persona.name.clone()),

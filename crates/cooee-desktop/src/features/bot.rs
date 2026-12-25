@@ -9,23 +9,26 @@ use gpui::{
 
 impl Desk {
     pub(crate) fn chat_accent(&self) -> u32 {
-        self.chat.as_ref().map_or(self.palette.foreground, |c| {
-            let group = self.home.as_ref().is_some_and(|home| {
-                home.threads
-                    .iter()
-                    .any(|t| t.id == c.thread && !t.members.is_empty())
-            });
-            if group {
-                self.palette.foreground
-            } else {
-                c.bird.portrait(self.palette.dark).accent
-            }
-        })
+        self.chat
+            .open
+            .as_ref()
+            .map_or(self.palette.foreground, |c| {
+                let group = self.home.data.as_ref().is_some_and(|home| {
+                    home.threads
+                        .iter()
+                        .any(|t| t.id == c.thread && !t.members.is_empty())
+                });
+                if group {
+                    self.palette.foreground
+                } else {
+                    c.bird.portrait(self.palette.dark).accent
+                }
+            })
     }
 
     pub(crate) fn profile_view(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let Some(chat) = &self.chat else {
+        let Some(chat) = &self.chat.open else {
             return div().into_any_element();
         };
         let close = div()
@@ -84,26 +87,15 @@ impl Desk {
         let p = self.palette;
         let thread = self
             .home
+            .data
             .as_ref()
             .and_then(|h| h.threads.iter().find(|t| t.id == chat.thread));
-        let person = thread.and_then(|t| {
-            self.home
-                .as_ref()?
-                .personas
-                .iter()
-                .find(|p| p.persona.id == t.persona)
-        });
+        let person = thread.and_then(|t| self.home.bot(&t.persona));
         let members = thread
             .into_iter()
             .flat_map(|t| t.members.iter())
-            .filter_map(|id| {
-                self.home
-                    .as_ref()?
-                    .personas
-                    .iter()
-                    .find(|p| p.persona.id == *id)
-                    .map(|p| div().text_size(px(14.)).child(p.persona.name.clone()))
-            });
+            .filter_map(|id| self.home.bot(id))
+            .map(|b| div().text_size(px(14.)).child(b.persona.name.clone()));
         div()
             .flex()
             .flex_col()

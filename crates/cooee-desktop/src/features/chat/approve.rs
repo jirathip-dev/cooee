@@ -73,9 +73,9 @@ impl Desk {
                 c.post_typed::<_, IgnoredAny>(&path, body).await
             },
             move |desk, _, _| {
-                desk.secrets.remove(&key);
-                if desk.active_secret.as_ref() == Some(&key) {
-                    desk.active_secret = None;
+                desk.chat.secrets.typed.remove(&key);
+                if desk.chat.secrets.active.as_ref() == Some(&key) {
+                    desk.chat.secrets.active = None;
                 }
                 desk.error = None;
             },

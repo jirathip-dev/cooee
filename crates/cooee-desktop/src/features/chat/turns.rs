@@ -16,10 +16,10 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let rid = random_id();
-        if let Some(persona) = self.new_chat.clone() {
+        if let Some(persona) = self.chat.new.clone() {
             return self.start(persona, text, files, rid, cx);
         }
-        let Some(chat) = self.chat.as_mut() else {
+        let Some(chat) = self.chat.open.as_mut() else {
             return;
         };
         let encoded: Vec<File> = files
@@ -36,13 +36,13 @@ impl Desk {
             files: encoded,
             via,
         };
-        self.scroll.scroll_to_bottom();
+        self.chat.scroll.scroll_to_bottom();
         self.call(
             cx,
             async move |c| c.post_typed::<_, IgnoredAny>(&path, message).await,
             move |desk, _, _| {
                 if route == "queue"
-                    && let Some(chat) = desk.chat.as_mut().filter(|c| c.thread == thread)
+                    && let Some(chat) = desk.chat.showing(&thread)
                 {
                     chat.sent(&rid);
                 }
@@ -60,6 +60,7 @@ impl Desk {
     ) {
         let agent = self
             .home
+            .data
             .as_ref()
             .and_then(|h| h.personas.iter().find(|p| p.persona.id == persona))
             .map_or_default(|p| p.persona.agent.clone());
@@ -93,7 +94,10 @@ impl Desk {
             },
             move |desk, e, _| {
                 if desk.guard.is_current_open(ticket) {
-                    desk.composer.restore_if_empty(&restore_text, files);
+                    desk.chat
+                        .composer
+                        .draft
+                        .restore_if_empty(&restore_text, files);
                 }
                 desk.error = Some(e.to_string());
             },
@@ -106,7 +110,7 @@ impl Desk {
         body: B,
         cx: &mut Context<Self>,
     ) {
-        let Some(chat) = self.chat.as_ref() else {
+        let Some(chat) = self.chat.open.as_ref() else {
             return;
         };
         let path = format!("/threads/{}/{route}", segment(&chat.thread));
@@ -123,7 +127,7 @@ impl Desk {
     }
 
     pub(crate) fn pick_model(&mut self, model: String, cx: &mut Context<Self>) {
-        self.model_picker = None;
+        self.chat.composer.models = None;
         self.post(
             "model",
             ModelPick {
@@ -135,12 +139,12 @@ impl Desk {
     }
 
     pub(crate) fn open_model_picker(&mut self, cx: &mut Context<Self>) {
-        self.composer_menu = false;
+        self.chat.composer.menu = false;
         self.call(
             cx,
             async |c| c.models().await,
             |desk, offers, _| {
-                desk.model_picker = Some(offers);
+                desk.chat.composer.models = Some(offers);
                 desk.error = None;
             },
         );

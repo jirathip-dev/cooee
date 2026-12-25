@@ -160,7 +160,8 @@ impl Search {
 
 impl Desk {
     pub(crate) fn names(&self) -> Vec<&Row> {
-        self.sidebar
+        self.home
+            .sidebar
             .rows
             .iter()
             .filter(|r| self.search.name_matches(r))
@@ -173,7 +174,7 @@ impl Desk {
             revision,
             ..Search::default()
         };
-        self.composer = Composer::default();
+        self.chat.composer.draft = Composer::default();
     }
 
     pub(crate) fn leave_search(&mut self) {
@@ -184,16 +185,18 @@ impl Desk {
     pub(crate) fn compose_new(&mut self, persona: Option<&str>) {
         self.leave_search();
         let target = persona.map_or(Draft::Unassigned, |id| Draft::New(id.to_owned()));
-        self.search.switch(&mut self.composer, target);
+        self.search.switch(&mut self.chat.composer.draft, target);
     }
 
     pub(crate) fn compose_in(&mut self, thread: &str) {
-        self.search
-            .switch(&mut self.composer, Draft::Thread(thread.to_owned()));
+        self.search.switch(
+            &mut self.chat.composer.draft,
+            Draft::Thread(thread.to_owned()),
+        );
     }
 
     pub(crate) fn check_scope(&mut self) {
-        let visible = |id: &str| self.sidebar.rows.iter().any(|r| r.thread == id);
+        let visible = |id: &str| self.home.sidebar.rows.iter().any(|r| r.thread == id);
         if self.search.scope.as_deref().is_some_and(|id| !visible(id))
             || self
                 .search
@@ -213,7 +216,7 @@ impl Desk {
 
     fn resume_live(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.search.reload)
-            && let Some(chat) = &self.chat
+            && let Some(chat) = &self.chat.open
         {
             self.open(chat.thread.clone(), cx);
         }
@@ -221,9 +224,7 @@ impl Desk {
 
     fn reveal_search(&mut self, scope: Option<String>, cx: &mut Context<Self>) {
         self.settings.open = false;
-        self.composer_menu = false;
-        self.model_picker = None;
-        self.active_secret = None;
+        self.chat.close_menus();
         self.search.reveal(scope);
         cx.notify();
     }
@@ -262,7 +263,13 @@ impl Desk {
     }
 
     fn goto_hit(&mut self, hit: MessageHit, cx: &mut Context<Self>) {
-        if !self.sidebar.rows.iter().any(|r| r.thread == hit.thread) {
+        if !self
+            .home
+            .sidebar
+            .rows
+            .iter()
+            .any(|r| r.thread == hit.thread)
+        {
             return;
         }
         let ticket = self.search.request(hit.clone());
@@ -287,7 +294,7 @@ impl Desk {
                 .or_insert_with(|| job.key.clone());
         }
         let Some(v) = &self.search.visit else { return };
-        let Some(row) = self.sidebar.rows.iter().find(|r| r.thread == v.hit.thread) else {
+        let Some(row) = self.home.row(&v.hit.thread) else {
             return;
         };
         if let Some(mut bird) = jobs

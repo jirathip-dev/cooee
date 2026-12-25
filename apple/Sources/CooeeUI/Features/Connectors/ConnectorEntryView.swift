@@ -10,7 +10,7 @@ internal struct ConnectorEntryView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     let connector: ConnectorInfo
     let isAdded: Bool
-    @Bindable var model: SettingsModel
+    @Bindable var model: ConnectorsModel
     let service: PanelService?
     let onBack: () -> Void
 
@@ -55,7 +55,7 @@ internal struct ConnectorEntryView: View {
         .confirmationDialog("Remove \(connector.label)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 Task {
-                    await model.removeConnector(connector.name)
+                    await model.remove(connector.name)
                     onBack()
                 }
             }
@@ -175,7 +175,7 @@ internal struct ConnectorEntryView: View {
                         }
                         Spacer()
                         ActionPill(title: "Sign out", tint: look.palette.mute) {
-                            Task { await model.signOutConnector(name: connector.name, account: account.name) }
+                            Task { await model.signOut(name: connector.name, account: account.name) }
                         }
                     }
                     .padding(14)
@@ -188,7 +188,7 @@ internal struct ConnectorEntryView: View {
         HStack(spacing: 10) {
             if !isAdded {
                 ActionPill(title: "Add connector", symbol: "plus", prominent: true, disabled: model.busy) {
-                    Task { await model.addConnector(connector.name) }
+                    Task { await model.add(connector.name) }
                 }
             } else {
                 if connector.requiresSignIn {
@@ -212,7 +212,7 @@ internal struct ConnectorEntryView: View {
     private func connect() {
         guard connector.requiresSignIn else { return }
         Task {
-            guard let info = await model.startConnectorSignIn(name: connector.name, account: "default") else { return }
+            guard let info = await model.startSignIn(name: connector.name, account: "default") else { return }
             if connector.auth == "token" || info.open == nil {
                 activeSheet = .token
             } else if let open = info.open, let url = URL(string: open) {
@@ -230,11 +230,11 @@ internal struct ConnectorEntryView: View {
                 additionalHeaderFields: [:]
             )
             let resolvedFlow = SurfaceRoute.connectorFlow(from: callbackURL) ?? flow
-            await model.completeConnectorFlow(flow: resolvedFlow)
+            await model.completeSignIn(flow: resolvedFlow)
         } catch ASWebAuthenticationSessionError.canceledLogin {
-            model.cancelConnectorSignIn()
+            model.cancelSignIn()
         } catch {
-            model.failConnectorSignIn(error.localizedDescription)
+            model.failSignIn(error.localizedDescription)
         }
     }
 }

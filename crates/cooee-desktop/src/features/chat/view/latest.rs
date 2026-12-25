@@ -12,7 +12,7 @@ fn near_end(offset: Pixels, extent: Pixels) -> bool {
 
 impl Desk {
     pub(crate) fn following(&self) -> bool {
-        near_end(self.scroll.offset().y, self.scroll.max_offset().y)
+        near_end(self.chat.scroll.offset().y, self.chat.scroll.max_offset().y)
     }
 
     pub(crate) fn with_latest_arrow(
@@ -47,10 +47,10 @@ impl Desk {
                 .bottom(px(8.))
                 .size(px(44.))
                 .on_click(cx.listener(|desk, _, _, cx| {
-                    let mut offset = desk.scroll.offset();
-                    offset.y = -desk.scroll.max_offset().y;
-                    desk.scroll.set_offset(offset);
-                    desk.scroll.scroll_to_bottom();
+                    let mut offset = desk.chat.scroll.offset();
+                    offset.y = -desk.chat.scroll.max_offset().y;
+                    desk.chat.scroll.set_offset(offset);
+                    desk.chat.scroll.scroll_to_bottom();
                     cx.notify();
                 }))
                 .into_any_element(),

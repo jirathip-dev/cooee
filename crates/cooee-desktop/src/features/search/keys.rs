@@ -11,7 +11,7 @@ impl Desk {
                     .visit
                     .as_ref()
                     .map(|v| v.hit.thread.clone())
-                    .or_else(|| self.chat.as_ref().map(|c| c.thread.clone()))
+                    .or_else(|| self.chat.open.as_ref().map(|c| c.thread.clone()))
             } else {
                 None
             };

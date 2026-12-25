@@ -5,22 +5,22 @@ import SwiftUI
 
 public struct ConnectorsView: View {
     @Environment(\.look) private var look
-    @Bindable var model: SettingsModel
+    @Bindable var model: ConnectorsModel
     let service: PanelService?
 
     @State private var selectedName: String?
     @State private var showAddURL = false
     @State private var customURL = ""
 
-    public init(model: SettingsModel, service: PanelService?) {
+    public init(model: ConnectorsModel, service: PanelService?) {
         self.model = model
         self.service = service
     }
 
     private var selectedConnector: (info: ConnectorInfo, added: Bool)? {
         guard let selectedName else { return nil }
-        if let c = model.connectors.connectors.first(where: { $0.name == selectedName }) { return (c, true) }
-        if let c = model.connectors.catalogue.first(where: { $0.name == selectedName }) { return (c, false) }
+        if let c = model.data.connectors.first(where: { $0.name == selectedName }) { return (c, true) }
+        if let c = model.data.catalogue.first(where: { $0.name == selectedName }) { return (c, false) }
         return nil
     }
 
@@ -38,7 +38,7 @@ public struct ConnectorsView: View {
                 listBody
             }
         }
-        .task { await model.loadConnectors() }
+        .task { await model.load() }
         .onChange(of: model.attachAfterConnect) { _, next in
             if let next, selectedName == nil { selectedName = next }
         }
@@ -55,9 +55,9 @@ public struct ConnectorsView: View {
                 Spacer()
                 ActionPill(title: "Add by URL", symbol: "plus") { showAddURL = true }
             }
-            if !model.connectors.connectors.isEmpty {
+            if !model.data.connectors.isEmpty {
                 GroupCard("Connected") {
-                    ForEach(Array(model.connectors.connectors.enumerated()), id: \.element.name) { idx, item in
+                    ForEach(Array(model.data.connectors.enumerated()), id: \.element.name) { idx, item in
                         if idx > 0 { Hairline() }
                         Button { selectedName = item.name } label: {
                             connectorRow(item, added: true)
@@ -66,9 +66,9 @@ public struct ConnectorsView: View {
                     }
                 }
             }
-            if !model.connectors.catalogue.isEmpty {
+            if !model.data.catalogue.isEmpty {
                 GroupCard("Reviewed catalogue") {
-                    ForEach(Array(model.connectors.catalogue.enumerated()), id: \.element.name) { idx, item in
+                    ForEach(Array(model.data.catalogue.enumerated()), id: \.element.name) { idx, item in
                         if idx > 0 { Hairline() }
                         Button { selectedName = item.name } label: {
                             connectorRow(item, added: false)
@@ -121,7 +121,7 @@ public struct ConnectorsView: View {
                     let target = customURL.trimmingCharacters(in: .whitespacesAndNewlines)
                     showAddURL = false
                     customURL = ""
-                    Task { await model.addConnector(target) }
+                    Task { await model.add(target) }
                 }
             }
         }

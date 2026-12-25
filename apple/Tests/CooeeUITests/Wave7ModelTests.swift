@@ -95,52 +95,69 @@ import Testing
     await settings.loadAll()
 
     // Connectors badge reflects GitHub needing sign-in.
-    #expect(settings.needsSignInCount == 1)
-    #expect(settings.pendingApprovalsCount == 1)
+    #expect(settings.connectors.needsSignInCount == 1)
+    #expect(settings.devices.pairAsks.count == 1)
 
     // Sign-ins: inline login start + send code flips Gemini ready.
-    await settings.startLogin(provider: "gemini", account: "default", addNew: false)
-    #expect(settings.activeLoginProvider == "gemini" && settings.loginScreen != nil)
-    await settings.sendLoginCode("ABCD-1234")
-    #expect(settings.signins.first { $0.provider == "gemini" }?.state == .ready)
-    await settings.cancelLogin()
-    #expect(settings.activeLoginProvider == nil)
+    await settings.signIns.start(provider: "gemini", account: "default", addNew: false)
+    #expect(settings.signIns.activeProvider == "gemini" && settings.signIns.screen != nil)
+    await settings.signIns.sendCode("ABCD-1234")
+    #expect(settings.signIns.rows.first { $0.provider == "gemini" }?.state == .ready)
+    await settings.signIns.cancel()
+    #expect(settings.signIns.activeProvider == nil)
 
     // Devices: approve pending `maple` ask adds device; rename & pair code work.
-    if let ask = settings.pairAsks.first {
-        await settings.approveAsk(ask)
-        #expect(settings.pairAsks.isEmpty)
-        #expect(settings.devices.contains { $0.label == "iPad Air" })
+    if let ask = settings.devices.pairAsks.first {
+        await settings.devices.approveAsk(ask)
+        #expect(settings.devices.pairAsks.isEmpty)
+        #expect(settings.devices.rows.contains { $0.label == "iPad Air" })
     }
-    if let dev = settings.devices.first {
-        await settings.renameDevice(dev, to: "Studio Desk")
-        #expect(settings.devices.first?.label == "Studio Desk")
+    if let dev = settings.devices.rows.first {
+        await settings.devices.renameDevice(dev, to: "Studio Desk")
+        #expect(settings.devices.rows.first?.label == "Studio Desk")
     }
-    await settings.openPairCode()
-    #expect(settings.pairCode?.code == "730518")
+    await settings.devices.openPairCode()
+    #expect(settings.devices.pairCode?.code == "730518")
 
     // Connectors: add Notion from catalogue and save token -> prompts attachAfterConnect.
-    await settings.addConnector("notion")
-    #expect(settings.connectors.connectors.contains { $0.name == "notion" })
-    if let info = await settings.startConnectorSignIn(name: "notion", account: "default") {
-        let ok = await settings.submitConnectorToken(name: "notion", flow: info.flow, value: "tok-123")
-        #expect(ok && settings.attachAfterConnect == "notion")
+    await settings.connectors.add("notion")
+    #expect(settings.connectors.data.connectors.contains { $0.name == "notion" })
+    if let info = await settings.connectors.startSignIn(name: "notion", account: "default") {
+        let ok = await settings.connectors.submitToken(name: "notion", flow: info.flow, value: "tok-123")
+        #expect(ok && settings.connectors.attachAfterConnect == "notion")
     }
     settings.stopPolling()
+}
+
+@MainActor @Test func aFailureShowsOnlyInTheSettingsSectionItHappenedIn() async {
+    let settings = SettingsModel(service: FixtureService())
+    await settings.loadAll()
+    #expect(settings.needsAttention)
+    await settings.connectors.add("http://mcp.example.com/mcp")
+    #expect(settings.connectors.problem != nil)
+    #expect(settings.signIns.problem == nil)
+    #expect(settings.devices.problem == nil)
+}
+
+@MainActor @Test func notificationsFollowTheServerTheAppIsPairedWith() async {
+    let app = AppModel(service: FixtureService())
+    #expect(app.push.service != nil)
+    app.unpair()
+    #expect(app.push.service == nil)
 }
 
 @MainActor @Test func connectorsHandleCustomURLsAuthNoneStatesAndOAuthFlowCompletion() async throws {
     let service = FixtureService()
     let settings = SettingsModel(service: service)
-    await settings.loadConnectors()
+    await settings.connectors.load()
 
-    let initialSignInCount = settings.needsSignInCount
+    let initialSignInCount = settings.connectors.needsSignInCount
     #expect(initialSignInCount == 1)
 
     // Adding an MCP server URL routes to custom URL creation instead of catalogue lookup.
-    await settings.addConnector("https://mcp.example.com/mcp")
-    #expect(settings.problem == nil)
-    let custom = try #require(settings.connectors.connectors.first { $0.host == "mcp.example.com" })
+    await settings.connectors.add("https://mcp.example.com/mcp")
+    #expect(settings.connectors.problem == nil)
+    let custom = try #require(settings.connectors.data.connectors.first { $0.host == "mcp.example.com" })
     #expect(custom.source == "typed")
     #expect(custom.reviewed == false)
     #expect(custom.auth == "none")
@@ -149,11 +166,11 @@ import Testing
     #expect(custom.subtitleLine == "Not reviewed · mcp.example.com")
 
     // auth == "none" connectors never inflate needsSignInCount.
-    #expect(settings.needsSignInCount == initialSignInCount)
+    #expect(settings.connectors.needsSignInCount == initialSignInCount)
 
     // Plain non-localhost http URL surfaces validation error cleanly.
-    await settings.addConnector("http://mcp.example.com/mcp")
-    #expect(settings.problem != nil)
+    await settings.connectors.add("http://mcp.example.com/mcp")
+    #expect(settings.connectors.problem != nil)
 
     // Local command connectors format a clean subtitle without dangling separators.
     let cmd = ConnectorInfo(
@@ -165,28 +182,28 @@ import Testing
     #expect(!cmd.requiresSignIn && !cmd.needsSignIn)
 
     // Server origin strips paths and trailing slashes while preserving host/port.
-    #expect(SettingsModel.serverOrigin(from: URL(string: "https://mac.local:4747/api/")) == "https://mac.local:4747")
-    #expect(SettingsModel.serverOrigin(from: URL(string: "https://mac.local/")) == "https://mac.local")
-    #expect(SettingsModel.serverOrigin(from: nil) == "https://localhost")
+    #expect(ConnectorsModel.serverOrigin(from: URL(string: "https://mac.local:4747/api/")) == "https://mac.local:4747")
+    #expect(ConnectorsModel.serverOrigin(from: URL(string: "https://mac.local/")) == "https://mac.local")
+    #expect(ConnectorsModel.serverOrigin(from: nil) == "https://localhost")
 
     // OAuth flow completion updates accounts and prompts attachAfterConnect.
-    await settings.addConnector("notion")
-    let info = try #require(await settings.startConnectorSignIn(name: "notion", account: "default"))
-    #expect(settings.activeSignIn?.name == "notion")
-    await settings.completeConnectorFlow(flow: info.flow)
-    #expect(settings.activeSignIn == nil)
-    #expect(settings.attachAfterConnect == "notion")
-    let notion = try #require(settings.connectors.connectors.first { $0.name == "notion" })
+    await settings.connectors.add("notion")
+    let info = try #require(await settings.connectors.startSignIn(name: "notion", account: "default"))
+    #expect(settings.connectors.activeSignIn?.name == "notion")
+    await settings.connectors.completeSignIn(flow: info.flow)
+    #expect(settings.connectors.activeSignIn == nil)
+    #expect(settings.connectors.attachAfterConnect == "notion")
+    let notion = try #require(settings.connectors.data.connectors.first { $0.name == "notion" })
     #expect(!notion.needsSignIn)
 
     // Cancel and fail clear activeSignIn cleanly.
-    _ = await settings.startConnectorSignIn(name: "notion", account: "default")
-    settings.cancelConnectorSignIn()
-    #expect(settings.activeSignIn == nil)
-    _ = await settings.startConnectorSignIn(name: "notion", account: "default")
-    settings.failConnectorSignIn("Browser canceled")
-    #expect(settings.activeSignIn == nil)
-    #expect(settings.problem == "Browser canceled")
+    _ = await settings.connectors.startSignIn(name: "notion", account: "default")
+    settings.connectors.cancelSignIn()
+    #expect(settings.connectors.activeSignIn == nil)
+    _ = await settings.connectors.startSignIn(name: "notion", account: "default")
+    settings.connectors.failSignIn("Browser canceled")
+    #expect(settings.connectors.activeSignIn == nil)
+    #expect(settings.connectors.problem == "Browser canceled")
 }
 
 private final class StubPairingTransport: PairingTransport, @unchecked Sendable {

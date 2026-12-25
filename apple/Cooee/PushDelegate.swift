@@ -23,7 +23,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         activeApp = app
         if let token = pendingToken {
             pendingToken = nil
-            Task { await app.registerApns(token: token) }
+            Task { await app.push.register(token: token) }
         }
         if !pendingAnswers.isEmpty {
             let queued = pendingAnswers
@@ -60,7 +60,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         Task { @MainActor in
             guard !Self.notificationsDisabled else { return }
             if let app = Self.activeApp {
-                await app.registerApns(token: hex)
+                await app.push.register(token: hex)
             } else {
                 Self.pendingToken = hex
             }
@@ -71,7 +71,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
         Task { @MainActor in
-            Self.activeApp?.pushStatus = error.localizedDescription
+            Self.activeApp?.push.status = error.localizedDescription
         }
     }
 
@@ -148,7 +148,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         activityTasks.append(Task { @MainActor [weak app] in
             for await tokenData in Activity<CooeeActivity>.pushToStartTokenUpdates {
                 let hex = tokenData.map { String(format: "%02x", $0) }.joined()
-                await app?.registerActivity(token: hex, activity: nil)
+                await app?.push.registerActivity(token: hex, activity: nil)
             }
         })
         activityTasks.append(Task { @MainActor [weak app] in
@@ -158,7 +158,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
                 Self.activityTasks.append(Task { @MainActor [weak app] in
                     for await tokenData in updates {
                         let hex = tokenData.map { String(format: "%02x", $0) }.joined()
-                        await app?.registerActivity(token: hex, activity: activityId)
+                        await app?.push.registerActivity(token: hex, activity: activityId)
                     }
                 })
             }

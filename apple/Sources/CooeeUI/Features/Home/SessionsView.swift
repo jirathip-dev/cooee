@@ -103,7 +103,7 @@ public struct SessionsView: View {
     }
 
     private var hasSettingsBadge: Bool {
-        app.settingsModel.needsSignInCount > 0 || app.settingsModel.pendingApprovalsCount > 0
+        app.settings.needsAttention
     }
 
     private var settingsButton: some View {

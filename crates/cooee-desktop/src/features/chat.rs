@@ -5,7 +5,11 @@ mod cards;
 #[cfg(target_os = "macos")]
 mod composer;
 pub mod draft;
+#[cfg(target_os = "macos")]
+pub(crate) mod pane;
 pub mod state;
+#[cfg(target_os = "macos")]
+mod thread;
 #[cfg(target_os = "macos")]
 mod turns;
 #[cfg(target_os = "macos")]

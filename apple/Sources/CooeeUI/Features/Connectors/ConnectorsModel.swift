@@ -1,30 +1,37 @@
-// Connectors operations on `SettingsModel`: catalogue/URL add & remove, OAuth/token/owner-client sign-in, flow completion & polling.
 import CooeeFFI
 import Foundation
+import Observation
 
-extension ConnectorInfo {
-    /// Whether this connector requires an account sign-in (`oauth` or `token`, not `none`).
-    public var requiresSignIn: Bool { auth != "none" }
+/// Connectors on the server, and the account sign-in under way.
+@MainActor @Observable
+public final class ConnectorsModel {
+    public private(set) var data = ConnectorsData(catalogue: [], connectors: [])
+    public private(set) var activeSignIn: (name: String, info: ConnectorSignInInfo)?
+    public private(set) var flowState: ConnectorFlowInfo?
+    /// A connector just signed in to, whose "which bots may use it" sheet is still to open.
+    public var attachAfterConnect: String?
+    public private(set) var busy = false
+    public private(set) var problem: String?
 
-    /// Whether a connected server currently needs sign-in.
-    public var needsSignIn: Bool {
-        requiresSignIn && (accounts.isEmpty || accounts.contains { $0.state != "signed_in" })
+    @ObservationIgnored private let service: ConnectorService?
+    @ObservationIgnored private var poll: Task<Void, Never>?
+
+    public init(service: ConnectorService?) {
+        self.service = service
     }
 
-    /// Clean provenance subtitle without dangling separators for typed URL or local command servers.
-    public var subtitleLine: String {
-        if !publisher.isEmpty && !host.isEmpty { return "\(publisher) · \(host)" }
-        if source == "typed" { return host.isEmpty ? "Not reviewed" : "Not reviewed · \(host)" }
-        if source == "command" { return "Command on this Mac" }
-        return [publisher, host].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-}
+    /// How many connectors have an account that needs sign-in.
+    public var needsSignInCount: Int { data.connectors.filter(\.needsSignIn).count }
 
-extension SettingsModel {
-    public func loadConnectors() async {
+    public func stopPolling() {
+        poll?.cancel()
+        poll = nil
+    }
+
+    public func load() async {
         guard let service else { return }
         do {
-            connectors = try await service.connectors()
+            data = try await service.connectors()
             problem = nil
         } catch {
             problem = error.localizedDescription
@@ -32,11 +39,11 @@ extension SettingsModel {
     }
 
     /// Adds a reviewed catalogue entry by slug, or routes `http(s)://…` URL inputs to custom MCP server creation.
-    public func addConnector(_ target: String) async {
+    public func add(_ target: String) async {
         let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if trimmed.contains("://") {
-            await addConnectorURL(trimmed)
+            await addURL(trimmed)
             return
         }
         guard let service else { return }
@@ -44,41 +51,41 @@ extension SettingsModel {
         defer { busy = false }
         do {
             try await service.addConnector(catalogue: trimmed)
-            connectors = try await service.connectors()
+            data = try await service.connectors()
             problem = nil
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    public func addConnectorURL(_ url: String, name: String? = nil) async {
+    public func addURL(_ url: String, name: String? = nil) async {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let service, !trimmed.isEmpty else { return }
         busy = true
         defer { busy = false }
         do {
             try await service.addConnectorUrl(url: trimmed, name: name)
-            connectors = try await service.connectors()
+            data = try await service.connectors()
             problem = nil
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    public func removeConnector(_ name: String) async {
+    public func remove(_ name: String) async {
         guard let service else { return }
         busy = true
         defer { busy = false }
         do {
             try await service.removeConnector(name: name)
-            connectors = try await service.connectors()
+            data = try await service.connectors()
             problem = nil
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    public func startConnectorSignIn(name: String, account: String) async -> ConnectorSignInInfo? {
+    public func startSignIn(name: String, account: String) async -> ConnectorSignInInfo? {
         guard let service else { return nil }
         busy = true
         defer { busy = false }
@@ -87,7 +94,7 @@ extension SettingsModel {
             let info = try await service.connectorSignin(name: name, account: account, origin: origin)
             activeSignIn = (name, info)
             problem = nil
-            if info.open != nil { beginFlowPoll(flow: info.flow, name: name) }
+            if info.open != nil { beginPoll(flow: info.flow, name: name) }
             return info
         } catch {
             problem = error.localizedDescription
@@ -96,10 +103,10 @@ extension SettingsModel {
     }
 
     /// Resolves an OAuth flow immediately when `ASWebAuthenticationSession` or `cooee://connector?flow=…` returns.
-    public func completeConnectorFlow(flow: String) async {
+    public func completeSignIn(flow: String) async {
         guard let service, !flow.isEmpty else { return }
-        flowPoll?.cancel()
-        flowPoll = nil
+        poll?.cancel()
+        poll = nil
         do {
             let state = try await service.connectorFlow(flow: flow)
             await applyFlowState(state, flow: flow, fallbackName: activeSignIn?.name ?? state.connector)
@@ -109,25 +116,25 @@ extension SettingsModel {
         }
     }
 
-    public func cancelConnectorSignIn() {
-        flowPoll?.cancel()
-        flowPoll = nil
+    public func cancelSignIn() {
+        poll?.cancel()
+        poll = nil
         activeSignIn = nil
     }
 
-    public func failConnectorSignIn(_ message: String) {
-        flowPoll?.cancel()
-        flowPoll = nil
+    public func failSignIn(_ message: String) {
+        poll?.cancel()
+        poll = nil
         activeSignIn = nil
         problem = message
     }
 
-    public func submitConnectorToken(name: String, flow: String, value: String) async -> Bool {
+    public func submitToken(name: String, flow: String, value: String) async -> Bool {
         guard let service else { return false }
         do {
             try await service.connectorToken(name: name, flow: flow, value: value)
             activeSignIn = nil
-            connectors = try await service.connectors()
+            data = try await service.connectors()
             attachAfterConnect = name
             problem = nil
             return true
@@ -137,7 +144,7 @@ extension SettingsModel {
         }
     }
 
-    public func saveConnectorClient(name: String, id: String, secret: String?) async -> Bool {
+    public func saveClient(name: String, id: String, secret: String?) async -> Bool {
         guard let service else { return false }
         do {
             try await service.connectorClient(name: name, id: id, secret: secret)
@@ -149,20 +156,20 @@ extension SettingsModel {
         }
     }
 
-    public func signOutConnector(name: String, account: String) async {
+    public func signOut(name: String, account: String) async {
         guard let service else { return }
         do {
             try await service.connectorSignout(name: name, account: account)
-            connectors = try await service.connectors()
+            data = try await service.connectors()
             problem = nil
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    internal func beginFlowPoll(flow: String, name: String) {
-        flowPoll?.cancel()
-        flowPoll = Task { [weak self] in
+    private func beginPoll(flow: String, name: String) {
+        poll?.cancel()
+        poll = Task { [weak self] in
             for _ in 0..<90 {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self, let service = self.service else { return }
@@ -187,7 +194,7 @@ extension SettingsModel {
         if state.state == "signed_in" {
             activeSignIn = nil
             problem = nil
-            await loadConnectors()
+            await load()
             if !target.isEmpty { attachAfterConnect = target }
             return true
         }
@@ -197,7 +204,7 @@ extension SettingsModel {
             return true
         }
         if pollOnWaiting {
-            beginFlowPoll(flow: flow, name: target)
+            beginPoll(flow: flow, name: target)
         }
         return false
     }

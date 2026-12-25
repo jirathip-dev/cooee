@@ -26,7 +26,7 @@ impl Desk {
             .flex_col()
             .px(px(20.))
             .pb(px(16.));
-        let Some(chat) = &self.chat else {
+        let Some(chat) = &self.chat.open else {
             return pane
                 .child(self.no_chat_hint())
                 .children(self.error_line())
@@ -45,7 +45,7 @@ impl Desk {
     }
 
     fn no_chat_hint(&self) -> Div {
-        let hint = if self.new_chat.is_some() {
+        let hint = if self.chat.new.is_some() {
             "A new chat"
         } else {
             "Pick a chat"
@@ -77,7 +77,7 @@ impl Desk {
             .flex_col()
             .gap(px(6.))
             .overflow_y_scroll()
-            .track_scroll(&self.scroll)
+            .track_scroll(&self.chat.scroll)
             .children(older)
             .children(
                 rows.chunk_by(|a, b| is_tool(a) && is_tool(b))
@@ -104,7 +104,7 @@ impl Desk {
 
     fn load_older_button(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let label = if self.loading_older {
+        let label = if self.chat.loading_older {
             "Loading earlier messages…".to_owned()
         } else {
             format!("Load earlier messages ({count} older)")
@@ -305,7 +305,7 @@ impl Desk {
                     .text_color(color(p.mute))
                     .child("edit")
                     .on_click(cx.listener(move |desk, _, _, cx| {
-                        desk.composer.insert(&edit_text);
+                        desk.chat.composer.draft.insert(&edit_text);
                         desk.requeue(edit_id.clone(), false, cx);
                     })),
             )

@@ -26,11 +26,11 @@ internal struct CooeeApp: App {
     }
 
     @MainActor private func startApp() async {
-        app.notificationsEnabled = !PushDelegate.notificationsDisabled
-        app.onAppIconChange = { AppIconLive.apply($0) }
-        app.onRequestPushRegistration = { await PushDelegate.requestAuthorization() }
-        app.onNotificationsEnabledChange = { PushDelegate.notificationsDisabled = !$0 }
-        AppIconLive.apply(app.appIcon)
+        app.push.enabled = !PushDelegate.notificationsDisabled
+        app.icon.onChange = { AppIconLive.apply($0) }
+        app.push.onRequest = { await PushDelegate.requestAuthorization() }
+        app.push.onEnabledChange = { PushDelegate.notificationsDisabled = !$0 }
+        AppIconLive.apply(app.icon.choice)
         PushDelegate.attach(app: app)
         await Launch.open(app)
     }

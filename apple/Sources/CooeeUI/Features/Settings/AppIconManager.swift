@@ -3,6 +3,7 @@
 import CooeeFFI
 import CoreGraphics
 import Foundation
+import Observation
 import SwiftUI
 
 /// The four shipped 3D bird app icons matching `Assets.xcassets` (`AppIcon`, `BirdsCockatoo`, `BirdsBudgie`, `BirdsWren`).
@@ -89,5 +90,21 @@ public struct AppIconPreview: View {
             guard let ui = UIImage(named: name) else { return nil }
             return Image(uiImage: ui)
         #endif
+    }
+}
+
+/// The chosen app icon.
+@MainActor @Observable
+public final class AppIconModel {
+    public private(set) var choice = AppIconChoice.load()
+    /// Tells the app to show the icon; the app sets it.
+    @ObservationIgnored public var onChange: ((AppIconChoice) -> Void)?
+
+    internal init() {}
+
+    public func select(_ next: AppIconChoice) {
+        choice = next
+        next.save()
+        onChange?(next)
     }
 }

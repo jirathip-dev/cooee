@@ -40,7 +40,13 @@ impl Desk {
             .gap(px(6.))
             .pt(px(8.))
             .pb(px(18.))
-            .children(self.sidebar.pinned.iter().map(|pin| self.pinned(pin, cx)));
+            .children(
+                self.home
+                    .sidebar
+                    .pinned
+                    .iter()
+                    .map(|pin| self.pinned(pin, cx)),
+            );
         let rows = div()
             .id("rows")
             .flex()
@@ -49,7 +55,7 @@ impl Desk {
             .min_h_0()
             .overflow_y_scroll()
             .children(self.home_state(cx))
-            .children(self.sidebar.rows.iter().map(|row| self.row(row, cx)));
+            .children(self.home.sidebar.rows.iter().map(|row| self.row(row, cx)));
         div()
             .w(px(284.))
             .min_w(px(211.))
@@ -97,7 +103,7 @@ impl Desk {
             .text_size(px(14.))
             .text_color(color(p.mute))
             .p(px(12.));
-        if self.home_problem.is_some() {
+        if self.home.problem.is_some() {
             return Some(
                 view.child("Couldn’t update chats")
                     .child(
@@ -112,7 +118,7 @@ impl Desk {
                     .into_any_element(),
             );
         }
-        if self.home.is_none() {
+        if self.home.data.is_none() {
             return Some(
                 view.gap(px(10.))
                     .child(figure(
@@ -125,7 +131,8 @@ impl Desk {
                     .into_any_element(),
             );
         }
-        self.sidebar
+        self.home
+            .sidebar
             .rows
             .is_empty()
             .then(|| view.child("No chats yet").into_any_element())
@@ -186,7 +193,11 @@ impl Desk {
 
     fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let open = self.chat.as_ref().is_some_and(|c| c.thread == row.thread);
+        let open = self
+            .chat
+            .open
+            .as_ref()
+            .is_some_and(|c| c.thread == row.thread);
         let text = div()
             .flex()
             .flex_col()

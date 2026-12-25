@@ -1,5 +1,5 @@
 // Regression tests for issue #53: Bonjour TXT discovery (`NearbyBrowser`), single-prompt passkey approvals
-// (`SettingsModel`, `Passkey`), passkey registration without discarded assertions,
+// (`DevicesModel`, `Passkey`), passkey registration without discarded assertions,
 // and macOS ad-hoc Keychain fallback (`DeviceKeychain`).
 import CooeeFFI
 import CryptoKit
@@ -243,7 +243,7 @@ private func makePasskeyStubServer(_ store: PasskeyStoreStub) throws -> StubHTTP
     defer { server.stop() }
 
     let client = try CooeeClient(server: Server(url: server.baseURL, token: "tok"), device: "Mac", retryMs: 100)
-    let settings = SettingsModel(
+    let settings = DevicesModel(
         service: client,
         deviceKey: { _ in deviceKey },
         ownerConfirm: { reason in
@@ -279,7 +279,7 @@ private func makePasskeyStubServer(_ store: PasskeyStoreStub) throws -> StubHTTP
     let client = try CooeeClient(server: Server(url: server.baseURL, token: "tok"), device: "Mac", retryMs: 100)
     let ask = PairAskInfo(id: "ask-2", word: "cedar", label: "iPad", at: 1)
 
-    let cancelling = SettingsModel(
+    let cancelling = DevicesModel(
         service: client,
         deviceKey: { _ in deviceKey },
         ownerConfirm: { reason in
@@ -293,7 +293,7 @@ private func makePasskeyStubServer(_ store: PasskeyStoreStub) throws -> StubHTTP
     #expect(cancelling.problem == PasskeyError.notConfirmed.errorDescription)
     #expect(server.requests.filter { $0.path == "/api/v1/pair/answer" }.isEmpty)
 
-    let approving = SettingsModel(
+    let approving = DevicesModel(
         service: client,
         deviceKey: { _ in deviceKey },
         ownerConfirm: { reason in
@@ -322,7 +322,7 @@ private func makePasskeyStubServer(_ store: PasskeyStoreStub) throws -> StubHTTP
     defer { server.stop() }
 
     let client = try CooeeClient(server: Server(url: server.baseURL, token: "tok"), device: "Mac", retryMs: 100)
-    let settings = SettingsModel(
+    let settings = DevicesModel(
         service: client,
         deviceKey: { _ in deviceKey },
         ownerConfirm: { reason in

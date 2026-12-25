@@ -10,11 +10,8 @@ public final class AppModel {
     public internal(set) var hasLoadedHome = false
     public var chat: ChatModel?
     public var newChat: PersonaCard?
-    public var appIcon: AppIconChoice = AppIconChoice.load()
-    public var notificationsEnabled = true
-    public var pushEndpoints: [String] = []
-    public var pushStatus: String?
-    public var apnsToken: String?
+    public let icon = AppIconModel()
+    public let push: PushModel
     public var pendingCallPersonaId: String?
     public var problem: String?
     public internal(set) var connection = ConnectionState.live
@@ -33,20 +30,20 @@ public final class AppModel {
     }
     public var showPanel = false
 
-    public private(set) var settingsModel: SettingsModel
+    public private(set) var settings: SettingsModel
     public private(set) var pairingModel: PairingModel?
     public private(set) var deviceName: String
 
     @ObservationIgnored internal private(set) var service: ChatService? {
-        didSet { search.disconnect() }
+        didSet {
+            search.disconnect()
+            push.service = service as? PushService
+        }
     }
     /// Where `refresh()` caches Home for widgets; nil, the default, writes nothing. The app sets the App Group folder.
     @ObservationIgnored public var glanceFolder: URL?
     @ObservationIgnored public var pairingTransport: PairingTransport = LivePairingTransport()
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
-    @ObservationIgnored public var onAppIconChange: ((AppIconChoice) -> Void)?
-    @ObservationIgnored public var onRequestPushRegistration: (() async -> Void)?
-    @ObservationIgnored public var onNotificationsEnabledChange: ((Bool) -> Void)?
     @ObservationIgnored private var subscription: Subscription?
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var serviceGeneration: UInt64 = 0 {
@@ -67,10 +64,11 @@ public final class AppModel {
         device: String = "Mac"
     ) {
         self.service = service
+        self.push = PushModel(service: service as? PushService)
         self.problem = problem
         self.deviceName = device
         let panel = service as? PanelService
-        self.settingsModel = SettingsModel(service: panel)
+        self.settings = SettingsModel(service: panel)
     }
 
     private static func isUnauthorized(_ error: Error) -> Bool {
@@ -88,7 +86,7 @@ public final class AppModel {
             service = client
             connection = .live
             sessions = Sessions(pinned: [], rows: [], personas: [])
-            settingsModel = SettingsModel(service: client)
+            settings = SettingsModel(service: client)
             panelModels.removeAll()
             problem = nil
             showPairing = false
@@ -108,7 +106,7 @@ public final class AppModel {
         connection = .live
         problem = nil
         sessions = Sessions(pinned: [], rows: [], personas: [])
-        settingsModel = SettingsModel(service: nil)
+        settings = SettingsModel(service: nil)
         panelModels.removeAll()
         onCredentialsChange?(nil, nil)
     }
@@ -172,7 +170,7 @@ public final class AppModel {
         let generation = serviceGeneration
         await refresh()
         guard serviceGeneration == generation, service === captured else { return }
-        await settingsModel.loadAll()
+        await settings.loadAll()
         guard serviceGeneration == generation, service === captured, subscription == nil else { return }
         do {
             let ear = Ear()

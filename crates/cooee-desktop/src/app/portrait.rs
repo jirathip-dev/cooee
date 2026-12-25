@@ -84,7 +84,7 @@ pub(crate) fn figure(desk: &Desk, key: &str, look: BirdLook, h: f32) -> gpui::Di
 impl Desk {
     pub(crate) fn begin_portrait(&mut self, id: &str) {
         self.birds.reset_header();
-        let row = self.sidebar.rows.iter().find(|row| row.thread == id);
+        let row = self.home.row(id);
         let opening = Opening {
             id: id.to_owned(),
             name: row.map_or_else(|| "Chat".to_owned(), |row| row.name.clone()),
@@ -95,15 +95,15 @@ impl Desk {
             opening: Some(opening),
             ..Portrait::default()
         };
-        if self.chat.as_ref().is_none_or(|chat| chat.thread != id) {
+        if self.chat.open.as_ref().is_none_or(|chat| chat.thread != id) {
             self.voice.set_thread(None, false);
         }
-        self.chat = None;
+        self.chat.open = None;
         self.error = None;
     }
 
     pub(crate) fn update_portrait(&mut self) {
-        if let Some(chat) = &self.chat {
+        if let Some(chat) = &self.chat.open {
             self.portrait.observe(chat.lane(), chat.last_reply());
         }
     }
@@ -209,7 +209,7 @@ impl Desk {
                 name.to_owned()
             })
             .on_click(cx.listener(|desk, _, _, cx| {
-                if desk.chat.is_some() {
+                if desk.chat.open.is_some() {
                     desk.portrait.profile = !desk.portrait.profile;
                     cx.notify();
                 }
@@ -262,7 +262,7 @@ impl Desk {
     }
 
     pub(crate) fn activity(&self) -> Option<(BirdCue, String)> {
-        let chat = self.chat.as_ref()?;
+        let chat = self.chat.open.as_ref()?;
         if self.portrait.landed() {
             return Some((BirdCue::Land, "Done".into()));
         }
@@ -277,7 +277,7 @@ impl Desk {
 
     pub(crate) fn status_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (cue, label) = self.activity()?;
-        let chat = self.chat.as_ref()?;
+        let chat = self.chat.open.as_ref()?;
         if cue == BirdCue::Land && cx.reduce_motion() {
             return None;
         }

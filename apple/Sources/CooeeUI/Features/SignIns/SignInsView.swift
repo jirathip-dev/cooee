@@ -7,18 +7,18 @@ import SwiftUI
 public struct SignInsView: View {
     @Environment(\.look) private var look
     @Environment(\.openURL) private var openURL
-    @Bindable var model: SettingsModel
+    @Bindable var model: SignInsModel
 
     @State private var codeInput = ""
 
-    public init(model: SettingsModel) {
+    public init(model: SignInsModel) {
         self.model = model
     }
 
     private var groupedProviders: [(provider: String, title: String, rows: [SignInRow])] {
         var order: [String] = []
         var byProvider: [String: [SignInRow]] = [:]
-        for row in model.signins {
+        for row in model.rows {
             if byProvider[row.provider] == nil { order.append(row.provider) }
             byProvider[row.provider, default: []].append(row)
         }
@@ -31,12 +31,12 @@ public struct SignInsView: View {
     public var body: some View {
         SettingsPage {
             headerRow
-            if let provider = model.activeLoginProvider {
+            if let provider = model.activeProvider {
                 activeLoginCard(provider: provider)
             }
             ForEach(groupedProviders, id: \.provider) { group in
                 GroupCard(group.title, trailing: "+ Add account", trailingAction: {
-                    Task { await model.startLogin(provider: group.provider, account: nil, addNew: true) }
+                    Task { await model.start(provider: group.provider, account: nil, addNew: true) }
                 }) {
                     ForEach(Array(group.rows.enumerated()), id: \.element.id) { idx, row in
                         if idx > 0 { Hairline() }
@@ -48,7 +48,7 @@ public struct SignInsView: View {
                 Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red)
             }
         }
-        .task { await model.loadSignIns() }
+        .task { await model.load() }
     }
 
     private var headerRow: some View {
@@ -59,11 +59,11 @@ public struct SignInsView: View {
             }
             Spacer()
             ActionPill(
-                title: model.checkingLogins ? "Checking…" : "Check now",
+                title: model.checking ? "Checking…" : "Check now",
                 symbol: "arrow.clockwise",
-                disabled: model.checkingLogins
+                disabled: model.checking
             ) {
-                Task { await model.checkLogins() }
+                Task { await model.check() }
             }
         }
     }
@@ -87,7 +87,7 @@ public struct SignInsView: View {
                 Spacer()
                 if row.state == .signedOut || row.state == .drifted {
                     ActionPill(title: "Sign in", prominent: true) {
-                        Task { await model.startLogin(provider: row.provider, account: row.account, addNew: false) }
+                        Task { await model.start(provider: row.provider, account: row.account, addNew: false) }
                     }
                 } else {
                     ActionPill(title: "Sign out", tint: look.palette.mute) {
@@ -134,10 +134,10 @@ public struct SignInsView: View {
 
     private func activeLoginCard(provider: String) -> some View {
         GroupCard("Signing in to \(provider.capitalized)", trailing: "Cancel", trailingAction: {
-            Task { await model.cancelLogin() }
+            Task { await model.cancel() }
         }) {
             VStack(alignment: .leading, spacing: 12) {
-                if let screen = model.loginScreen {
+                if let screen = model.screen {
                     Text(screen.screen.isEmpty ? "Starting sign-in…" : screen.screen)
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(Color.hex(0x30d158))
@@ -178,7 +178,7 @@ public struct SignInsView: View {
     private func sendCode() {
         let value = codeInput
         codeInput = ""
-        Task { await model.sendLoginCode(value) }
+        Task { await model.sendCode(value) }
     }
 
     private func stateLabel(_ state: AccountState) -> String {

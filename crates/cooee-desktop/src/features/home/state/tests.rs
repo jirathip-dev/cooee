@@ -55,3 +55,18 @@ fn pinned_are_chief_first_then_pinned_personas_showing_their_busiest_lane() {
     assert_eq!((ana.lane, ana.unread), (Lane::Needs, true));
     assert_eq!(ana.thread.as_deref(), Some("a1"));
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_new_chat_starts_with_the_first_pinned_bot_then_any_bot() {
+    use crate::features::home::pane::HomePane;
+
+    let mut pane = HomePane::default();
+    assert_eq!(pane.first_bot(), None);
+    pane.problem = Some("offline".to_owned());
+    pane.load(home(), 130_000);
+    assert_eq!(pane.first_bot().as_deref(), Some("chief"));
+    assert_eq!(pane.problem, None);
+    pane.sidebar.pinned.clear();
+    assert_eq!(pane.first_bot().as_deref(), Some("ana"));
+}

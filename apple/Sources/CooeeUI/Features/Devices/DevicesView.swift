@@ -6,7 +6,7 @@ import SwiftUI
 
 public struct DevicesView: View {
     @Environment(\.look) private var look
-    @Bindable var model: SettingsModel
+    @Bindable var model: DevicesModel
     var onUnpairSelf: () -> Void = {}
 
     @State private var renaming: DeviceInfo?
@@ -14,7 +14,7 @@ public struct DevicesView: View {
     @State private var removingDevice: DeviceInfo?
     @State private var removingPasskey: PasskeyInfo?
 
-    public init(model: SettingsModel, onUnpairSelf: @escaping () -> Void = {}) {
+    public init(model: DevicesModel, onUnpairSelf: @escaping () -> Void = {}) {
         self.model = model
         self.onUnpairSelf = onUnpairSelf
     }
@@ -30,7 +30,7 @@ public struct DevicesView: View {
                 Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red)
             }
         }
-        .task { await model.loadDevices() }
+        .task { await model.load() }
         .sheet(item: $renaming) { device in renameSheet(device).environment(\.look, look) }
         .confirmationDialog(
             removingDevice?.me == true ? "Unpair this device?" : "Remove \(removingDevice?.label ?? "device")?",
@@ -124,7 +124,7 @@ public struct DevicesView: View {
 
     private var devicesSection: some View {
         GroupCard("Paired devices") {
-            ForEach(Array(model.devices.enumerated()), id: \.element.id) { idx, device in
+            ForEach(Array(model.rows.enumerated()), id: \.element.id) { idx, device in
                 if idx > 0 { Hairline() }
                 HStack(spacing: 12) {
                     Image(systemName: deviceSymbol(device.by))

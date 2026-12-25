@@ -36,7 +36,7 @@ impl Desk {
                     BirdCue::Waiting
                 },
             });
-        } else if let Some(chat) = &self.chat {
+        } else if let Some(chat) = &self.chat.open {
             if let Some((cue, _)) = self.activity() {
                 jobs.push(Job {
                     key: "activity".into(),
@@ -63,7 +63,7 @@ impl Desk {
     }
 
     fn home_jobs(&self, jobs: &mut Vec<Job>) {
-        if self.link.is_some() && self.home.is_none() && self.home_problem.is_none() {
+        if self.link.is_some() && self.home.data.is_none() && self.home.problem.is_none() {
             jobs.push(Job {
                 key: "home-load".into(),
                 look: home_look(),
@@ -72,7 +72,7 @@ impl Desk {
                 cue: BirdCue::Waiting,
             });
         }
-        for p in &self.sidebar.pinned {
+        for p in &self.home.sidebar.pinned {
             jobs.push(Job {
                 key: format!("pin:{}", p.id),
                 look: p.bird,
@@ -82,7 +82,7 @@ impl Desk {
             });
         }
         let mut idle = HashSet::new();
-        for r in &self.sidebar.rows {
+        for r in &self.home.sidebar.rows {
             let key = row_key(r);
             if r.lane.mood() == BirdMood::Idle && !idle.insert(key.clone()) {
                 continue;

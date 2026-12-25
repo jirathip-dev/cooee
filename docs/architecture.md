@@ -42,6 +42,10 @@ Both apps are split by feature, and a feature has the same name in each: `crates
 | `shared/` · `Shared/` | What several features use: theme, markdown, birds. It knows nothing of a feature or the window |
 | `app/` · `App/` | The window or root view, the open server, and moving between features |
 
+A feature owns its state, and the window only holds one value of it: `Desk` has `home: HomePane` and `chat: ChatPane`;
+`AppModel` has `push: PushModel` and `settings`, which holds a model each for sign-ins, devices and connectors. On iPhone
+a feature also declares the server calls it makes, in `<Name>Service.swift`; `App/PanelService.swift` lists them.
+
 State and rules that need no window go in a file without GPUI or SwiftUI, so their tests run anywhere.
 
 `.drover/arch.toml` lists what each crate and folder may use, and `core/arch` fails a change that points the other way.

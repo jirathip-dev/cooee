@@ -7,7 +7,7 @@ internal struct ConnectorTokenSheet: View {
     @Environment(\.dismiss) private var dismiss
     let connector: ConnectorInfo
     let info: ConnectorSignInInfo
-    @Bindable var model: SettingsModel
+    @Bindable var model: ConnectorsModel
 
     @State private var token = ""
     @State private var saving = false
@@ -29,7 +29,7 @@ internal struct ConnectorTokenSheet: View {
                 ActionPill(title: "Save token", prominent: true, disabled: saving || token.trimmingCharacters(in: .whitespaces).isEmpty) {
                     saving = true
                     Task {
-                        let ok = await model.submitConnectorToken(name: connector.name, flow: info.flow, value: token)
+                        let ok = await model.submitToken(name: connector.name, flow: info.flow, value: token)
                         saving = false
                         if ok { dismiss() }
                     }
@@ -46,7 +46,7 @@ internal struct ConnectorClientSheet: View {
     @Environment(\.look) private var look
     @Environment(\.dismiss) private var dismiss
     let connector: ConnectorInfo
-    @Bindable var model: SettingsModel
+    @Bindable var model: ConnectorsModel
 
     @State private var clientId = ""
     @State private var clientSecret = ""
@@ -70,7 +70,7 @@ internal struct ConnectorClientSheet: View {
                     saving = true
                     Task {
                         let cleanSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let ok = await model.saveConnectorClient(
+                        let ok = await model.saveClient(
                             name: connector.name, id: clientId.trimmingCharacters(in: .whitespacesAndNewlines),
                             secret: cleanSecret.isEmpty ? nil : cleanSecret)
                         saving = false

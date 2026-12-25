@@ -117,13 +117,13 @@ impl VoiceUi {
 
 impl Desk {
     pub(crate) fn toggle_mic(&mut self, cx: &mut Context<Self>) {
-        if self.chat.is_none() && self.new_chat.is_none() {
+        if !self.chat.ready() {
             self.error = Some("Pick a chat or click + before using the mic.".into());
             cx.notify();
             return;
         }
         if self.voice.dictating() {
-            let draft = self.composer.text().trim().to_owned();
+            let draft = self.chat.composer.draft.text().trim().to_owned();
             if !draft.is_empty() {
                 let _ = self.voice.voice.reduce(VoiceEvent::Heard(VoiceHeard {
                     settled: draft,
@@ -142,7 +142,7 @@ impl Desk {
     }
 
     pub(crate) fn toggle_call(&mut self, cx: &mut Context<Self>) {
-        let Some(chat) = self.chat.as_ref() else {
+        let Some(chat) = self.chat.open.as_ref() else {
             self.error = Some("Pick a chat to start a call.".into());
             cx.notify();
             return;
@@ -172,8 +172,10 @@ impl Desk {
             match effect {
                 VoiceEffect::Send(text) => {
                     let _ = self
+                        .chat
                         .composer
-                        .submit_for(self.chat.is_some(), self.new_chat.is_some());
+                        .draft
+                        .submit_for(self.chat.open.is_some(), self.chat.new.is_some());
                     self.send(text, Vec::new(), Some(Via::Voice), cx);
                 }
                 VoiceEffect::Say { text, .. } => {

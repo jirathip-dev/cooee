@@ -9,7 +9,7 @@ use crate::shared::style::{color, faded};
 
 impl Desk {
     pub(crate) fn attached_strip_view(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let files = self.composer.files();
+        let files = self.chat.composer.draft.files();
         if files.is_empty() {
             return None;
         }
@@ -33,7 +33,7 @@ impl Desk {
                         .text_color(color(p.mute))
                         .child("×")
                         .on_click(cx.listener(move |desk, _, _, cx| {
-                            desk.composer.remove_file(i);
+                            desk.chat.composer.draft.remove_file(i);
                             cx.notify();
                         })),
                 )
@@ -49,7 +49,7 @@ impl Desk {
     }
 
     pub(crate) fn composer_menu_view(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.composer_menu {
+        if !self.chat.composer.menu {
             return None;
         }
         let p = self.palette;
@@ -63,7 +63,7 @@ impl Desk {
             .child("Attach file…")
             .child(div().text_color(color(p.mute)).child("Files"))
             .on_click(cx.listener(|desk, _, _, cx| {
-                desk.composer_menu = false;
+                desk.chat.composer.menu = false;
                 Self::pick_attachments(cx);
                 cx.notify();
             }));
@@ -77,7 +77,7 @@ impl Desk {
                 .child(format!("{} {}", c.name, c.hint))
                 .child(div().text_color(color(p.mute)).child(c.whose))
                 .on_click(cx.listener(move |desk, _, _, cx| {
-                    desk.composer_menu = false;
+                    desk.chat.composer.menu = false;
                     desk.run_or_fill_command(c, cx);
                     cx.notify();
                 }))
@@ -96,7 +96,7 @@ impl Desk {
     }
 
     pub(crate) fn model_picker_view(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let offers = self.model_picker.as_ref()?;
+        let offers = self.chat.composer.models.as_ref()?;
         let p = self.palette;
         let default_row = div()
             .id("model-default")
@@ -164,7 +164,7 @@ impl Desk {
             }
             this.update(cx, |desk, cx| {
                 for f in loaded {
-                    desk.composer.attach(f);
+                    desk.chat.composer.draft.attach(f);
                 }
                 if let Some(msg) = err {
                     desk.error = Some(msg);
@@ -181,19 +181,19 @@ impl Desk {
             "/new" => self.new_chat(),
             "/stop" => self.stop(cx),
             "/model" => {
-                if self.chat.is_some() {
+                if self.chat.open.is_some() {
                     self.open_model_picker(cx);
                 } else {
                     self.error = Some("Pick a chat before changing its model.".into());
                 }
             }
-            _ => self.composer.pick(&c),
+            _ => self.chat.composer.draft.pick(&c),
         }
     }
 
     pub(crate) fn slash_list(&self, cx: &mut Context<Self>) -> Option<Div> {
         let p = self.palette;
-        let commands = self.composer.commands();
+        let commands = self.chat.composer.draft.commands();
         (!commands.is_empty()).then(|| {
             let rows = commands.into_iter().enumerate().map(|(n, c)| {
                 let row = div()
@@ -210,7 +210,7 @@ impl Desk {
                     row
                 };
                 row.on_click(cx.listener(move |desk, _, _, cx| {
-                    desk.composer.pick(&c);
+                    desk.chat.composer.draft.pick(&c);
                     cx.notify();
                 }))
             });

@@ -1,4 +1,4 @@
-// Wave 9 `SurfaceService` conformance & sample fixtures for `FixtureService` (Widgets, Live Activity,
+// Wave 9 Glance and push services & sample fixtures for `FixtureService` (Widgets, Live Activity,
 // Share Extension, and APNs push).
 import CooeeFFI
 import Foundation
@@ -77,7 +77,7 @@ extension Fixtures {
     }
 }
 
-extension FixtureService: SurfaceService {
+extension FixtureService: GlanceService, PushService {
     public func glance() async throws -> GlanceOverview {
         Fixtures.sampleGlance()
     }

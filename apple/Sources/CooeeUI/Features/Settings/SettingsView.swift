@@ -41,7 +41,7 @@ public struct SettingsView: View {
     @AppStorage("cooee.appearance") private var appearance = ""
     @State private var refreshing = false
     @Bindable var app: AppModel
-    @Bindable var settings: SettingsModel
+    let settings: SettingsModel
     var onPairAnother: (() -> Void)?
 
     @State private var selected: SettingsSection
@@ -158,14 +158,14 @@ public struct SettingsView: View {
             GroupCard("Appearance") {
                 menuButton(.look, subtitle: look.palette.dark ? "Dark" : "Light", select: select)
                 Hairline()
-                menuButton(.notifications, subtitle: app.notificationsEnabled ? "On" : "Off", select: select)
+                menuButton(.notifications, subtitle: app.push.enabled ? "On" : "Off", select: select)
             }
             GroupCard("Your Mac") {
-                menuButton(.signins, subtitle: "\(settings.signins.count) accounts", select: select)
+                menuButton(.signins, subtitle: "\(settings.signIns.rows.count) accounts", select: select)
                 Hairline()
-                menuButton(.devices, subtitle: "\(settings.devices.count) paired", select: select)
+                menuButton(.devices, subtitle: "\(settings.devices.rows.count) paired", select: select)
                 Hairline()
-                menuButton(.connectors, subtitle: "\(settings.connectors.connectors.count) connected", select: select)
+                menuButton(.connectors, subtitle: "\(settings.connectors.data.connectors.count) connected", select: select)
             }
             GroupCard {
                 refreshControl
@@ -194,11 +194,11 @@ public struct SettingsView: View {
 
     private func sectionBadge(_ section: SettingsSection, compact: Bool = false) -> (text: String, tone: Color)? {
         switch section {
-        case .connectors where settings.needsSignInCount > 0:
-            let label = compact ? "\(settings.needsSignInCount) sign-in" : "\(settings.needsSignInCount) needs sign-in"
+        case .connectors where settings.connectors.needsSignInCount > 0:
+            let label = compact ? "\(settings.connectors.needsSignInCount) sign-in" : "\(settings.connectors.needsSignInCount) needs sign-in"
             return (label, look.palette.amber)
-        case .devices where settings.pendingApprovalsCount > 0:
-            return ("\(settings.pendingApprovalsCount) pending", look.palette.amber)
+        case .devices where settings.devices.pairAsks.count > 0:
+            return ("\(settings.devices.pairAsks.count) pending", look.palette.amber)
         default:
             return nil
         }
@@ -208,9 +208,9 @@ public struct SettingsView: View {
         switch section {
         case .look: lookPage
         case .notifications: notificationsPage
-        case .signins: SignInsView(model: settings)
-        case .devices: DevicesView(model: settings) { app.unpair(); dismiss() }
-        case .connectors: ConnectorsView(model: settings, service: app.panelService)
+        case .signins: SignInsView(model: settings.signIns)
+        case .devices: DevicesView(model: settings.devices) { app.unpair(); dismiss() }
+        case .connectors: ConnectorsView(model: settings.connectors, service: app.panelService)
         }
     }
 
@@ -236,8 +236,8 @@ public struct SettingsView: View {
             GroupCard("App Icon") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
                     ForEach(AppIconChoice.allCases) { choice in
-                        let active = app.appIcon == choice
-                        Button { app.selectAppIcon(choice) } label: {
+                        let active = app.icon.choice == choice
+                        Button { app.icon.select(choice) } label: {
                             VStack(spacing: 6) {
                                 AppIconPreview(choice: choice, size: 54)
                                     .overlay {
@@ -267,14 +267,14 @@ public struct SettingsView: View {
             GroupCard("Alerts") {
                 Toggle(
                     isOn: Binding(
-                        get: { app.notificationsEnabled },
+                        get: { app.push.enabled },
                         set: { enabled in
-                            app.notificationsEnabled = enabled
+                            app.push.enabled = enabled
                             Task {
                                 if enabled {
-                                    await app.onRequestPushRegistration?()
+                                    await app.push.onRequest?()
                                 } else {
-                                    await app.unregisterApns()
+                                    await app.push.unregister()
                                 }
                             }
                         }
@@ -292,19 +292,19 @@ public struct SettingsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Push delivery").ui(14, .medium, look).foregroundStyle(look.palette.foreground)
-                        Text(app.pushStatus ?? (app.pushEndpoints.isEmpty ? "Not registered yet" : "\(app.pushEndpoints.count) endpoint active"))
+                        Text(app.push.status ?? (app.push.endpoints.isEmpty ? "Not registered yet" : "\(app.push.endpoints.count) endpoint active"))
                             .ui(12, .regular, look).foregroundStyle(look.palette.mute)
                     }
                     Spacer()
                     ActionPill(title: "Send test alert") {
-                        Task { await app.sendTestPush() }
+                        Task { await app.push.sendTest() }
                     }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
             }
         }
-        .task { await app.refreshPushStatus() }
+        .task { await app.push.refresh() }
     }
 
     @ViewBuilder private var refreshControl: some View {

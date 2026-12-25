@@ -20,7 +20,7 @@ impl Desk {
 
     pub(crate) fn history_reader(&self, v: &Visit, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let Some(row) = self.sidebar.rows.iter().find(|r| r.thread == v.hit.thread) else {
+        let Some(row) = self.home.row(&v.hit.thread) else {
             return div().into_any_element();
         };
         let id = row.thread.clone();

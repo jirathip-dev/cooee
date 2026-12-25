@@ -53,7 +53,7 @@ public struct RootView: View {
         .sheet(isPresented: $app.showSettings, onDismiss: runPendingAfterSettings) {
             SettingsView(
                 app: app,
-                settings: app.settingsModel,
+                settings: app.settings,
                 initial: app.settingsSection,
                 onPairAnother: {
                     openPairingAfterSettings = true
