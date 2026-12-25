@@ -1,4 +1,5 @@
 mod agent;
+mod computer;
 mod config;
 mod devices;
 mod doctor;
@@ -22,6 +23,12 @@ pub(crate) const ALL: &[Command] = &[
         usage: agent::USAGE,
         flags: agent::FLAGS,
         run: agent::run,
+    },
+    Command {
+        name: "computer",
+        usage: computer::USAGE,
+        flags: computer::FLAGS,
+        run: computer::run,
     },
     Command {
         name: "config",

@@ -21,6 +21,7 @@ unsynced = ["cooee-base/unsynced"]
 cooee-agents.workspace = true
 cooee-auth.workspace = true
 cooee-base.workspace = true
+cooee-computer.workspace = true
 cooee-connectors.workspace = true
 cooee-proto.workspace = true
 cooee-routines.workspace = true

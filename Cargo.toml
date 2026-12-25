@@ -9,6 +9,7 @@ members = [
     "crates/cooee-connectors",
     "crates/cooee-agents",
     "crates/cooee-routines",
+    "crates/cooee-computer",
     "crates/cooee-core",
     "crates/cooee-birds",
     "crates/cooee-push",
@@ -36,6 +37,7 @@ cooee-auth = { path = "crates/cooee-auth" }
 cooee-connectors = { path = "crates/cooee-connectors" }
 cooee-agents = { path = "crates/cooee-agents" }
 cooee-routines = { path = "crates/cooee-routines" }
+cooee-computer = { path = "crates/cooee-computer" }
 cooee-core = { path = "crates/cooee-core" }
 cooee-birds = { path = "crates/cooee-birds" }
 cooee-push = { path = "crates/cooee-push" }

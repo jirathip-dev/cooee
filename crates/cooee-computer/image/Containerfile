@@ -1,0 +1,9 @@
+FROM debian:trixie-slim
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends \
+    ca-certificates curl file git jq less openssh-server procps python3 ripgrep unzip xz-utils zip \
+ && rm -rf /var/lib/apt/lists/*
+RUN useradd --no-create-home --home-dir /home/bot --shell /bin/bash --uid 1000 --password '*' bot
+COPY sshd_config /etc/ssh/cooee_sshd_config
+COPY start /usr/local/bin/cooee-start
+CMD ["sh", "/usr/local/bin/cooee-start"]

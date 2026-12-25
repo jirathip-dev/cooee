@@ -7,7 +7,12 @@ use std::{
 };
 
 use axum::Router;
-use cooee_core::{Config, logins::Logins, routines::runtime::Runner};
+use cooee_core::{
+    Config,
+    computer::{self, Place},
+    logins::Logins,
+    routines::runtime::Runner,
+};
 use cooee_http::{API, Served, crash, hooks, router};
 use cooee_hub::{Hub, Seed, now};
 
@@ -63,7 +68,14 @@ pub(crate) fn serve_with(
     };
     let router = router(served, data, config.bind, crashes);
     let hooks = config.hooks.as_ref().map(|h| h.bind);
-    run(listener, (hub, runner, hooks), (router, until), ready)
+    let place = Place::new(data, &config.instance);
+    run(
+        listener,
+        (hub, runner, hooks),
+        (router, until),
+        place,
+        ready,
+    )
 }
 
 fn retain(config: &Config, kept: std::path::PathBuf) {
@@ -117,6 +129,7 @@ fn run(
     listener: std::net::TcpListener,
     (hub, runner, hooks): (Arc<Hub>, Arc<Runner<Hub>>, Option<SocketAddr>),
     (router, until): (Router, Until),
+    place: Place,
     ready: impl FnOnce(SocketAddr),
 ) -> io::Result<()> {
     tokio::runtime::Builder::new_multi_thread()
@@ -129,6 +142,9 @@ fn run(
             if let Some(bind) = hooks {
                 listen(&runner, bind, until.clone())?;
             }
+            tokio::spawn(computer::keep(place, |line| {
+                cooee_core::note!("cooee: {line}");
+            }));
             Runner::every(&runner, Duration::from_secs(30));
             ready(addr);
             served(listener, router, until).await

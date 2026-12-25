@@ -14,6 +14,7 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 | `crates/cooee-connectors` | The connector catalogue and sign-ins, MCP servers, cooee's own MCP server and the proxy. |
 | `crates/cooee-agents` | What runs a persona: its folder, memory, rules, skills and mail; the `shed-client` ACP side, providers, accounts and models. |
 | `crates/cooee-routines` | Routines, cron, webhooks, heartbeats and signed alerts. |
+| `crates/cooee-computer` | The bots' computer: a Linux container with no network, the SSH way in, and the filter that lets it reach the public web only. |
 | `crates/cooee-core` | The runtime whole: config, Chief, `ask_persona`, profiles, logs, migrations, and every crate above re-exported as `cooee_core::…`. |
 | `crates/cooee-push` | Outgoing calls (`curl`) and APNs: device tokens, alerts and Live Activity sends. |
 | `crates/cooee-hub` | The threads as they run on shed: turns, rooms, approvals, Chief's tools. No HTTP. |

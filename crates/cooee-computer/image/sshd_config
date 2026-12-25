@@ -1,0 +1,9 @@
+HostKey /etc/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /etc/ssh/cooee_keys
+AllowUsers bot
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PrintMotd no
+StreamLocalBindUnlink yes
+SetEnv XDG_RUNTIME_DIR=/run/user/1000 HTTP_PROXY=http://127.0.0.1:3128 HTTPS_PROXY=http://127.0.0.1:3128 http_proxy=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128 NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1

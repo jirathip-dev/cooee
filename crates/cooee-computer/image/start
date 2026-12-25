@@ -1,0 +1,10 @@
+set -e
+if [ ! -d /home/bot ]; then
+  cp -R /etc/skel /home/bot.new
+  chown -R bot:bot /home/bot.new
+  chmod 700 /home/bot.new
+  mv /home/bot.new /home/bot
+fi
+mkdir -p /run/sshd
+install -d -o bot -g bot -m 700 /run/user/1000
+exec sleep infinity

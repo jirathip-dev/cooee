@@ -61,10 +61,16 @@ mods = ["cooee_routines"]
 may_use = ["proto", "base", "auth", "store", "agents"]
 
 [[layer]]
+name = "computer"
+paths = ["crates/cooee-computer/**"]
+mods = ["cooee_computer"]
+may_use = ["base"]
+
+[[layer]]
 name = "core"
 paths = ["crates/cooee-core/**"]
 mods = ["cooee_core"]
-may_use = ["proto", "base", "voice", "store", "auth", "connectors", "agents", "routines"]
+may_use = ["proto", "base", "voice", "store", "auth", "connectors", "agents", "routines", "computer"]
 
 [[layer]]
 name = "push"

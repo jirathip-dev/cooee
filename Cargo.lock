@@ -939,6 +939,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cooee-computer"
+version = "0.1.0"
+dependencies = [
+ "cooee-base",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "cooee-connectors"
 version = "0.1.0"
 dependencies = [
@@ -960,6 +969,7 @@ dependencies = [
  "cooee-agents",
  "cooee-auth",
  "cooee-base",
+ "cooee-computer",
  "cooee-connectors",
  "cooee-proto",
  "cooee-routines",

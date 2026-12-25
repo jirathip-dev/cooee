@@ -28,6 +28,7 @@ pub use cooee_base::{
     clock, disk, gitignore, group, note, out, random, redact, runner, say, say_open, sha256,
     write_private,
 };
+pub use cooee_computer as computer;
 pub use cooee_connectors::connectors;
 pub use cooee_proto::{
     Answer, ApnsEnv, Asked, Asking, BirdMood, BirdSpecies, Body, Card, CardKind, Chart, ChartKind,
