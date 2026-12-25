@@ -116,17 +116,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Marks the thread read up to item `item`.
-    pub fn read(&self, id: &str, item: u64) -> Result<(), HubError> {
-        let live = self.live(id)?;
-        let mut live = lock(&live);
-        if live.meta.read.is_some_and(|r| r >= item) {
-            return Ok(());
-        }
-        live.meta.read = Some(item);
-        Ok(self.save(&live)?)
-    }
-
     /// The thread's meta.
     pub fn thread(&self, id: &str) -> Result<(Thread, Turn), HubError> {
         let live = self.entry(id)?;

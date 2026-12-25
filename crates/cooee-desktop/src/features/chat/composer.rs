@@ -2,14 +2,14 @@ mod popovers;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Stateful, StatefulInteractiveElement, Styled, StyledText, Window,
-    div, px,
+    AnyElement, Context, Div, HighlightStyle, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, StyledText, Window, div, px,
 };
 
 use crate::app::Desk;
 use crate::features::chat::draft::{Composer, Sent, SubmitOutcome};
 use crate::features::chat::state::Chat;
+use crate::shared::icons::icon;
 use crate::shared::style::{color, floating};
 
 const CARET: char = '▏';
@@ -27,7 +27,7 @@ impl Desk {
             .px(px(7.))
             .py(px(7.))
             .rounded(px(25.))
-            .child(Self::composer_menu_button(cx))
+            .child(self.composer_menu_button(cx))
             .child(
                 field
                     .id("composer-field")
@@ -52,7 +52,7 @@ impl Desk {
             .into_any_element()
     }
 
-    fn composer_menu_button(cx: &mut Context<Self>) -> Stateful<Div> {
+    fn composer_menu_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
             .id("composer-menu")
             .size(px(36.))
@@ -62,9 +62,7 @@ impl Desk {
             .items_center()
             .aria_label("Attachments and commands")
             .cursor_pointer()
-            .font_weight(FontWeight::LIGHT)
-            .text_size(px(20.))
-            .child("+")
+            .child(icon("plus", 20., self.palette.foreground))
             .on_click(cx.listener(|desk, _, _, cx| {
                 desk.chat.composer.menu = !desk.chat.composer.menu;
                 desk.chat.composer.models = None;
@@ -150,9 +148,7 @@ impl Desk {
                 .id("send")
                 .aria_label("Send")
                 .when(empty, |d| d.opacity(0.45))
-                .text_size(px(19.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child("↑")
+                .child(icon("up", 19., self.palette.on_bubble()))
                 .on_click(cx.listener(|desk, _, _, cx| desk.submit(cx)))
         };
         go.into_any_element()

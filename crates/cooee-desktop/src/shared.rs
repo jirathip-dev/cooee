@@ -3,6 +3,8 @@ pub(crate) mod birds;
 pub mod clock;
 #[cfg(any(target_os = "macos", test))]
 pub mod guard;
+#[cfg(target_os = "macos")]
+pub(crate) mod icons;
 pub mod lane;
 #[cfg(target_os = "macos")]
 pub(crate) mod link;

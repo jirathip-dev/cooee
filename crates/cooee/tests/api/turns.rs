@@ -1,4 +1,4 @@
-use cooee_core::{Body, Item, Queued};
+use cooee_core::{Body, Item, Queued, api::Home};
 use serde_json::json;
 
 use crate::threads::{chat, create, eventually, item, page, yours};
@@ -126,4 +126,29 @@ fn the_owner_reacts_to_a_reply_and_marks_the_thread_read() {
         &json!({ "item": reply.id }),
     );
     assert_eq!(r.status, 200, "{}", r.text());
+}
+
+#[test]
+fn a_chat_is_marked_unread_again_and_a_hidden_one_comes_back_with_a_reply() {
+    let (cooee, shed) = chat("api-turns-unread");
+    let id = create(&cooee, "later");
+    let row = || {
+        let home: Home = cooee.typed("/home");
+        home.threads.into_iter().find(|t| t.id == id).unwrap()
+    };
+    let post = |route: &str, body: &serde_json::Value| {
+        let r = cooee.send("POST", &format!("/threads/{id}/{route}"), &[], body);
+        assert_eq!(r.status, 200, "{route}: {}", r.text());
+    };
+    shed.reply(&id, "one");
+    let one = item(&cooee, &id, |i| replied(i, "one"));
+    post("read", &json!({ "item": one.id }));
+    assert!(!row().unread);
+    post("unread", &json!(null));
+    assert_eq!((row().unread, row().unseen), (true, 1));
+    post("archive", &json!({ "on": true }));
+    assert!(row().archived);
+    shed.reply(&id, "two");
+    item(&cooee, &id, |i| replied(i, "two"));
+    eventually(|| !row().archived);
 }

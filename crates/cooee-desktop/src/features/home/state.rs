@@ -40,6 +40,34 @@ pub struct Sidebar {
     pub rows: Vec<Row>,
 }
 
+/// What a chat's menu needs to know about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    pub unread: bool,
+    pub muted: bool,
+    /// Whether its bot is pinned; none for Chief, who always is, and for a chat with no bot.
+    pub pinned: Option<bool>,
+    /// Its bot.
+    pub bot: Option<String>,
+}
+
+impl About {
+    /// Chat `thread` of `home` at `now`.
+    #[must_use]
+    pub fn of(home: &Home, thread: &str, now: u64) -> Option<Self> {
+        let chat = home.threads.iter().find(|t| t.id == thread)?;
+        let bot = home.personas.iter().find(|p| p.persona.id == chat.persona);
+        Some(Self {
+            unread: chat.unread,
+            muted: chat.muted > now,
+            pinned: bot
+                .filter(|b| b.persona.role != Role::Chief)
+                .map(|b| b.persona.pinned),
+            bot: bot.map(|b| b.persona.id.clone()),
+        })
+    }
+}
+
 impl Sidebar {
     /// The sidebar of `home` at `clock`: the pinned personas (Chief first), then the open chats, newest first.
     #[must_use]

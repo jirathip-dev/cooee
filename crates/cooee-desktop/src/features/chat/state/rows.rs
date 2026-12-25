@@ -26,6 +26,31 @@ impl ToolStatus {
     }
 }
 
+/// A message to react to, and its reactions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mark {
+    pub item: u64,
+    /// Each emoji once, and whether the owner gave it.
+    pub emojis: Vec<(String, bool)>,
+}
+
+impl Mark {
+    fn of(item: &Item) -> Self {
+        let mut emojis: Vec<(String, bool)> = Vec::new();
+        for r in &item.reactions {
+            let own = r.by == Item::OWNER;
+            match emojis.iter_mut().find(|(e, _)| *e == r.emoji) {
+                Some((_, mine)) => *mine |= own,
+                None => emojis.push((r.emoji.clone(), own)),
+            }
+        }
+        Self {
+            item: item.id,
+            emojis,
+        }
+    }
+}
+
 /// One row of the chat pane.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
@@ -33,6 +58,7 @@ pub enum Row {
     You {
         text: String,
         files: Vec<String>,
+        mark: Mark,
     },
     Speaker {
         name: String,
@@ -40,6 +66,7 @@ pub enum Row {
     Agent {
         blocks: Vec<Block>,
         streaming: bool,
+        mark: Option<Mark>,
     },
     Tool {
         verb: String,
@@ -88,7 +115,7 @@ fn asked(thread: &str, item: &Item) -> Option<Row> {
     Some(folded.unwrap_or_else(|| card(thread, item.id, asks)))
 }
 
-fn own(thread: &str, item: u64, reply: &Reply) -> Row {
+fn own(thread: &str, item: &Item, reply: &Reply) -> Row {
     if let Some(folded) = reply.card.folded(reply.sent.as_ref()) {
         return Row::Folded(folded);
     }
@@ -100,11 +127,12 @@ fn own(thread: &str, item: u64, reply: &Reply) -> Row {
             let table = Block::Table(rows.collect());
             title.into_iter().flatten().chain([table]).collect()
         }
-        other => return card(thread, item, other.clone()),
+        other => return card(thread, item.id, other.clone()),
     };
     Row::Agent {
         blocks,
         streaming: false,
+        mark: Some(Mark::of(item)),
     }
 }
 
@@ -113,10 +141,12 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
         Body::You { text, files, .. } => Row::You {
             text: text.clone(),
             files: files.clone(),
+            mark: Mark::of(item),
         },
         Body::Agent { text, .. } => Row::Agent {
             blocks: parse(text),
             streaming: false,
+            mark: Some(Mark::of(item)),
         },
         Body::Tool {
             subject,
@@ -132,7 +162,7 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
             },
         },
         Body::Approval { .. } => asked(thread, item)?,
-        Body::Card(reply) => own(thread, item.id, reply),
+        Body::Card(reply) => own(thread, item, reply),
         Body::Link { text, .. } | Body::Note { text } | Body::Ended { text } => {
             Row::Note(text.clone())
         }
@@ -224,6 +254,7 @@ fn push_tail(chat: &Chat, failure: Option<Failure>, rows: &mut Vec<Row>) {
         let streaming = Row::Agent {
             blocks: parse(&chat.turn.text),
             streaming: chat.lane() == Lane::Working,
+            mark: None,
         };
         push(rows, streaming, &chat.name);
     }

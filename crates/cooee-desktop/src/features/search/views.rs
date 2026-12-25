@@ -1,5 +1,6 @@
 use super::{Desk, Mode, Phase};
 use crate::features::home::state::Row;
+use crate::shared::icons::icon;
 use crate::shared::style::{bird, color, faded, round};
 use cooee_ffi::client::search::MessageHit;
 use gpui::prelude::FluentBuilder;
@@ -16,7 +17,7 @@ impl Desk {
             .tab_stop(true)
             .cursor_pointer()
             .aria_label("Search chats (⌘K)")
-            .child(lens(p.foreground))
+            .child(icon("search", 17., p.foreground))
             .on_click(cx.listener(|d, _, _, cx| {
                 if d.search.mode == Mode::Hidden {
                     d.reveal_search(None, cx);
@@ -98,7 +99,7 @@ impl Desk {
                 .pl(px(14.))
                 .pr(px(6.))
                 .aria_label(prompt)
-                .child(lens(p.mute))
+                .child(icon("search", 15., p.mute))
                 .child(field)
                 .children(clear)
                 .on_click(cx.listener(|desk, _, _, cx| {
@@ -180,7 +181,7 @@ impl Desk {
             .flex()
             .items_center()
             .justify_center()
-            .child("×")
+            .child(icon("close", 14., p.mute))
             .on_click(cx.listener(|desk, _, _, cx| {
                 desk.dismiss_search(cx);
                 cx.stop_propagation();
@@ -312,28 +313,4 @@ impl Desk {
                 .into_any_element(),
         )
     }
-}
-
-fn lens(ink: u32) -> Div {
-    div()
-        .size(px(16.))
-        .flex_none()
-        .relative()
-        .child(
-            div()
-                .size(px(13.))
-                .rounded_full()
-                .border_2()
-                .border_color(color(ink)),
-        )
-        .children((0_u8..5).map(|i| {
-            let point = px(10. + f32::from(i));
-            div()
-                .absolute()
-                .top(point)
-                .left(point)
-                .size(px(2.4))
-                .bg(color(ink))
-                .rounded_full()
-        }))
 }

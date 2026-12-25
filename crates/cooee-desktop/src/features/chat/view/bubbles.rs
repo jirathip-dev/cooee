@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use crate::app::Desk;
-use crate::features::chat::state::Row;
+use crate::features::chat::state::{Mark, Row};
 use crate::shared::markdown::{Block, bubbles};
 use crate::shared::style::color;
 
@@ -12,10 +12,16 @@ const ROUND: f32 = 18.;
 const TIGHT: f32 = 6.;
 
 impl Desk {
-    pub(super) fn mine(&self, text: &str, files: &[String]) -> AnyElement {
+    pub(super) fn mine(
+        &self,
+        text: &str,
+        files: &[String],
+        mark: Option<&Mark>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.palette;
         let bubble = (!text.is_empty()).then(|| {
-            div()
+            let bubble = div()
                 .min_w_0()
                 .max_w(relative(0.78))
                 .px(px(14.))
@@ -23,7 +29,8 @@ impl Desk {
                 .rounded(px(ROUND))
                 .bg(color(self.chat_bubble()))
                 .text_color(color(p.on_bubble()))
-                .child(text.to_owned())
+                .child(text.to_owned());
+            self.reactable(bubble, mark, true, cx)
         });
         div()
             .w_full()
@@ -38,37 +45,47 @@ impl Desk {
     }
 
     pub(super) fn replies(&self, i: usize, group: &[Row], cx: &mut Context<Self>) -> AnyElement {
-        let parts: Vec<(&[Block], bool)> = group
+        let parts: Vec<(&[Block], bool, Option<&Mark>)> = group
             .iter()
             .filter_map(|row| match row {
-                Row::Agent { blocks, streaming } => Some((blocks, *streaming)),
+                Row::Agent {
+                    blocks,
+                    streaming,
+                    mark,
+                } => Some((blocks, *streaming, mark.as_ref())),
                 _ => None,
             })
-            .flat_map(|(blocks, streaming)| {
+            .flat_map(|(blocks, streaming, mark)| {
                 let count = bubbles(blocks).count();
-                bubbles(blocks)
-                    .enumerate()
-                    .map(move |(n, part)| (part, streaming && n + 1 == count))
+                bubbles(blocks).enumerate().map(move |(n, part)| {
+                    let last = n + 1 == count;
+                    (part, streaming && last, mark.filter(|_| last))
+                })
             })
             .collect();
         let last = parts.len().saturating_sub(1);
-        let views = parts.iter().enumerate().map(|(n, (part, streaming))| {
-            let body = self.markdown(&format!("{i}-{n}"), part, *streaming, cx);
-            div()
-                .min_w_0()
-                .max_w_full()
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(ROUND))
-                .when(n > 0, |d| d.rounded_tl(px(TIGHT)))
-                .when(n < last, |d| d.rounded_bl(px(TIGHT)))
-                .when(
-                    matches!(part, [Block::Table(_) | Block::Code { .. }]),
-                    Styled::w_full,
-                )
-                .bg(color(self.palette.card))
-                .child(body)
-        });
+        let views = parts
+            .iter()
+            .enumerate()
+            .map(|(n, (part, streaming, mark))| {
+                let body = self.markdown(&format!("{i}-{n}"), part, *streaming, cx);
+                let bubble = div()
+                    .min_w_0()
+                    .max_w_full()
+                    .px(px(14.))
+                    .py(px(10.))
+                    .rounded(px(ROUND))
+                    .when(n > 0, |d| d.rounded_tl(px(TIGHT)))
+                    .when(n < last, |d| d.rounded_bl(px(TIGHT)))
+                    .when(
+                        matches!(part, [Block::Table(_) | Block::Code { .. }]),
+                        Styled::w_full,
+                    )
+                    .bg(color(self.palette.card))
+                    .child(body);
+                self.reactable(bubble, *mark, false, cx)
+            });
+        let views: Vec<_> = views.collect();
         div()
             .w_full()
             .flex()

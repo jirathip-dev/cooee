@@ -1,4 +1,5 @@
 use crate::app::Desk;
+use crate::shared::icons::icon;
 use crate::shared::style::color;
 use cooee_birds::BirdLook;
 use gpui::prelude::FluentBuilder;
@@ -30,8 +31,7 @@ impl Desk {
             .cursor_pointer()
             .aria_label("Close profile")
             .px(px(10.))
-            .text_size(px(22.))
-            .child("×")
+            .child(icon("close", 16., p.foreground))
             .on_click(cx.listener(|desk, _, _, cx| {
                 desk.portrait.profile = false;
                 cx.notify();

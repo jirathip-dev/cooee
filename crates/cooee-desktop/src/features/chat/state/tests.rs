@@ -60,7 +60,11 @@ fn a_slice_reads_as_the_designs_rows() {
         rows[1],
         Row::You {
             text: "Summarise".into(),
-            files: vec!["q3-deck.pdf".into()]
+            files: vec!["q3-deck.pdf".into()],
+            mark: Mark {
+                item: 1,
+                emojis: Vec::new()
+            }
         }
     );
     assert_eq!(
@@ -87,6 +91,7 @@ fn a_slice_reads_as_the_designs_rows() {
     let Row::Agent {
         blocks,
         streaming: true,
+        ..
     } = &rows[5]
     else {
         panic!("not streaming: {:?}", rows[5])
@@ -116,7 +121,7 @@ fn events_stream_text_then_the_item_replaces_it() {
     c.apply(event("text", &json!({"text": "lo"})));
     assert_eq!(c.mood(), BirdMood::Speaking);
     let rows = c.rows(NOW);
-    assert!(matches!(&rows[3], Row::Agent { streaming: true, blocks } if blocks.len() == 1));
+    assert!(matches!(&rows[3], Row::Agent { streaming: true, blocks, .. } if blocks.len() == 1));
     c.apply(event(
         "item",
         &json!({"id": 2, "at": 3, "kind": "agent", "text": "Hello", "stop_reason": "end_turn"}),

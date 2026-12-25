@@ -1,12 +1,14 @@
 use cooee_birds::{BirdCue, BirdLook};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, StatefulInteractiveElement, Styled, div, point, px,
 };
 
 use crate::app::Desk;
 use crate::app::portrait::{Opening, figure};
-use crate::shared::style::{button, color, floating};
+use crate::features::home::menu::ChatMenu;
+use crate::shared::icons::icon;
+use crate::shared::style::{button, color, floating, round};
 
 impl Desk {
     pub(super) fn chat_header(&self, name: &str, look: BirdLook, cx: &mut Context<Self>) -> Div {
@@ -40,6 +42,29 @@ impl Desk {
             .flex()
             .justify_center()
             .child(pill)
+            .children(
+                self.chat
+                    .open
+                    .as_ref()
+                    .map(|c| self.menu_button(&c.thread, cx)),
+            )
+    }
+
+    fn menu_button(&self, thread: &str, cx: &mut Context<Self>) -> AnyElement {
+        let thread = thread.to_owned();
+        round(icon("dots", 21., self.palette.foreground), self.palette)
+            .absolute()
+            .top(px(4.))
+            .right(px(16.))
+            .id("chat-menu")
+            .aria_label("Chat menu")
+            .on_click(cx.listener(move |desk, e: &ClickEvent, _, cx| {
+                let at = e.position() + point(px(0.), px(24.));
+                let thread = thread.clone();
+                desk.home.menu = Some(ChatMenu { thread, at });
+                cx.notify();
+            }))
+            .into_any_element()
     }
 
     pub(super) fn opening_view(&self, state: &Opening, cx: &mut Context<Self>) -> AnyElement {

@@ -55,6 +55,10 @@ async fn read(
     ))
 }
 
+async fn unread(State(app): State<AppState>, Path(id): Path<String>) -> Result<Answer<()>> {
+    Ok(Answer(blocking(&app.hub, move |hub| hub.unread(&id)).await))
+}
+
 async fn react(
     State(app): State<AppState>,
     Path(id): Path<String>,
@@ -122,6 +126,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/threads/{id}/archive", post(archive))
         .route("/threads/{id}/mute", post(mute))
         .route("/threads/{id}/read", post(read))
+        .route("/threads/{id}/unread", post(unread))
         .route("/threads/{id}/react", post(react))
         .route("/threads/{id}/model", post(model))
         .route("/threads/{id}/set", post(set))

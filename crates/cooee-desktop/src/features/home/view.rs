@@ -1,19 +1,22 @@
 use gpui::{
     AnyElement, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Stateful, StatefulInteractiveElement, Styled, div, px,
+    MouseDownEvent, ParentElement, Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 
 use gpui::prelude::FluentBuilder;
 
 use crate::app::Desk;
 use crate::app::portrait::figure;
+use crate::features::chat::fields::Field;
+use crate::features::home::menu::ChatMenu;
 use crate::features::home::state::{Pinned, Row};
+use crate::shared::icons::icon;
 use crate::shared::style::{Tip, color, dot, floating, round};
 
 impl Desk {
     pub(crate) fn sidebar_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let new = round("+", p)
+        let new = round(icon("plus", 20., p.foreground), p)
             .id("new")
             .aria_label("New chat")
             .on_click(cx.listener(|desk, _, _, cx| {
@@ -86,11 +89,10 @@ impl Desk {
             .flex_none()
             .rounded_full()
             .text_color(color(p.mute))
-            .text_size(px(22.))
             .cursor_pointer()
             .aria_label("Settings")
             .tooltip(move |_, cx| cx.new(|_| Tip("Settings", p)).into())
-            .child("⚙︎")
+            .child(icon("gear", 21., p.mute))
             .on_click(cx.listener(|desk, _, _, cx| desk.toggle_settings(cx)))
     }
 
@@ -189,6 +191,44 @@ impl Desk {
         let p = self.palette;
         let open = self.chat.open.as_ref();
         let open = open.is_some_and(|c| c.thread == row.thread);
+        let thread = row.thread.clone();
+        let menu = row.thread.clone();
+        div()
+            .id(gpui::SharedString::from(format!("row-{}", row.thread)))
+            .flex()
+            .items_center()
+            .min_w_0()
+            .flex_none()
+            .cursor_pointer()
+            .gap(px(16.))
+            .mx(px(8.))
+            .rounded(px(14.))
+            .pl(px(20.))
+            .pr(px(12.))
+            .py(px(10.))
+            .when(open, |d| d.bg(color(p.card)))
+            .hover(|d| d.bg(color(p.card)))
+            .child(figure(self, &crate::app::jobs::row_key(row), row.bird, 28.))
+            .child(self.row_text(row, cx))
+            .on_click(cx.listener(move |desk, _, _, cx| desk.open(thread.clone(), cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |desk, e: &MouseDownEvent, _, cx| {
+                    let (thread, at) = (menu.clone(), e.position);
+                    desk.home.menu = Some(ChatMenu { thread, at });
+                    cx.notify();
+                }),
+            )
+            .into_any_element()
+    }
+
+    fn row_text(&self, row: &Row, cx: &mut Context<Self>) -> Div {
+        let p = self.palette;
+        let rename = Field::rename(&row.thread);
+        if self.chat.fields.active.as_ref() == Some(&rename) {
+            let field = self.field(rename, "Name", false, cx);
+            return div().flex_1().min_w_0().child(field);
+        }
         let line = || div().flex().items_center().gap(px(6.)).min_w_0();
         let name = line()
             .child(
@@ -218,31 +258,11 @@ impl Desk {
                     .child(row.last.clone()),
             )
             .children(row.unread.then(|| dot(p.link, 9.)));
-        let text = div()
+        div()
             .flex_1()
             .min_w_0()
             .line_height(px(21.))
             .child(name)
-            .child(last);
-        let thread = row.thread.clone();
-        div()
-            .id(gpui::SharedString::from(format!("row-{}", row.thread)))
-            .flex()
-            .items_center()
-            .min_w_0()
-            .flex_none()
-            .cursor_pointer()
-            .gap(px(16.))
-            .mx(px(8.))
-            .rounded(px(14.))
-            .pl(px(20.))
-            .pr(px(12.))
-            .py(px(10.))
-            .when(open, |d| d.bg(color(p.card)))
-            .hover(|d| d.bg(color(p.card)))
-            .child(figure(self, &crate::app::jobs::row_key(row), row.bird, 28.))
-            .child(text)
-            .on_click(cx.listener(move |desk, _, _, cx| desk.open(thread.clone(), cx)))
-            .into_any_element()
+            .child(last)
     }
 }

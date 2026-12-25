@@ -5,6 +5,7 @@ use gpui::{
 
 use crate::app::Desk;
 use crate::features::chat::draft::{AttachedFile, COMMANDS, Command};
+use crate::shared::icons::icon;
 use crate::shared::style::{color, floating};
 
 impl Desk {
@@ -28,8 +29,7 @@ impl Desk {
                 .child(
                     div()
                         .id(gpui::SharedString::from(format!("att-rm-{i}")))
-                        .text_color(color(p.mute))
-                        .child("×")
+                        .child(icon("close", 12., p.mute))
                         .on_click(cx.listener(move |desk, _, _, cx| {
                             desk.chat.composer.draft.remove_file(i);
                             cx.notify();

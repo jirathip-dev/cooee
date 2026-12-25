@@ -1,5 +1,6 @@
 use cooee_proto::api::{Home, PersonaRow};
 
+use crate::features::home::menu::ChatMenu;
 use crate::features::home::state::{Row, Sidebar};
 use crate::shared::clock::Clock;
 
@@ -8,6 +9,7 @@ pub(crate) struct HomePane {
     pub(crate) data: Option<Home>,
     pub(crate) sidebar: Sidebar,
     pub(crate) problem: Option<String>,
+    pub(crate) menu: Option<ChatMenu>,
 }
 
 impl HomePane {

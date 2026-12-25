@@ -28,6 +28,10 @@ impl Field {
             name: name.to_owned(),
         }
     }
+
+    pub(crate) fn rename(thread: &str) -> Self {
+        Self::of(thread, 0, "rename")
+    }
 }
 
 #[derive(Default)]
@@ -65,7 +69,7 @@ impl Fields {
 }
 
 impl Desk {
-    pub(super) fn field(
+    pub(crate) fn field(
         &self,
         field: Field,
         hint: &str,
@@ -135,6 +139,9 @@ impl Desk {
     }
 
     pub(super) fn send_field(&mut self, field: &Field, cx: &mut Context<Self>) {
+        if *field == Field::rename(&field.thread) {
+            return self.rename_chat(field, cx);
+        }
         let card = self.chat.open.as_ref().and_then(|c| c.card(field.item));
         let answer = match card {
             Some(ChatCard::Choice(_)) => Answer::Other {

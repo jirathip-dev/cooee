@@ -156,6 +156,7 @@ impl Hub {
         });
         if reply.is_some() {
             self.uncapped(live);
+            self.unhide(live);
         }
         let seat = (live.meta.room.clone(), live.meta.profile.clone());
         let asked = if live.meta.asked_by.is_empty() {

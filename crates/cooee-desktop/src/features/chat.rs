@@ -15,4 +15,4 @@ mod thread;
 #[cfg(target_os = "macos")]
 mod turns;
 #[cfg(target_os = "macos")]
-mod view;
+pub(crate) mod view;

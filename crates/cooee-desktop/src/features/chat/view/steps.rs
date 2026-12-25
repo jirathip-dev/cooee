@@ -5,6 +5,7 @@ use gpui::{
 
 use crate::app::Desk;
 use crate::features::chat::state::{Row, ToolStatus};
+use crate::shared::icons::icon;
 use crate::shared::style::color;
 
 impl Desk {
@@ -44,7 +45,11 @@ impl Desk {
                 "{} {title}",
                 if open { "Collapse" } else { "Expand" }
             ))
-            .child(if open { "⌄" } else { "›" })
+            .child(icon(
+                if open { "open" } else { "right" },
+                14.,
+                self.palette.mute,
+            ))
             .child(title)
             .on_click(cx.listener(move |desk, _, _, cx| {
                 desk.portrait.tools = (!open).then_some(i);
@@ -70,8 +75,8 @@ impl Desk {
     fn tool(&self, verb: &str, subject: &str, status: ToolStatus) -> AnyElement {
         let p = self.palette;
         let (mark, tone) = match status {
-            ToolStatus::Done | ToolStatus::Running => ("✓", p.mute),
-            ToolStatus::Failed => ("✕", p.red),
+            ToolStatus::Done | ToolStatus::Running => ("check", p.mute),
+            ToolStatus::Failed => ("close", p.red),
         };
         div()
             .flex()
@@ -80,7 +85,7 @@ impl Desk {
             .gap(px(9.))
             .py(px(5.))
             .text_size(px(14.))
-            .child(div().text_color(color(tone)).child(mark))
+            .child(icon(mark, 16., tone))
             .child(div().font_weight(FontWeight::MEDIUM).child(verb.to_owned()))
             .child(
                 div()

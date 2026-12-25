@@ -1,5 +1,6 @@
 use super::{Desk, Visit};
 use crate::features::home::state::Row;
+use crate::shared::icons::icon;
 use crate::shared::markdown;
 use crate::shared::style::{bird, color, faded, round};
 use gpui::prelude::FluentBuilder;
@@ -53,7 +54,7 @@ impl Desk {
                     .text_color(color(p.mute))
                     .child("Search result"),
             );
-        let latest = round("↓", p)
+        let latest = round(icon("down", 19., p.foreground), p)
             .id("visit-latest")
             .aria_label("Jump to latest")
             .self_center()

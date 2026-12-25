@@ -4,6 +4,7 @@ use gpui::ScrollHandle;
 use crate::features::chat::draft::Composer;
 use crate::features::chat::fields::Fields;
 use crate::features::chat::state::Chat;
+use crate::features::chat::view::reactions::Reacting;
 
 #[derive(Default)]
 pub(crate) struct ChatPane {
@@ -13,6 +14,7 @@ pub(crate) struct ChatPane {
     pub(crate) scroll: ScrollHandle,
     pub(crate) composer: ComposerPane,
     pub(crate) fields: Fields,
+    pub(crate) reacting: Reacting,
 }
 
 #[derive(Default)]

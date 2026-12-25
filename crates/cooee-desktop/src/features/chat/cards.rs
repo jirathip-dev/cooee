@@ -8,6 +8,7 @@ use gpui::{
 
 use crate::app::Desk;
 use crate::features::chat::fields::Field;
+use crate::shared::icons::icon;
 use crate::shared::style::{MONO, button, color};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -117,9 +118,9 @@ impl Desk {
     pub(super) fn folded(&self, line: &Folded) -> AnyElement {
         let p = self.palette;
         let (mark, tone) = match line.ending {
-            Ending::Done => ("✓", p.mute),
-            Ending::Denied => ("✕", p.mute),
-            Ending::Failed => ("!", p.red),
+            Ending::Done => ("check", p.mute),
+            Ending::Denied => ("close", p.mute),
+            Ending::Failed => ("close", p.red),
         };
         div()
             .flex()
@@ -128,7 +129,7 @@ impl Desk {
             .px(px(5.))
             .text_size(px(14.))
             .text_color(color(tone))
-            .child(div().flex_none().w(px(16.)).child(mark))
+            .child(icon(mark, 17., tone))
             .child(div().min_w_0().truncate().child(line.text.clone()))
             .into_any_element()
     }

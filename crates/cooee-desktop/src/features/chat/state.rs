@@ -1,6 +1,6 @@
 mod rows;
 
-pub use rows::{Row, ToolStatus};
+pub use rows::{Mark, Row, ToolStatus};
 
 use cooee_birds::BirdLook;
 use cooee_ffi::StreamEvent;

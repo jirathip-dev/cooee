@@ -75,3 +75,21 @@ fn a_new_chat_starts_with_the_first_pinned_bot_then_any_bot() {
     pane.sidebar.pinned.clear();
     assert_eq!(pane.first_bot().as_deref(), Some("ana"));
 }
+
+#[test]
+fn a_chat_s_menu_knows_its_bot_and_chief_is_never_unpinned() {
+    let mut home = home();
+    home.threads[0].muted = 9;
+    let ana = About::of(&home, "a1", 5).unwrap();
+    assert_eq!(
+        (ana.unread, ana.muted, ana.pinned),
+        (true, true, Some(true))
+    );
+    assert!(
+        !About::of(&home, "a1", 9).unwrap().muted,
+        "the mute ran out"
+    );
+    let chief = About::of(&home, "c1", 5).unwrap();
+    assert_eq!((chief.pinned, chief.bot.as_deref()), (None, Some("chief")));
+    assert_eq!(About::of(&home, "gone", 5), None);
+}

@@ -21,6 +21,7 @@ use crate::features::{search, settings};
 use crate::shared::birds::Birds;
 use crate::shared::clock::Clock;
 use crate::shared::guard::NavGuard;
+use crate::shared::icons::Icons;
 use crate::shared::link::{Heard, Link};
 use crate::shared::server;
 use crate::shared::style;
@@ -34,22 +35,24 @@ pub fn run() {
         drop(acknowledge_startup_if_pending(&bundle));
         drop(recover_interrupted_swaps(&bundle));
     }
-    gpui_platform::application().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some("Cooee".into()),
-                appears_transparent: true,
-                traffic_light_position: Some(point(px(18.), px(25.))),
-            }),
-            ..Default::default()
-        };
-        cx.open_window(options, |window, cx| cx.new(|cx| Desk::new(window, cx)))
-            .detach_and_log_err(cx);
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        cx.activate(true);
-    });
+    gpui_platform::application()
+        .with_assets(Icons)
+        .run(|cx: &mut App| {
+            let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Cooee".into()),
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(18.), px(25.))),
+                }),
+                ..Default::default()
+            };
+            cx.open_window(options, |window, cx| cx.new(|cx| Desk::new(window, cx)))
+                .detach_and_log_err(cx);
+            cx.on_window_closed(|cx, _| cx.quit()).detach();
+            cx.activate(true);
+        });
 }
 
 /// The window's state.
@@ -228,5 +231,6 @@ impl Render for Desk {
             .child(self.sidebar_view(cx))
             .child(main)
             .children(shown.then(|| self.profile_view(wide, cx)))
+            .children(self.chat_menu(cx))
     }
 }

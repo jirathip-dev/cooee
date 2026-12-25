@@ -46,7 +46,7 @@ pub(crate) fn floating(p: Palette) -> Div {
 }
 
 #[must_use]
-pub(crate) fn round(glyph: &'static str, p: Palette) -> Div {
+pub(crate) fn round(glyph: impl IntoElement, p: Palette) -> Div {
     floating(p)
         .size(px(36.))
         .flex_none()
@@ -55,7 +55,6 @@ pub(crate) fn round(glyph: &'static str, p: Palette) -> Div {
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .text_size(px(21.))
         .child(glyph)
 }
 

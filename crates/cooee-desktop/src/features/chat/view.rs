@@ -1,6 +1,7 @@
 mod bubbles;
 mod header;
 mod latest;
+pub(super) mod reactions;
 mod steps;
 
 use gpui::{
@@ -119,8 +120,8 @@ impl Desk {
                 .text_size(px(12.))
                 .into_any_element(),
             Row::Note(text) => self.quiet(text).into_any_element(),
-            Row::You { text, files } => self.mine(text, files),
-            Row::Unsent { text } => self.mine(text, &[]),
+            Row::You { text, files, mark } => self.mine(text, files, Some(mark), cx),
+            Row::Unsent { text } => self.mine(text, &[], None, cx),
             Row::Agent { .. } => self.replies(i, group, cx),
             Row::Tool { .. } => self.steps(i, group, cx),
             Row::Card { thread, item, card } => self.card(thread, *item, card, cx),

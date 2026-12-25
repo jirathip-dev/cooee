@@ -4,6 +4,7 @@ use gpui::{
 };
 
 use crate::app::Desk;
+use crate::shared::icons::icon;
 use crate::shared::style::round;
 
 fn near_end(offset: Pixels, extent: Pixels) -> bool {
@@ -37,7 +38,7 @@ impl Desk {
         }
         let p = self.palette;
         Some(
-            round("↓", p)
+            round(icon("down", 19., p.foreground), p)
                 .id("jump-latest")
                 .aria_label("Jump to latest")
                 .tab_stop(true)
