@@ -14,6 +14,7 @@ public final class AppModel {
     public let push: PushModel
     public var pendingCallPersonaId: String?
     public var problem: String?
+    private(set) var felt: Felt?
     public internal(set) var connection = ConnectionState.live
     let search = HomeSearch()
 
@@ -248,9 +249,11 @@ public final class AppModel {
                 chat?.close()
                 chat = nil
             }
+            felt = .next(.picked, after: felt)
             await refresh()
         } catch {
             problem = error.localizedDescription
+            felt = .next(.failed, after: felt)
         }
     }
 
@@ -295,6 +298,7 @@ public final class AppModel {
             let id = try await captured.start(
                 persona: persona.id, agent: persona.agent, text: trimmed, randomId: key, files: [])
             guard serviceGeneration == generation, service === captured else { return false }
+            felt = .next(.sent, after: felt)
             let next = makeChat(id: id, title: persona.name, persona: persona, service: captured)
             problem = nil
             if deferOpen {

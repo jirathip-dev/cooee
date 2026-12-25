@@ -31,6 +31,8 @@ public struct PairingView: View {
             }
         }
         .background(Backdrop())
+        .sensoryFeedback(trigger: model.step) { _, step in if case .paired = step { .success } else { nil } }
+        .sensoryFeedback(trigger: model.problem) { _, problem in problem == nil ? nil : .error }
         .onAppear { model.nearby.start() }
         .onDisappear { model.stop() }
         .sheet(isPresented: $showScanner) {

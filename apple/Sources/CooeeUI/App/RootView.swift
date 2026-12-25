@@ -69,6 +69,7 @@ public struct RootView: View {
             }
         }
         .modifier(SearchShortcuts(app: app, wide: width != .compact, look: look))
+        .feels(app.felt)
         .onOpenURL { SurfaceRouter.open($0) }
         .task { await app.start() }
         .task {
@@ -98,6 +99,7 @@ public struct RootView: View {
                     )
                     .environment(\.chatRoster, roster(chat))
                     .barless()
+                    .swipesBack()
                 }
                 .barless()
         }

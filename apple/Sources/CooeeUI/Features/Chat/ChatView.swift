@@ -4,6 +4,7 @@ import SwiftUI
 
 public struct ChatView: View {
     @Environment(\.look) private var look
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var opening = true
     @State private var failed = false
     @State private var leaving = false
@@ -54,31 +55,43 @@ public struct ChatView: View {
                         threadContent
                     }
                     .scrollIndicators(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
                     .onScrollPhaseChange { _, phase in
                         reading = phase == .interacting || phase == .decelerating
                     }
                     .onScrollGeometryChange(for: Bool.self) { geometry in
                         geometry.visibleRect.maxY >= geometry.contentSize.height - 56
-                    } action: { _, end in nearEnd = end }
+                    } action: { _, end in
+                        // Only the owner's own scroll leaves the end; a message that lands below it is followed.
+                        if end || reading { nearEnd = end }
+                    }
                     // A short chat sits under its header; a long one opens at, and follows, its end.
                     .defaultScrollAnchor(.top, for: .alignment)
                     .defaultScrollAnchor(.bottom, for: .initialOffset)
                     .defaultScrollAnchor(nearEnd ? .bottom : nil, for: .sizeChanges)
+                    .onChange(of: opening) { if !opening && nearEnd { proxy.scrollTo("end", anchor: .bottom) } }
                     .onChange(of: chat.rows.count) {
                         if nearEnd && !reading { proxy.scrollTo("end", anchor: .bottom) }
                     }
                     .overlay(alignment: .bottom) {
                         if !nearEnd {
-                            Button { proxy.scrollTo("end", anchor: .bottom) } label: {
+                            Button {
+                                withAnimation(reduced ? nil : .snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                            } label: {
                                 Image(systemName: "arrow.down").roundGlass(look, size: 40)
-                            }.buttonStyle(.plain).accessibilityLabel("Jump to latest")
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("Jump to latest")
+                            .transition(reduced ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                         }
                     }
+                    .animation(reduced ? nil : .snappy(duration: 0.2), value: nearEnd)
                 }
             }
             footer
         }
         .background(Backdrop())
+        .attachesDrops(to: chat)
+        .feels(chat.felt)
         .opensFiles(of: chat)
         .modifier(CallCoverModifier(call: chat.call, persona: chat.persona, title: chat.title))
         .task(id: attempt) {

@@ -16,6 +16,14 @@ private struct ChatMenu: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contextMenu { items } preview: { ChatPeek(row: row).environment(\.look, look) }
+            .swipeActions(edge: .leading) {
+                readButton.tint(look.palette.lead)
+                pinButton.tint(.gray)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                hideButton.tint(look.palette.red)
+                muteButton.tint(.gray)
+            }
             .alert("Rename", isPresented: $renaming) {
                 TextField("Name", text: $name)
                 Button("Cancel", role: .cancel) {}
@@ -27,22 +35,36 @@ private struct ChatMenu: ViewModifier {
     }
 
     @ViewBuilder private var items: some View {
-        let about = row.about
-        if about.unread {
-            Button("Mark read", systemImage: "checkmark") { move(.read) }
-        } else {
-            Button("Mark unread", systemImage: "circle") { move(.unread) }
-        }
-        if let pinned = about.pinned {
-            Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") { move(.pin(on: !pinned)) }
-        }
-        Button(about.muted ? "Unmute" : "Mute", systemImage: about.muted ? "bell" : "bell.slash") {
-            move(.mute(on: !about.muted))
-        }
+        readButton
+        pinButton
+        muteButton
         Button("Rename", systemImage: "pencil") {
             name = row.title
             renaming = true
         }
+        hideButton
+    }
+
+    @ViewBuilder private var readButton: some View {
+        if row.about.unread {
+            Button("Mark read", systemImage: "checkmark") { move(.read) }
+        } else {
+            Button("Mark unread", systemImage: "circle") { move(.unread) }
+        }
+    }
+
+    @ViewBuilder private var pinButton: some View {
+        if let pinned = row.about.pinned {
+            Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") { move(.pin(on: !pinned)) }
+        }
+    }
+
+    private var muteButton: some View {
+        let muted = row.about.muted
+        return Button(muted ? "Unmute" : "Mute", systemImage: muted ? "bell" : "bell.slash") { move(.mute(on: !muted)) }
+    }
+
+    private var hideButton: some View {
         Button("Hide", systemImage: "eye.slash") { move(.hide) }
     }
 

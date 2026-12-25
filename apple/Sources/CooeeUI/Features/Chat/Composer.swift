@@ -40,6 +40,8 @@ public struct Composer: View {
                 composerBar
             }
         }
+        .feels(recording: chat.voiceNote.phase)
+        .sensoryFeedback(.impact(weight: .medium), trigger: chat.dictation.active)
         .sheet(isPresented: $menu) {
             ComposerMenu(chat: chat, pick: { pick($0) }, close: { menu = false })
                 .environment(\.look, look)
@@ -134,6 +136,7 @@ public struct Composer: View {
                 .textFieldStyle(.plain)
                 .ui(17, .regular, look)
                 .foregroundStyle(look.palette.foreground)
+                .tint(chat.bubble(look))
                 .focused($focused)
                 .submitLabel(.send)
                 .onKeyPress(.return, phases: .down) { press in

@@ -67,7 +67,7 @@ struct ReplyBubbles: View {
                 if let file = part.file {
                     FileCard(file: file)
                 } else {
-                    MarkdownBlocks(blocks: part.blocks)
+                    MarkdownBlocks(blocks: part.blocks).textSelection(.enabled)
                         .bubble(look.palette.card, joined: index > 0, index < parts.count - 1)
                         .reactable(part.mark)
                 }

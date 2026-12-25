@@ -156,6 +156,7 @@ public actor AudioSessionController {
             #if os(iOS)
                 let session = AVAudioSession.sharedInstance()
                 try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+                try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
                 try session.setActive(true)
             #endif
             appliedCallConfig = nil

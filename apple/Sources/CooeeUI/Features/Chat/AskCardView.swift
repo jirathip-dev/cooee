@@ -45,7 +45,7 @@ struct AskCardView: View {
 }
 
 extension AskOption {
-    fileprivate var refuses: Bool { kind.hasPrefix("reject") || id == "deny" }
+    var refuses: Bool { kind.hasPrefix("reject") || id == "deny" }
 }
 
 extension View {

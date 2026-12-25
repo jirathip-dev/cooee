@@ -31,7 +31,7 @@ public struct SessionsView: View {
     private var list: some View {
         Group {
             if look.still {
-                content
+                VStack(alignment: .leading, spacing: 0) { content }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .clipped()
             } else {
@@ -41,44 +41,40 @@ public struct SessionsView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !app.isPaired {
-                unpairedState
-            } else {
-                if let problem = app.problem {
-                    VStack(spacing: 10) {
-                        Text(problem.hasPrefix("CooeeFFI.") ? "Couldn’t update chats" : problem)
-                            .ui(14, .regular, look).foregroundStyle(look.palette.mute)
-                        Button("Retry") { Task { await app.refresh() } }
-                    }.frame(maxWidth: .infinity).padding(20)
-                } else if !app.hasLoadedHome && !look.still && app.sessions.personas.isEmpty && app.sessions.rows.isEmpty {
-                    VStack(spacing: 12) {
-                        PortraitView(bird: PersonaBird(species: .galah, colorway: 0), height: 76, cue: .waiting)
-                        Text("Loading chats…").foregroundStyle(look.palette.mute)
-                    }.frame(maxWidth: .infinity).padding(.top, 54)
+    @ViewBuilder private var content: some View {
+        if !app.isPaired {
+            unpairedState
+        } else {
+            if let problem = app.problem {
+                VStack(spacing: 10) {
+                    Text(problem.hasPrefix("CooeeFFI.") ? "Couldn’t update chats" : problem)
+                        .ui(14, .regular, look).foregroundStyle(look.palette.mute)
+                    Button("Retry") { Task { await app.refresh() } }
+                }.frame(maxWidth: .infinity).padding(20)
+            } else if !app.hasLoadedHome && !look.still && app.sessions.personas.isEmpty && app.sessions.rows.isEmpty {
+                VStack(spacing: 12) {
+                    PortraitView(bird: PersonaBird(species: .galah, colorway: 0), height: 76, cue: .waiting)
+                    Text("Loading chats…").foregroundStyle(look.palette.mute)
+                }.frame(maxWidth: .infinity).padding(.top, 54)
+            }
+            if app.hasLoadedHome && app.sessions.rows.isEmpty && app.sessions.pinned.isEmpty && app.problem == nil {
+                Text("No chats yet").foregroundStyle(look.palette.mute)
+                    .frame(maxWidth: .infinity).padding(.top, 48)
+            }
+            if !app.sessions.pinned.isEmpty {
+                PinnedStrip(pinned: app.sessions.pinned) { app.open($0) }
+                    .padding(.top, 14)
+                    .padding(.bottom, 18)
+            }
+            ForEach(app.sessions.rows, id: \.id) { row in
+                Button {
+                    app.open(row)
+                    opened(row)
+                } label: {
+                    SessionRowView(row: row, selected: !compact && app.chat?.id == row.id)
                 }
-                if app.hasLoadedHome && app.sessions.rows.isEmpty && app.sessions.pinned.isEmpty && app.problem == nil {
-                    Text("No chats yet").foregroundStyle(look.palette.mute)
-                        .frame(maxWidth: .infinity).padding(.top, 48)
-                }
-                if !app.sessions.pinned.isEmpty {
-                    PinnedStrip(pinned: app.sessions.pinned) { app.open($0) }
-                        .padding(.top, 14)
-                        .padding(.bottom, 18)
-                }
-                LazyVStack(spacing: 0) {
-                    ForEach(app.sessions.rows, id: \.id) { row in
-                        Button {
-                            app.open(row)
-                            opened(row)
-                        } label: {
-                            SessionRowView(row: row, selected: !compact && app.chat?.id == row.id)
-                        }
-                        .buttonStyle(.plain)
-                        .chatMenu(row, app: app, look: look)
-                    }
-                }
+                .buttonStyle(.plain)
+                .chatMenu(row, app: app, look: look)
             }
         }
     }

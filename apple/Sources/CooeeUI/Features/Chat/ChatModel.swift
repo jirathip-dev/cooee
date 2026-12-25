@@ -34,6 +34,7 @@ public final class ChatModel: Identifiable {
     public var draft = ""
     /// Files picked to go with the next message.
     public var attached: [Attachment] = []
+    private(set) var felt: Felt?
     /// The file shown over the chat.
     var opened: OpenFile?
     public internal(set) var workingSince: Date?
@@ -210,7 +211,10 @@ public final class ChatModel: Identifiable {
         case .text(let text):
             turn.text += text
             call.handleDelta(text)
-        case .state(let turn): setTurn(turn)
+        case .state(let turn):
+            let before = self.turn
+            setTurn(turn)
+            feel(from: before)
         case .queue(let queued): setQueue(queued)
         case .reset:
             reloading?.cancel()
@@ -243,6 +247,18 @@ public final class ChatModel: Identifiable {
     private func settle() {
         let failed = !turn.replying && !["", "done"].contains(turn.state)
         failure = failed ? chatFailure(turn: turn, items: items) : nil
+    }
+
+    func feel(_ what: Feel) { felt = .next(what, after: felt) }
+
+    /// Taps for a turn that ended or paused while the owner watched. A call has its own sounds.
+    private func feel(from before: TurnState) {
+        guard !call.active else { return }
+        if turn.state == "blocked", before.state != "blocked" {
+            feel(.needsYou)
+        } else if before.replying, !turn.replying, !stopped {
+            if failure != nil { feel(.failed) } else if turn.state == "done" { feel(.replied) }
+        }
     }
 
     private func markReadIfNeeded(_ service: ChatService) async {

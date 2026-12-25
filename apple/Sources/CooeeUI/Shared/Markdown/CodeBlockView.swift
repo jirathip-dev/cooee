@@ -25,6 +25,11 @@ internal struct CodeBlockView: View {
             }
         }
         .background(look.palette.background, in: .rect(cornerRadius: 12))
+        .sensoryFeedback(.success, trigger: copied) { _, now in now }
+        .task(id: copied) {
+            guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            copied = false
+        }
     }
 
     private var lines: some View {

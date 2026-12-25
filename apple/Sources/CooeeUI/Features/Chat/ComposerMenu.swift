@@ -12,6 +12,7 @@ internal struct ComposerMenu: View {
     let close: () -> Void
     @State private var search = ""
     @State private var files = false
+    @State private var camera = false
     @State private var photos: [PhotosPickerItem] = []
 
     private var shown: [SlashCommand] {
@@ -27,7 +28,19 @@ internal struct ComposerMenu: View {
                 PhotosPicker(selection: $photos, maxSelectionCount: 10, matching: .images) {
                     Label("Photos", systemImage: "photo.on.rectangle")
                 }
+                #if os(iOS)
+                    if Camera.here {
+                        Button { camera = true } label: { Label("Camera", systemImage: "camera") }
+                    }
+                #endif
                 Button { files = true } label: { Label("Files", systemImage: "folder") }
+                if Dropped.copied {
+                    PasteButton(payloadType: Dropped.self) { pasted in
+                        chat.attach(pasted.map(\.file))
+                        close()
+                    }
+                    .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(look.palette.lead)
+                }
                 Button {
                     close()
                     Task { await chat.startDictation() }
@@ -61,6 +74,17 @@ internal struct ComposerMenu: View {
         .foregroundStyle(look.palette.foreground)
         .scrollContentBackground(.hidden)
         .background(look.palette.background)
+        #if os(iOS)
+            .fullScreenCover(isPresented: $camera) {
+                Camera { photo in
+                    camera = false
+                    guard let photo else { return }
+                    chat.attach([Attachment(name: "photo.jpg", data: photo)])
+                    close()
+                }
+                .ignoresSafeArea()
+            }
+        #endif
         .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { attach(urls) }
         }

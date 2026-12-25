@@ -10,7 +10,7 @@ struct SearchResults: View {
     var body: some View {
         let names = state.matchingNames(app.sessions.rows)
         let hits = state.hits.filter { hit in app.sessions.rows.contains { $0.id == hit.thread } }
-        LazyVStack(alignment: .leading, spacing: 0) {
+        Group {
             if !names.isEmpty { heading("Chats") }
             ForEach(names, id: \.id) { row in
                 Button {

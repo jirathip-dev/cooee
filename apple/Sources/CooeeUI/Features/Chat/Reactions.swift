@@ -17,6 +17,7 @@ private struct Reactable: ViewModifier {
     private static let offered = ["👍", "❤️", "😂", "🎉", "👀"]
     @Environment(\.look) private var look
     @Environment(\.react) private var react
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let mark: Mark
     let mine: Bool
     @State private var picking = false
@@ -25,6 +26,7 @@ private struct Reactable: ViewModifier {
         content
             .overlay(alignment: mine ? .bottomTrailing : .bottomLeading) { given }
             .padding(.bottom, mark.given.isEmpty ? 0 : 12)
+            .animation(reduced ? nil : .bouncy(duration: 0.3), value: mark.given)
             .contentShape(.rect)
             .onTapGesture(count: 2) { picking = true }
             .popover(isPresented: $picking, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
@@ -63,6 +65,7 @@ private struct Reactable: ViewModifier {
             .background(look.palette.dark ? look.palette.raised : .white, in: .capsule)
             .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
             .offset(x: mine ? -10 : 10, y: 12)
+            .transition(.scale(scale: 0.4).combined(with: .opacity))
         }
     }
 }

@@ -87,12 +87,15 @@ struct SearchableHome<Content: View>: View {
         VStack(spacing: 0) {
             if state.visible { field }
             ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
+                List {
+                    Group {
                         Color.clear.frame(height: 0).id("search-top")
                         if state.words.isEmpty { content() } else { SearchResults(app: app, opened: opened) }
                     }
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
                 }
+                .listStyle(.plain).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 0)
+                .sensoryFeedback(.selection, trigger: state.visible) { _, shown in shown }
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)

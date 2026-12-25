@@ -56,6 +56,7 @@ extension ChatModel {
 
     private func deliver(_ message: KeptMessage) async {
         guard let service else { return }
+        feel(.sent)
         do {
             if turn.working {
                 let updated = try await service.queue(
@@ -74,11 +75,13 @@ extension ChatModel {
         } catch {
             kept = message
             problem = error.localizedDescription
+            feel(.failed)
         }
     }
 
     public func stop() async {
         stopped = true
+        feel(.stopped)
         await attempt { try await $0.stop(thread: self.id) }
     }
 
@@ -119,17 +122,18 @@ extension ChatModel {
 
     /// Gives `emoji` to item `item`, or takes it back.
     public func react(_ item: UInt64, _ emoji: String, on: Bool) async {
+        feel(.picked)
         await attempt { try await $0.react(thread: self.id, item: item, emoji: emoji, on: on) }
     }
 
     /// Answers a bot's own card.
     public func act(_ item: UInt64, _ answer: CardAnswer) async {
-        await attempt { try await $0.act(thread: self.id, item: item, answer: answer) }
+        if await attempt({ try await $0.act(thread: self.id, item: item, answer: answer) }) { feel(.approved) }
     }
 
     /// Answers card `item` with `option` (and a secret's value), after Face ID when the option needs it.
     public func answer(_ item: UInt64, _ option: AskOption, title: String, value: String? = nil) async {
-        await attempt { service in
+        let answered = await attempt { service in
             var passkey: Assertion?
             if option.faceId {
                 if service.serverURL != nil {
@@ -142,6 +146,7 @@ extension ChatModel {
             try await service.answer(
                 thread: self.id, item: item, option: option.id, value: value, passkey: passkey)
         }
+        if answered { feel(option.refuses ? .picked : .approved) }
     }
 
     /// Runs a picked no-argument command: `/stop` stops the turn; `/new` is handled by `Composer`; `/model <model>`
@@ -234,6 +239,7 @@ extension ChatModel {
             return true
         } catch {
             problem = error.localizedDescription
+            feel(.failed)
             return false
         }
     }
