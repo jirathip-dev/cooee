@@ -1,4 +1,4 @@
-// Agent Picker shared building blocks (`docs/design/agent-picker`): plan badges/icons, amber gap lines,
+// Agent Picker shared building blocks (`docs/design`): plan badges/icons, amber gap lines,
 // search bar, model rows with `default` badge, and signed-out rows.
 import CooeeFFI
 import SwiftUI

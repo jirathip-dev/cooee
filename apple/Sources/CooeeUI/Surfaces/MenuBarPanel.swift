@@ -1,4 +1,4 @@
-// Mac menu bar extra (`docs/design/menu-bar/README.md`): template bird mark (`MenuBarMark`) with corner dot
+// Mac menu bar extra (`docs/design`): template bird mark (`MenuBarMark`) with corner dot
 // cutout while a bot needs you or the hub is unreachable, and compact native-style dropdown panel.
 import CooeeFFI
 import SwiftUI

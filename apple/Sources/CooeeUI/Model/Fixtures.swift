@@ -1,4 +1,4 @@
-// The design frames' data (`docs/design/v1`, `tool-rows`, `chat-format`): Chief, Analyst, Researcher, Planner and
+// The design frames' data (`docs/design`, `tool-rows`, `chat-format`): Chief, Analyst, Researcher, Planner and
 // Account Manager, Analyst's Kestrel Q3 chat mid-turn and Researcher's cards. Previews, screenshots and the app's
 // `-fixtures` mode draw these; nothing here talks to a server.
 import CooeeFFI

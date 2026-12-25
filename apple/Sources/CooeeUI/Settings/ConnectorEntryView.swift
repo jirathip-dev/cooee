@@ -1,4 +1,4 @@
-// Connector detail entry page (`docs/design/connectors`): provenance, `What leaves this Mac`, `Tools` grouped into
+// Connector detail entry page (`docs/design`): provenance, `What leaves this Mac`, `Tools` grouped into
 // Read / Write / Never, Accounts, `Connect` (OAuth via ASWebAuthenticationSession / token paste / owner client),
 // post-connect `Attach it to a persona`, and `Remove` confirm.
 import AuthenticationServices

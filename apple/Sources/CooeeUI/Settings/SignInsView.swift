@@ -1,4 +1,4 @@
-// Settings › Sign-ins (`docs/design/v2-settings`): provider account groups, status pills, provider usage windows
+// Settings › Sign-ins (`docs/design`): provider account groups, status pills, provider usage windows
 // (using each provider's own window names + reset countdown), Check now, Add account, Sign out, and inline shed
 // CLI login terminal screen with clickable auth links and code Send / Cancel.
 import CooeeFFI

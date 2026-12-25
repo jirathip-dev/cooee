@@ -1,4 +1,4 @@
-// Mac notch island views (`docs/design/notch-island/README.md`): pure #000 flared pill, compact wings
+// Mac notch island views (`docs/design`): pure #000 flared pill, compact wings
 // (overlapping bird flock left, clock/`ask` right), external-display notchless bar, and expanded two-tab cards.
 import CooeeFFI
 import SwiftUI

@@ -1,4 +1,4 @@
-// Settings › Devices (`docs/design/v2-settings`): pending pairing approvals on top (check word + Decline /
+// Settings › Devices (`docs/design`): pending pairing approvals on top (check word + Decline /
 // `Approve · Face ID`), paired devices (`This device` badge, rename, Unpair/Remove confirm), `Pair a device`
 // QR + 6-digit code, and Passkeys management (`Register this device`, list, Remove confirm).
 import CooeeFFI

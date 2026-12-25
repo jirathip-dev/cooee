@@ -1,4 +1,4 @@
-// Persona Panel (`docs/design/persona-panel`): full-height sheet on iPhone, toggleable 360-pt right column on Mac/iPad.
+// Persona Panel (`docs/design`): full-height sheet on iPhone, toggleable 360-pt right column on Mac/iPad.
 // No Screen/Sites section (cut in #1037). Sections: Header (bird, name, model chip), Terminal preview (when running),
 // Routines (header + Add; empty shows no prose), Skills + library, Connectors strip, Rules link, pinned bottom bar.
 import CooeeFFI

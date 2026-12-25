@@ -1,4 +1,4 @@
-// Settings v2 (`docs/design/v2-settings`): Avatar menu root on iPhone (`NavigationStack`), sidebar + active page on
+// Settings v2 (`docs/design`): Avatar menu root on iPhone (`NavigationStack`), sidebar + active page on
 // Mac/iPad. Sections: Look (+ App Icon picker), Notifications, Sign-ins, Devices, Connectors (with amber
 // `N needs sign-in`), and Terminal (opens in-place on iOS or via dedicated macOS window when available).
 import CooeeFFI

@@ -1,4 +1,4 @@
-// Mac notch island state machine & `@Observable` model (`docs/design/notch-island/README.md`):
+// Mac notch island state machine & `@Observable` model (`docs/design`):
 // pure `IslandMachine` (hidden -> compact -> expanded), 5s glance polling while unlocked,
 // lock handoff (`DELETE /island`) so iPhone Live Activity takes over, 300ms hover arming, and stale-request protection.
 import CooeeFFI
@@ -22,7 +22,7 @@ public enum IslandEvent: Sendable, Equatable {
     case unlock
 }
 
-/// Pure AppKit-free state machine for the Mac notch island (`docs/design/notch-island/README.md`).
+/// Pure AppKit-free state machine for the Mac notch island (`docs/design`).
 public struct IslandMachine: Sendable, Equatable {
     public private(set) var phase = IslandPhase.hidden
     public private(set) var busy = false

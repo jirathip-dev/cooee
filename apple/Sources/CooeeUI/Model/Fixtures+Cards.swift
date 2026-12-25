@@ -1,4 +1,4 @@
-// Researcher's cards (`docs/design/v1` chat-card, chat-cards-more), and the service the fixtures answer from.
+// Researcher's cards (`docs/design` chat-card, chat-cards-more), and the service the fixtures answer from.
 import CooeeFFI
 import Foundation
 

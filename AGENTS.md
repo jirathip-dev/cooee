@@ -13,14 +13,14 @@
   - `crates/cooee-ffi`: UniFFI bridge over `cooee-proto`, exposing typed client state, SSE streams, and `CAMetalLayer` bird rendering to Swift.
   - `crates/cooee`: CLI & service runner (`setup`, `serve`, `pair`, `perf`).
 - **Thin Native Apple UI (`apple/`)**:
-  - SwiftUI (`@Observable`, Liquid Glass `.glassEffect(.regular.interactive())`) implementing the exact Grokbot UI design documented in `docs/design/`.
+  - SwiftUI (`@Observable`, Liquid Glass `.glassEffect(.regular.interactive())`) for iPhone and iPad, following `docs/design/`.
   - **Zero `blocks` / `BlocksUI` / `BlocksSnapshot`**, **zero TCA (`ComposableArchitecture`)**, **zero Swift `plush-kit`**.
-- **Desktop GPUI (Phase 2, planned `cooee-desktop` crate)**:
+- **Mac app (`crates/cooee-desktop`, GPUI)**:
   - Reuses `cooee-proto`, `cooee-voice`, `cooee-ffi`'s client and `cooee-birds` directly in Rust.
 
 ## Reference Archive
 
-The complete prior repo (2.6 GB history, 43 MB high-res design PNGs, and all working Rust/Swift reference implementations) is archived read-only on Mini at `~/forge/cooee-legacy.git` (`staging` = `0d9aba0a`). Consult `docs/parity.md` when porting any wave so every feature achieves 100% parity.
+The complete prior repo (2.6 GB history, 43 MB high-res design PNGs, and all working Rust/Swift reference implementations) is archived read-only on Mini at `~/forge/cooee-legacy.git` (`staging` = `0d9aba0a`). Read it for how a feature worked. Its designs are out of date; `docs/design/` is the only design source.
 
 ## Commands
 

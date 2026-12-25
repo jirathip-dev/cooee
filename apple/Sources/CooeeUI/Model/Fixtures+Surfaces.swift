@@ -4,7 +4,7 @@ import CooeeFFI
 import Foundation
 
 extension Fixtures {
-    /// Sample glance snapshot matching `docs/design/notch-island` and `docs/design/native-surfaces`.
+    /// Sample glance snapshot matching `docs/design` and `docs/design`.
     public static func sampleGlance(now: UInt64 = UInt64(Date.now.timeIntervalSince1970 * 1000)) -> GlanceOverview {
         GlanceOverview(
             at: now,

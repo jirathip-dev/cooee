@@ -1,4 +1,4 @@
-// Siri & Shortcuts App Intents (`docs/design/native-surfaces`): entities over App Group `GlanceCache`,
+// Siri & Shortcuts App Intents (`docs/design`): entities over App Group `GlanceCache`,
 // Action button ("What needs me"), Start Chat, Tell a Persona (with confirmation snippet), Call, Open Thread.
 import AppIntents
 import CooeeFFI

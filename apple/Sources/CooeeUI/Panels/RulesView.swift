@@ -1,4 +1,4 @@
-// Per-persona Rules view (`docs/design/rules`): strictest first (deny > ask > allow), kind symbol tinted by effect
+// Per-persona Rules view (`docs/design`): strictest first (deny > ask > allow), kind symbol tinted by effect
 // (Terminal `[allow]`/`[ask]`/`[deny]`), origin, amber `· <Agent> never asks for this`, remove + confirm sheet,
 // `Add a rule` sheet, and `Anything else` permission mode picker.
 import CooeeFFI

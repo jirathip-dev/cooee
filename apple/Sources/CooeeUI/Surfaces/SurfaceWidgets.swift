@@ -1,4 +1,4 @@
-// Home Screen & Lock Screen widget views and the Siri confirmation snippet (`docs/design/native-surfaces`).
+// Home Screen & Lock Screen widget views and the Siri confirmation snippet (`docs/design`).
 import CooeeFFI
 import SwiftUI
 

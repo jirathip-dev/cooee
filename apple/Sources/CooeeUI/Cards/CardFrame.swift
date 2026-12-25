@@ -1,4 +1,4 @@
-// A card's frame (`docs/design/v1` chat-card, chat-cards-more): the card fill, a coloured bar down its left edge,
+// A card's frame (`docs/design` chat-card, chat-cards-more): the card fill, a coloured bar down its left edge,
 // its kind's icon and word, the title, then its body.
 import CooeeFFI
 import SwiftUI

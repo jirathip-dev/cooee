@@ -1,4 +1,4 @@
-// Pairing view (`docs/design/v2-settings`): three ways in — Scan QR, Nearby Macs (`_cooee._tcp`), and Enter
+// Pairing view (`docs/design`): three ways in — Scan QR, Nearby Macs (`_cooee._tcp`), and Enter
 // address (6-digit code OR request approval with check word waiting screen).
 import CooeeFFI
 import SwiftUI

@@ -1,4 +1,4 @@
-// Settings › Connectors (`docs/design/connectors`): Connected servers (with amber `needs sign-in` state),
+// Settings › Connectors (`docs/design`): Connected servers (with amber `needs sign-in` state),
 // Reviewed catalogue, Add by URL sheet, and drill-in to `ConnectorEntryView`.
 import CooeeFFI
 import SwiftUI

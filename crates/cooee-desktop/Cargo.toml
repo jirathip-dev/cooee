@@ -1,6 +1,6 @@
 [package]
 name = "cooee-desktop"
-description = "cooee's GPUI desktop client: the Grokbot sessions sidebar, streaming chat, typed cards and live wgpu birds, all in Rust."
+description = "cooee's GPUI desktop client: the sidebar, streaming chat, typed cards and live wgpu birds, all in Rust."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

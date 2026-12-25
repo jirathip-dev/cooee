@@ -1,4 +1,4 @@
-// Agent & Model Picker (`docs/design/agent-picker`): Mac uses a left icon rail (active plans, divider, Signed out)
+// Agent & Model Picker (`docs/design`): Mac uses a left icon rail (active plans, divider, Signed out)
 // beside amber gap lines + search + model list with Cancel/Done; iPhone uses a sheet `<Name>'s model` with top plan
 // chips, signed-out `Sign in to use` rows, amber gap lines, search and model list.
 import CooeeFFI

@@ -46,7 +46,7 @@ pub fn parse_voice_note(filename: &str) -> Option<VoiceNoteMeta> {
     })
 }
 
-/// Formats `tenths` of a second as the composer's recording clock (`0:07,4` per `docs/design/composer-v2`).
+/// Formats `tenths` of a second as the composer's recording clock (`0:07,4` per `docs/design`).
 #[must_use]
 pub fn voice_note_clock(tenths: u32) -> String {
     let total_secs = tenths / 10;

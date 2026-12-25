@@ -1,4 +1,4 @@
-// How the Rust core's tones, tool kinds and tool states look (from `docs/design/palette/ToolKindLook.swift`).
+// How the Rust core's tones, tool kinds and tool states look (from `docs/design`).
 import CooeeFFI
 import SwiftUI
 

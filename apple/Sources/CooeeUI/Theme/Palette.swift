@@ -1,4 +1,4 @@
-// The Cooee palette and the Look the views read from the environment (from `docs/design/palette/Theme.swift`).
+// The Cooee palette and the Look the views read from the environment (from `docs/design`).
 import SwiftUI
 
 /// One theme's colours.

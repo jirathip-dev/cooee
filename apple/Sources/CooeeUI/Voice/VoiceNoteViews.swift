@@ -1,5 +1,5 @@
 // Composer v2 voice note UI: `RecordingBar`, `HeldMic`, `LockedBar`, `UntranscribedBar`, `VoiceBubble`, and `Wave`
-// matching `docs/design/composer-v2/README.md`.
+// matching `docs/design`.
 import CooeeFFI
 import SwiftUI
 
@@ -205,7 +205,7 @@ public struct VoiceBubble: View {
         self.toggle = toggle
     }
 
-    /// Formats `elapsed / total` (e.g. `0:04 / 0:12`) matching `docs/design/composer-v2/README.md`.
+    /// Formats `elapsed / total` (e.g. `0:04 / 0:12`) matching `docs/design`.
     public static func clockText(seconds: UInt32, progress: Double) -> String {
         let clamped = min(1, max(0, progress))
         let elapsed = min(seconds, UInt32((Double(seconds) * clamped).rounded(.down)))

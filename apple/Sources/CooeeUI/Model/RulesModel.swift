@@ -1,4 +1,4 @@
-// Per-persona approval rules & permission mode model (`docs/design/rules`): rules ordered strictest first
+// Per-persona approval rules & permission mode model (`docs/design`): rules ordered strictest first
 // (deny > ask > allow), agent gap flags ("· <Agent> never asks for this"), add/remove, and Anything else mode.
 import CooeeFFI
 import Foundation

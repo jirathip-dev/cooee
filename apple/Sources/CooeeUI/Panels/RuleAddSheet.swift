@@ -1,4 +1,4 @@
-// `Add a rule` sheet (`docs/design/rules`): Answer (Allow / Ask first / Deny), When it wants to (kind),
+// `Add a rule` sheet (`docs/design`): Answer (Allow / Ask first / Deny), When it wants to (kind),
 // kind-specific pattern + hint, In folder / Any space, inline red server error on 400 (no dry-run preview).
 import CooeeFFI
 import SwiftUI

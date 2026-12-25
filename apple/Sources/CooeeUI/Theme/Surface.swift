@@ -1,4 +1,4 @@
-// Liquid Glass and its still stand-in, text sizes, chips (from `docs/design/palette/Look+Style.swift`).
+// Liquid Glass and its still stand-in, text sizes, chips (from `docs/design`).
 import SwiftUI
 
 extension View {

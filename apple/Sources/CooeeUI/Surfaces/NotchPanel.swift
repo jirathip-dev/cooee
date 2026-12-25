@@ -1,4 +1,4 @@
-// Mac notch island floating AppKit `NSPanel` (`docs/design/notch-island/README.md`):
+// Mac notch island floating AppKit `NSPanel` (`docs/design`):
 // sits at `mainMenuWindow + 3` over all Spaces and full-screen apps, passes clicks through until
 // the pointer enters the pill, and observes screen lock/unlock & sleep/wake for iPhone Live Activity handoff.
 #if os(macOS)
