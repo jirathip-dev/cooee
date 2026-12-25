@@ -26,6 +26,7 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
     private var _activityRemoved = 0
     var failSend = false
     var unreachable = false
+    var hold: (@Sendable () async -> Void)?
     var endpoints = ["apns:sandbox:tok"]
 
     var answers: [(thread: String, item: UInt64, option: String, value: String?)] { lock.withLock { _answers } }
@@ -94,6 +95,7 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
 
     func glance() async throws -> GlanceOverview { try await base.glance() }
     func registerApns(token: String, env: ApnsEnvironment?) async throws -> String {
+        if unreachable { throw NSError(domain: "test", code: -1004) }
         lock.withLock { _apnsRegistered.append(token) }
         return "registered"
     }
@@ -108,6 +110,8 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
         return "registered"
     }
     func unregisterActivity() async throws -> String {
+        await hold?()
+        if unreachable { throw NSError(domain: "test", code: -1004) }
         lock.withLock { _activityRemoved += 1 }
         return "removed"
     }

@@ -27,7 +27,18 @@ extension CallModel {
             route = next
             speaker = (next == .speaker)
         case .error(let reason):
-            run(engine.reduce(event: .failed(reason: reason)))
+            failOnceHeard(reason)
+        }
+    }
+
+    /// Fails the call after the words already being written down are sent.
+    private func failOnceHeard(_ reason: String) {
+        let gen = startGeneration
+        let heard = lastTakeTask
+        Task { [weak self] in
+            await heard?.value
+            guard let self, self.active, self.startGeneration == gen else { return }
+            self.run(self.engine.reduce(event: .failed(reason: reason)))
         }
     }
 

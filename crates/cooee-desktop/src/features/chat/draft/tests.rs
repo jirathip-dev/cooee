@@ -184,3 +184,30 @@ fn a_returned_message_that_did_arrive_leaves_the_field_and_the_rest_stays() {
     assert_eq!((c.text(), c.files()), ("typed since", &[file(3)][..]));
     assert!(!c.delivered(|_| true));
 }
+
+#[test]
+fn a_returned_message_with_only_a_file_leaves_no_empty_line() {
+    let file = AttachedFile {
+        name: "a".into(),
+        data: vec![1],
+    };
+    let mut c = Composer::default();
+    c.insert("typed since");
+    c.give_back(back("a", 1, "", vec![file.clone()]));
+    assert_eq!((c.text(), c.files().len()), ("typed since", 1));
+    c.give_back(back("b", 2, "second", Vec::new()));
+    assert_eq!(c.text(), "second\ntyped since");
+    assert!(c.delivered(|id| id == "a"));
+    assert_eq!((c.text(), c.files().len()), ("second\ntyped since", 0));
+}
+
+#[test]
+fn a_command_run_over_a_returned_message_ends_its_claim_on_the_id() {
+    let model = Target::Chat.commands().find(|c| c.name == "/model");
+    let mut c = Composer::default();
+    c.give_back(back("a", 1, "/mo", Vec::new()));
+    c.pick(&model.expect("the command is offered"));
+    assert!(matches!(c.submit(), Some(Sent::Model(_))));
+    c.insert("/mo");
+    assert_eq!(c.key_for("/mo", &[]), None);
+}

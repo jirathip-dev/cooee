@@ -47,6 +47,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
     ) -> Bool {
         setupNotifications()
         Self.followActivityTokens(of: Launch.shared.push)
+        Self.catchUpWhenActive(Launch.shared.push)
         return true
     }
 
@@ -124,6 +125,14 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
                 UIApplication.shared.registerForRemoteNotifications()
             }
         }
+    }
+
+    @MainActor private static func catchUpWhenActive(_ push: PushModel) {
+        activityTasks.append(Task { @MainActor in
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
+                push.catchUp()
+            }
+        })
     }
 
     @MainActor private static var activityTasks: [Task<Void, Never>] = []

@@ -171,6 +171,9 @@ impl Composer {
         if !allowed {
             return SubmitOutcome::NoTarget;
         }
+        if !matches!(sent, Sent::Text { .. }) {
+            self.returned.clear();
+        }
         self.text.clear();
         self.files.clear();
         SubmitOutcome::Send(sent)
@@ -199,6 +202,7 @@ impl Composer {
     /// Fills command `c` into the field, ready for its argument.
     pub fn pick(&mut self, c: &Command) {
         self.text = format!("{} ", c.name);
+        self.forget_changed();
     }
 
     #[cfg(target_os = "macos")]

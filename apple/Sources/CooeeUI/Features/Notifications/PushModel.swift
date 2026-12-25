@@ -15,7 +15,10 @@ public final class PushModel {
     @ObservationIgnored private var moving: Task<Void, Never>?
     @ObservationIgnored private var catchingUp: Task<Void, Never>?
     @ObservationIgnored private var left: [LeftServer] = []
-    @ObservationIgnored private var unsentTokens: [String?: String] = [:]
+    @ObservationIgnored private var turnedOff = false
+    @ObservationIgnored private var alertsUnsent = false
+    @ObservationIgnored private var startUnsent = false
+    @ObservationIgnored private var update: (activity: String, token: String, unsent: Bool)?
     @ObservationIgnored private var endedActivities: Set<String> = []
     /// Told when the server changes: the app ends the Live Activities of the one it left and returns their ids.
     @ObservationIgnored public var onMoved: (() -> [String])?
@@ -30,28 +33,33 @@ public final class PushModel {
     /// Moves this device's notifications off the server being left and on to `next`, which has never seen its tokens.
     internal func move(to next: PushService?) {
         let before = moving
-        let wanted = enabled
-        if let service, service !== next { left.append(LeftServer(service: service, apnsToken: apnsToken)) }
+        let wanted = (enabled || alertsUnsent) && !turnedOff
+        before?.cancel()
+        if let service, service !== next { left.append(LeftServer(service: service, settling: before)) }
         service = next
         endpoints = []
-        unsentTokens = [:]
+        (alertsUnsent, startUnsent, update) = (false, false, nil)
         endedActivities.formUnion(onMoved?() ?? [])
         moving = Task {
-            await before?.value
             guard let next, service === next else { return }
             if wanted, let token = apnsToken { await register(token: token) }
-            if let token = activityToken { await registerActivity(token: token, activity: nil) }
+            if service === next, let token = activityToken { await registerActivity(token: token, activity: nil) }
         }
         catchUp()
     }
 
     /// Tries again what a server didn't hear: a token it needs, or that this device has left it.
-    internal func catchUp() {
-        guard catchingUp == nil, !left.isEmpty || !unsentTokens.isEmpty else { return }
+    public func catchUp() {
+        left.removeAll { !$0.knowsThisDevice }
+        for server in left { server.leave(token: apnsToken) }
+        guard catchingUp == nil, alertsUnsent || startUnsent || update?.unsent == true else { return }
         catchingUp = Task {
             await moving?.value
-            for (activity, token) in unsentTokens { await registerActivity(token: token, activity: activity) }
-            for server in left where await server.forgetsThisDevice() { left.removeAll { $0.id == server.id } }
+            if alertsUnsent, let token = apnsToken {
+                if turnedOff { await unregister() } else { await register(token: token) }
+            }
+            if startUnsent, let token = activityToken { await registerActivity(token: token, activity: nil) }
+            if let update, update.unsent { await registerActivity(token: update.token, activity: update.activity) }
             catchingUp = nil
         }
     }
@@ -59,37 +67,50 @@ public final class PushModel {
     internal func settled() async {
         await moving?.value
         await catchingUp?.value
+        for server in left { await server.tried() }
     }
 
     /// Registers this device's APNs hex token with the hub (`POST /push/apns`).
     public func register(token: String, env: ApnsEnvironment? = PushModel.defaultEnv) async {
         apnsToken = token
+        turnedOff = false
+        for server in left { server.leave(token: token) }
         guard let service else { return }
         do {
-            status = try await service.registerApns(token: token, env: env)
-            endpoints = (try? await service.pushEndpoints()) ?? endpoints
+            let said = try await service.registerApns(token: token, env: env)
+            let registered = try? await service.pushEndpoints()
+            guard self.service === service else { return }
+            alertsUnsent = false
+            if turnedOff { return await unregister(env: env) }
+            status = said
+            endpoints = registered ?? endpoints
             enabled = true
             onEnabledChange?(true)
         } catch {
+            guard self.service === service else { return }
             status = error.localizedDescription
+            alertsUnsent = true
         }
     }
 
-    /// Unregisters this device's APNs token from the hub (`DELETE /push/apns`).
+    /// Unregisters this device's APNs token from the hub (`DELETE /push/apns`); the choice holds even when the hub can't be told yet.
     public func unregister(env: ApnsEnvironment? = PushModel.defaultEnv) async {
-        guard let service, let token = apnsToken else {
-            enabled = false
-            onEnabledChange?(false)
-            return
-        }
+        turnedOff = true
+        enabled = false
+        onEnabledChange?(false)
+        guard let service, let token = apnsToken else { return }
         do {
-            status = try await service.unregisterApns(token: token, env: env)
-            endpoints = (try? await service.pushEndpoints()) ?? []
-            apnsToken = nil
-            enabled = false
-            onEnabledChange?(false)
+            let said = try await service.unregisterApns(token: token, env: env)
+            let registered = try? await service.pushEndpoints()
+            guard self.service === service else { return }
+            alertsUnsent = !turnedOff
+            if alertsUnsent { return }
+            status = said
+            endpoints = registered ?? []
         } catch {
+            guard self.service === service else { return }
             status = error.localizedDescription
+            alertsUnsent = true
         }
     }
 
@@ -97,14 +118,19 @@ public final class PushModel {
     public func registerActivity(
         token: String, activity: String?, env: ApnsEnvironment? = PushModel.defaultEnv
     ) async {
-        if let activity, endedActivities.contains(activity) { return }
-        if activity == nil { activityToken = token }
+        if let activity {
+            if endedActivities.contains(activity) { return }
+            update = (activity, token, false)
+        } else {
+            activityToken = token
+        }
         guard let service else { return }
-        do {
-            _ = try await service.registerActivity(token: token, activity: activity, env: env)
-            unsentTokens[activity] = nil
-        } catch {
-            if self.service === service { unsentTokens[activity] = token }
+        let sent = (try? await service.registerActivity(token: token, activity: activity, env: env)) != nil
+        guard self.service === service else { return }
+        if activity == nil {
+            startUnsent = !sent
+        } else if update?.token == token {
+            update?.unsent = !sent
         }
     }
 
@@ -114,7 +140,7 @@ public final class PushModel {
         guard let service else { return }
         if let registered = try? await service.pushEndpoints(), self.service === service {
             endpoints = registered
-            enabled = !registered.isEmpty
+            if !alertsUnsent { enabled = !registered.isEmpty }
         }
     }
 
@@ -134,24 +160,5 @@ public final class PushModel {
         #else
             return .production
         #endif
-    }
-}
-
-/// A server this device left, until it has forgotten the device's tokens.
-private struct LeftServer: Identifiable {
-    let id = UUID()
-    let service: PushService
-    let apnsToken: String?
-
-    @MainActor func forgetsThisDevice() async -> Bool {
-        do {
-            if let apnsToken { _ = try await service.unregisterApns(token: apnsToken, env: PushModel.defaultEnv) }
-            _ = try await service.unregisterActivity()
-            return true
-        } catch FfiError.Http(let status, _) {
-            return status < 500
-        } catch {
-            return false
-        }
     }
 }

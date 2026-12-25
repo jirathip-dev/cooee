@@ -8,18 +8,22 @@ use crate::features::chat::draft::{AttachedFile, Returned};
 use crate::features::search::Draft;
 use crate::shared::link::{random_id, segment};
 
+const MAYBE_SENT: &str = "Your message may not have been sent.";
+const NOT_SENT: &str = "Your message wasn’t sent.";
+
+pub(super) fn about_a_message(error: &str) -> bool {
+    error.starts_with(MAYBE_SENT) || error.starts_with(NOT_SENT)
+}
+
 fn unsent(e: &FfiError) -> String {
     let maybe = match e {
         FfiError::Network { offline, .. } => !offline,
         FfiError::Decode { .. } => true,
-        FfiError::Http { status, .. } => *status >= 500,
+        FfiError::Http { status, .. } => *status >= 500 || *status == 409,
         _ => false,
     };
-    if maybe {
-        format!("Your message may not have been sent. {e}")
-    } else {
-        format!("Your message wasn’t sent. {e}")
-    }
+    let what = if maybe { MAYBE_SENT } else { NOT_SENT };
+    format!("{what} {e}")
 }
 
 impl Desk {

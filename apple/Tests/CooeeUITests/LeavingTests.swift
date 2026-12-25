@@ -141,7 +141,7 @@ func aVoiceNoteFinishesAfterItsChatCloses(fails: Bool) async {
     let opened = Task { await push.refresh() }
     await push.settled()
     await opened.value
-    #expect(new.apnsRegistered == ["phone"], "the page opening meanwhile turns nothing off")
+    #expect(new.apnsRegistered.isEmpty && push.enabled, "the page opening meanwhile turns nothing off")
     #expect(old.apnsUnregistered.isEmpty && new.activityRegistered.isEmpty)
     await push.registerActivity(token: "late", activity: "running")
 
@@ -150,10 +150,88 @@ func aVoiceNoteFinishesAfterItsChatCloses(fails: Bool) async {
     push.catchUp()
     await push.settled()
     #expect(old.apnsUnregistered == ["phone"] && old.activityRemoved == 1)
+    #expect(new.apnsRegistered == ["phone"])
     #expect(new.activityRegistered.map(\.token) == ["start"], "the old server's Live Activity stays out")
     push.catchUp()
     await push.settled()
     #expect(old.activityRemoved == 1)
+}
+
+@MainActor @Test func aServerLeftIsToldWhileAnotherOneHangs() async {
+    let gate = AsyncStream<Void>.makeStream()
+    let hung = RecordingSurfaceService()
+    hung.hold = { for await _ in gate.stream { return } }
+    let second = RecordingSurfaceService()
+    let push = PushModel(service: hung)
+    push.move(to: second)
+    push.move(to: nil)
+    await waitUntil { second.activityRemoved == 1 }
+    #expect(second.activityRemoved == 1 && second.apnsUnregistered.isEmpty)
+
+    await push.register(token: "late")
+    await waitUntil { second.apnsUnregistered == ["late"] }
+    #expect(second.apnsUnregistered == ["late"], "the token that came after the move is the one to forget")
+    #expect(hung.apnsUnregistered.isEmpty)
+    gate.continuation.finish()
+    push.catchUp()
+    await push.settled()
+    push.catchUp()
+    await push.settled()
+    #expect(hung.apnsUnregistered == ["late"] && hung.activityRemoved == 1)
+}
+
+@MainActor @Test func turningNotificationsOffHoldsWhenTheServerCannotBeTold() async {
+    let service = RecordingSurfaceService()
+    let push = PushModel(service: service)
+    var saved: [Bool] = []
+    push.onEnabledChange = { saved.append($0) }
+    await push.register(token: "phone")
+    service.unreachable = true
+    await push.unregister()
+    await push.refresh()
+    #expect(!push.enabled && saved == [true, false] && service.apnsUnregistered.isEmpty)
+    service.unreachable = false
+    push.catchUp()
+    await push.settled()
+    #expect(service.apnsUnregistered == ["phone"] && !push.enabled)
+}
+
+@MainActor @Test func onlyTheNewestLiveActivityTokenIsSentAgain() async {
+    let service = RecordingSurfaceService()
+    let push = PushModel(service: service)
+    service.unreachable = true
+    await push.registerActivity(token: "first", activity: "running")
+    await push.registerActivity(token: "second", activity: "running")
+    service.unreachable = false
+    push.catchUp()
+    await push.settled()
+    push.catchUp()
+    await push.settled()
+    #expect(service.activityRegistered.map(\.token) == ["second"])
+}
+
+@MainActor @Test func aCallThatFailsSendsTheWordsAlreadyBeingWrittenDown() async {
+    let audio = FakeCallAudio()
+    let gate = AsyncStream<Void>.makeStream()
+    audio.onTake = { _ in
+        for await _ in gate.stream { break }
+        return "book it"
+    }
+    let call = CallModel(audio: audio, pauseWait: { _ in await Task.yield() })
+    let service = FakeService()
+    let chat = ChatModel(
+        id: "t-analyst", title: "Kestrel", persona: Fixtures.analyst, service: service, call: call)
+    await chat.startCall()
+    audio.emit(.vad(.speech))
+    audio.emit(.vad(.silence))
+    await waitUntil { audio.takeCalls.count == 1 }
+    audio.emit(.error("The microphone stopped."))
+    for _ in 0..<20 { await Task.yield() }
+    #expect(call.snapshot.failure == nil && service.spoken.isEmpty)
+    gate.continuation.finish()
+    await waitUntil { call.snapshot.failure != nil }
+    #expect(service.spoken == ["book it"] && call.snapshot.failure == "The microphone stopped.")
+    await call.end()
 }
 
 @Test func wordsSaidBeforeTheAudioDeviceChangedAreStillSent() async throws {

@@ -9,7 +9,8 @@ pub(crate) struct Returned {
 }
 
 fn joined(returned: &[Returned]) -> String {
-    let texts: Vec<&str> = returned.iter().map(|r| r.text.as_str()).collect();
+    let texts = returned.iter().map(|r| r.text.as_str());
+    let texts: Vec<&str> = texts.filter(|t| !t.is_empty()).collect();
     texts.join("\n")
 }
 
@@ -18,8 +19,9 @@ impl Composer {
         let files = self.returned.iter().flat_map(|r| &r.files);
         let mut have = self.files.iter();
         let whole = files.into_iter().all(|f| have.next() == Some(f));
-        let since = self.text.strip_prefix(&joined(&self.returned))?;
-        let apart = self.returned.is_empty() || since.is_empty() || since.starts_with('\n');
+        let before = joined(&self.returned);
+        let since = self.text.strip_prefix(&before)?;
+        let apart = before.is_empty() || since.is_empty() || since.starts_with('\n');
         (whole && apart).then_some(since)
     }
 
@@ -36,14 +38,13 @@ impl Composer {
         self.forget_changed();
         let since = self.typed_since().unwrap_or_default();
         let since = match since.strip_prefix('\n') {
-            Some(typed) if !self.returned.is_empty() => typed.to_owned(),
+            Some(typed) if !joined(&self.returned).is_empty() => typed.to_owned(),
             _ => since.to_owned(),
         };
         let files = self.returned.iter().map(|r| r.files.len()).sum();
         let added = self.files.split_off(files);
-        let mut parts = Vec::new();
-        parts.extend((!returned.is_empty()).then(|| joined(&returned)));
-        parts.extend((!since.is_empty()).then_some(since));
+        let mut parts = vec![joined(&returned), since];
+        parts.retain(|p| !p.is_empty());
         self.text = parts.join("\n");
         self.files = returned.iter().flat_map(|r| r.files.clone()).collect();
         self.files.extend(added);

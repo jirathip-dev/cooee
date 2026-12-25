@@ -6,6 +6,7 @@ use serde::de::IgnoredAny;
 use crate::app::Desk;
 use crate::features::chat::pane::Reload;
 use crate::features::chat::state::{Chat, Effect};
+use crate::features::chat::turns::about_a_message;
 use crate::shared::link::segment;
 
 fn newest_page(id: &str) -> String {
@@ -88,7 +89,8 @@ impl Desk {
     }
 
     fn drop_delivered(&mut self) {
-        if self.chat.drop_delivered() {
+        let settled = self.error.as_deref().is_some_and(about_a_message);
+        if self.chat.drop_delivered() && settled {
             self.error = None;
         }
     }
