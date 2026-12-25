@@ -38,10 +38,10 @@ pub(super) fn target(s: &Server) -> Result<(HttpsUrl, Way, Auth), String> {
 }
 
 pub(super) fn redirect(origin: &str, host: &str) -> Result<String, String> {
-    let local = ["localhost", "127.0.0.1", "[::1]"]
-        .iter()
-        .any(|h| host == *h || host.starts_with(&format!("{h}:")));
-    if origin == format!("https://{host}") || (local && origin == format!("http://{host}")) {
+    let name = cooee_base::host_of(host);
+    let local = name.is_some_and(|h| cooee_base::LOOPBACK.contains(&h));
+    let secure = name.is_some() && origin == format!("https://{host}");
+    if secure || (local && origin == format!("http://{host}")) {
         Ok(format!("{origin}/connectors/callback"))
     } else {
         Err(

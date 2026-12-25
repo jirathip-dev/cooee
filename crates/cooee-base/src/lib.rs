@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod authority;
 mod bytes;
 pub mod clock;
 pub mod disk;
@@ -13,6 +14,7 @@ pub mod runner;
 mod scratch;
 mod toml_text;
 
+pub use authority::{LOOPBACK, host_of};
 pub use bytes::{
     SYNCS, hex, lock_file, lock_of, random, sha256, sync_dir, sync_file, write_private,
 };

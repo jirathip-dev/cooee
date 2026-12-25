@@ -52,6 +52,56 @@ fn a_foreign_host_or_origin_is_refused_even_paired() {
 }
 
 #[test]
+fn a_host_or_origin_with_more_than_a_port_after_our_name_is_refused() {
+    let d = devices("gate-suffix");
+    let names = names(IpAddr::V4(Ipv4Addr::LOCALHOST), &[]);
+    let go = |host: &str, origin: Option<&str>| {
+        let h = Headers {
+            host: Some(host),
+            origin,
+            ..Headers::default()
+        };
+        pass((&names, &d), &h, ("/pair", None), 1)
+    };
+    for good in ["localhost", "LOCALHOST:4747", "[::1]", "[::1]:4747"] {
+        let origin = format!("http://{good}");
+        assert_eq!(go(good, Some(&origin)), Pass::Open, "{good}");
+    }
+    let foreign = Pass::Refused(403, "forbidden: foreign Host or Origin");
+    for bad in [
+        "localhost:80@evil.example",
+        "localhost:evil.example",
+        "localhost:80/x",
+        "localhost:80?x",
+        "localhost:80#x",
+        "localhost:80 x",
+        "localhost:65536",
+        "localhost:",
+        "[::1].evil.example",
+        "[::1]:80@evil.example",
+        "[::1",
+    ] {
+        assert_eq!(go(bad, None), foreign, "{bad}");
+        let origin = format!("https://{bad}");
+        assert_eq!(go("localhost", Some(&origin)), foreign, "{origin}");
+    }
+}
+
+#[test]
+fn a_passkeys_relying_party_is_the_host_without_its_port() {
+    for (host, id) in [
+        ("mac.tailnet.example:8443", "mac.tailnet.example"),
+        ("localhost", "localhost"),
+        ("[::1]:4747", "[::1]"),
+        ("[::1]", "[::1]"),
+    ] {
+        assert_eq!(rp_id(host), id);
+    }
+    let bad = "localhost:80@evil.example";
+    assert_eq!(rp_id(bad), bad, "never taken for localhost");
+}
+
+#[test]
 fn an_unpaired_device_gets_only_the_pairing_calls_its_screens_and_its_open_requests_stream() {
     let d = devices("gate-open");
     let names = names(IpAddr::V4(Ipv4Addr::UNSPECIFIED), &[]);

@@ -91,8 +91,87 @@ fn a_bad_entry_is_refused_with_its_line() {
         assert!(e.contains("one of `transport` and `builtin`"), "{e}");
     }
     assert!(parse("Thing", GOOD).is_err());
-    assert!(HttpsUrl::try_from("http://localhost:8080/mcp".to_owned()).is_ok());
-    assert!(HttpsUrl::try_from("http://localhost.evil.example/mcp".to_owned()).is_err());
+}
+
+#[test]
+fn a_url_is_https_or_loopback_http_with_nothing_but_a_port_after_its_host() {
+    for good in [
+        "https://mcp.thing.example",
+        "https://mcp.thing.example:8443/mcp?at=a@b#c",
+        "http://localhost:8080/mcp",
+        "http://127.0.0.1/mcp",
+        "http://[::1]/mcp",
+        "http://[::1]:4100/mcp",
+    ] {
+        let url = HttpsUrl::try_from(good.to_owned()).unwrap();
+        assert_eq!(url.as_str(), good);
+    }
+    for bad in [
+        "http://localhost.evil.example/mcp",
+        "http://localhost:80@attacker.example/token",
+        "http://[::1]:80@attacker.example/token",
+        "http://[::1].attacker.example/token",
+        "http://localhost:80\\@attacker.example/token",
+        "http://localhost:port/mcp",
+        "http://localhost:65536/mcp",
+        "http://[::2]/mcp",
+        "https://user@mcp.thing.example/mcp",
+        "https://user:pass@mcp.thing.example/mcp",
+        "https://mcp.thing.example:/mcp",
+        "https://:443/mcp",
+        "https:///mcp",
+    ] {
+        assert!(HttpsUrl::try_from(bad.to_owned()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn sign_in_metadata_naming_a_cleartext_remote_endpoint_is_refused() {
+    let issuer = HttpsUrl::try_from("https://auth.example".to_owned()).unwrap();
+    let doc = |token: &str| {
+        serde_json::json!({ "issuer": "https://auth.example",
+            "authorization_endpoint": "https://auth.example/authorize", "token_endpoint": token })
+    };
+    assert!(Endpoints::read(&issuer, &doc("https://auth.example/token")).is_ok());
+    let e = Endpoints::read(&issuer, &doc("http://localhost:80@attacker.example/token"));
+    assert!(e.unwrap_err().contains("isn't an https URL"));
+}
+
+#[test]
+fn a_sign_in_returns_only_to_https_or_loopback_at_the_requests_own_host() {
+    for (origin, host) in [
+        ("https://mac.tailnet.example", "mac.tailnet.example"),
+        (
+            "https://mac.tailnet.example:8443",
+            "mac.tailnet.example:8443",
+        ),
+        ("http://localhost:4747", "localhost:4747"),
+        ("http://[::1]:4747", "[::1]:4747"),
+        ("http://[::1]", "[::1]"),
+    ] {
+        assert_eq!(
+            discover::redirect(origin, host),
+            Ok(format!("{origin}/connectors/callback"))
+        );
+    }
+    for host in [
+        "localhost:80@evil.example",
+        "localhost:x.evil.example",
+        "localhost:80/x",
+        "localhost:80?x",
+        "localhost:80#x",
+        "localhost:80 x",
+        "localhost:",
+        "[::1].evil.example",
+        "[::1]:80@evil.example",
+    ] {
+        for scheme in ["http", "https"] {
+            let origin = format!("{scheme}://{host}");
+            assert!(discover::redirect(&origin, host).is_err(), "{origin}");
+        }
+    }
+    let remote = discover::redirect("http://mac.tailnet.example", "mac.tailnet.example");
+    assert!(remote.is_err(), "plain http to another host");
 }
 
 #[test]

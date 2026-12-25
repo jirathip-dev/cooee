@@ -19,9 +19,7 @@ pub const OPEN: [&str; 7] = [
 /// The names this cooee answers to: loopback, its bind address (when not every address) and the allowed hosts.
 #[must_use]
 pub fn names(bind: IpAddr, allowed_hosts: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = ["localhost", "127.0.0.1", "[::1]"]
-        .map(str::to_owned)
-        .into();
+    let mut names: Vec<String> = cooee_base::LOOPBACK.map(str::to_owned).into();
     if !bind.is_unspecified() {
         names.push(match bind {
             IpAddr::V4(ip) => ip.to_string(),
@@ -32,15 +30,10 @@ pub fn names(bind: IpAddr, allowed_hosts: &[String]) -> Vec<String> {
     names
 }
 
-/// Whether `host` (with any port) is one of `names`, ignoring case.
+/// Whether `host` (with any port) is one of `names`, ignoring case; a malformed one never is.
 #[must_use]
 pub fn ours(names: &[String], host: &str) -> bool {
-    let name = if host.starts_with('[') {
-        host.split_inclusive(']').next().unwrap_or(host)
-    } else {
-        host.split(':').next().unwrap_or(host)
-    };
-    names.iter().any(|n| n.eq_ignore_ascii_case(name))
+    cooee_base::host_of(host).is_some_and(|name| names.iter().any(|n| n.eq_ignore_ascii_case(name)))
 }
 
 /// What the gate does with a request.

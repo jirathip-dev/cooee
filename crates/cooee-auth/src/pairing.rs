@@ -129,10 +129,10 @@ pub fn bucket(addr: &str) -> String {
     }
 }
 
-/// The relying party a passkey is for: the host without its port.
+/// The relying party a passkey is for: the host without its port, an IPv6 one in its brackets; a malformed `host` stays whole.
 #[must_use]
 pub fn rp_id(host: &str) -> &str {
-    host.split(':').next().unwrap_or(host)
+    cooee_base::host_of(host).unwrap_or(host)
 }
 
 /// A code typed into its six boxes (or one), digits only.

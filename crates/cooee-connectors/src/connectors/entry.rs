@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-/// A URL cooee may call: `https://…`, or `http://` on localhost only.
+/// A URL cooee may call: `https://…`, or `http://` on localhost only, its authority a host and an optional port.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 pub struct HttpsUrl(pub(super) String);
@@ -11,17 +11,12 @@ impl TryFrom<String> for HttpsUrl {
     type Error = String;
 
     fn try_from(url: String) -> Result<Self, String> {
-        let host = |rest: &str| {
-            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-            rest.get(..end).unwrap_or_default().to_owned()
-        };
+        fn host(rest: &str) -> Option<&str> {
+            cooee_base::host_of(rest.split(['/', '?', '#']).next()?)
+        }
         let ok = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
-            (Some(rest), _) => !host(rest).is_empty(),
-            (_, Some(rest)) => {
-                let h = host(rest);
-                let h = h.rsplit_once(':').map_or(h.as_str(), |(h, _)| h);
-                ["localhost", "127.0.0.1", "[::1]"].contains(&h)
-            }
+            (Some(rest), _) => host(rest).is_some(),
+            (_, Some(rest)) => host(rest).is_some_and(|h| cooee_base::LOOPBACK.contains(&h)),
             _ => false,
         };
         if ok && !url.contains(char::is_whitespace) {
