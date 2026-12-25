@@ -1,6 +1,6 @@
 use std::{io, pin::Pin, sync::Arc, thread, time::Duration};
 
-use cooee_core::{Device, Devices, devices::Stamp, pairing::Pairing};
+use cooee_core::{Device, Devices, devices::Stamp};
 use futures_util::{Stream, StreamExt, stream};
 use tokio::sync::watch;
 
@@ -11,7 +11,6 @@ const SWEEP: Duration = Duration::from_secs(1);
 
 pub(crate) struct Revoked {
     devices: Devices,
-    pairing: Arc<Pairing>,
     seen: watch::Sender<Option<Stamp>>,
 }
 
@@ -24,16 +23,15 @@ struct Open<T> {
 }
 
 impl Revoked {
-    fn new(devices: Devices, pairing: Arc<Pairing>) -> Arc<Self> {
+    fn new(devices: Devices) -> Arc<Self> {
         Arc::new(Self {
             devices,
-            pairing,
             seen: watch::Sender::new(None),
         })
     }
 
-    pub(crate) fn watched(devices: Devices, pairing: Arc<Pairing>) -> Arc<Self> {
-        let revoked = Self::new(devices, pairing);
+    pub(crate) fn watched(devices: Devices) -> Arc<Self> {
+        let revoked = Self::new(devices);
         let watched = Arc::downgrade(&revoked);
         thread::spawn(move || {
             let mut failing = false;
@@ -57,7 +55,7 @@ impl Revoked {
         if *self.seen.borrow() == stamp {
             return Ok(());
         }
-        self.pairing.lock_unpaired(&self.devices.list()?);
+        self.devices.list()?;
         self.seen.send_replace(stamp);
         Ok(())
     }

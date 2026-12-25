@@ -1,7 +1,5 @@
-// macOS still-render verification & screenshot capture (`COOEE_WRITE_SHOTS=1`) using the real Rust `wgpu` Metal
-// offscreen bird renderer (`BirdPictures` -> `BirdOffscreen`) so Mac screenshots show genuine 3D birds.
+// Renders the wide iPad layout off screen with the real 3D birds, in light and dark. Runs on the Mac test host.
 #if os(macOS)
-    import AppKit
     import CooeeFFI
     import Foundation
     import SwiftUI
@@ -39,28 +37,14 @@
     }
 
     @MainActor
-    private func renderMacFrame(app: AppModel, scheme: ColorScheme) -> CGImage? {
+    private func renderWide(app: AppModel, scheme: ColorScheme) -> CGImage? {
         let view = RootView(app: app, still: true)
             .environment(\.colorScheme, scheme)
-            .frame(width: 1440, height: 900)
+            .frame(width: 1366, height: 1024)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
-        renderer.proposedSize = ProposedViewSize(width: 1440, height: 900)
+        renderer.proposedSize = ProposedViewSize(width: 1366, height: 1024)
         return renderer.cgImage
-    }
-
-    @MainActor
-    private func writePNG(_ image: CGImage, named name: String) throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let dir = root.appendingPathComponent("docs/screenshots/wave6")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let rep = NSBitmapImageRep(cgImage: image)
-        let data = try #require(rep.representation(using: .png, properties: [:]))
-        try data.write(to: dir.appendingPathComponent(name))
     }
 
     @MainActor
@@ -81,23 +65,16 @@
         return app
     }
 
-    @MainActor @Test func macViewsRenderWithReal3DBirdsInLightAndDark() async throws {
+    @MainActor @Test func wideLayoutRendersWithBirdsInLightAndDark() async throws {
         let darkBirds = await warmBirds(dark: true)
         let lightBirds = await warmBirds(dark: false)
         #expect(darkBirds > 0 && lightBirds > 0)
 
-        let write = ProcessInfo.processInfo.environment["COOEE_WRITE_SHOTS"] == "1"
-        let frames: [(String, String?)] = [
-            ("mac-sessions", nil),
-            ("mac-chat-analyst", "t-analyst"),
-            ("mac-cards", "t-researcher"),
-        ]
-        for (prefix, chatId) in frames {
+        for chatId in [nil, "t-analyst", "t-researcher"] {
             let app = try await fixtureApp(chatId: chatId)
-            for (suffix, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
-                let image = try #require(renderMacFrame(app: app, scheme: scheme))
-                #expect(image.width == 1440 && image.height == 900)
-                if write { try writePNG(image, named: "\(prefix)-\(suffix).png") }
+            for scheme in [ColorScheme.dark, .light] {
+                let image = try #require(renderWide(app: app, scheme: scheme))
+                #expect(image.width == 1366 && image.height == 1024)
             }
         }
     }

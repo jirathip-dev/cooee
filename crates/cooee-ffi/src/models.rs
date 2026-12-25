@@ -19,10 +19,7 @@ pub use panel::{
     AgentGap, AgentOption, ConnectorPick, MemoryNote, ModelEntry, ModelOffer, PersonaDetail,
     PersonaPanelData, RoutineItem, SkillItem, TeachAction,
 };
-pub use rules::{
-    AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem, TerminalLineInfo, TerminalScreenInfo,
-    TerminalShellInfo, TerminalUpdateInfo,
-};
+pub use rules::{AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem};
 pub use settings::{
     AccountState, ConnectorAccountInfo, ConnectorFlowInfo, ConnectorInfo, ConnectorSignInInfo,
     ConnectorToolsInfo, ConnectorsData, DeviceInfo, LoginScreen, PairAskInfo, PairCodeInfo,

@@ -1,5 +1,5 @@
 use cooee_proto::action::Kind;
-use cooee_proto::api::{RuleRow, TerminalLine, TerminalScreen, TerminalShell, TerminalUpdate};
+use cooee_proto::api::RuleRow;
 use cooee_proto::rules::{Asks, Effect};
 
 /// A rule's effect: allow, ask first, or deny.
@@ -93,77 +93,5 @@ impl From<AsksModeKind> for Asks {
             AsksModeKind::Risky => Self::Risky,
             AsksModeKind::Skip => Self::Skip,
         }
-    }
-}
-
-/// One running shed terminal (`GET /terminals`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct TerminalShellInfo {
-    pub name: String,
-    pub owner: bool,
-    pub cmd: String,
-    pub state: Option<String>,
-}
-
-impl From<TerminalShell> for TerminalShellInfo {
-    fn from(t: TerminalShell) -> Self {
-        Self {
-            name: t.name,
-            owner: t.owner,
-            cmd: t.cmd,
-            state: t.state,
-        }
-    }
-}
-
-/// One changed row of a terminal screen update.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct TerminalLineInfo {
-    pub row: u16,
-    pub text: String,
-}
-
-impl From<TerminalLine> for TerminalLineInfo {
-    fn from(l: TerminalLine) -> Self {
-        Self {
-            row: l.row,
-            text: l.text,
-        }
-    }
-}
-
-/// One screen update streamed from `GET /terminals/{name}/watch`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct TerminalUpdateInfo {
-    pub full: bool,
-    pub rows: u16,
-    pub cols: u16,
-    pub cursor_row: u16,
-    pub cursor_col: u16,
-    pub lines: Vec<TerminalLineInfo>,
-}
-
-impl From<TerminalUpdate> for TerminalUpdateInfo {
-    fn from(u: TerminalUpdate) -> Self {
-        Self {
-            full: u.full,
-            rows: u.rows,
-            cols: u.cols,
-            cursor_row: u.cursor_row,
-            cursor_col: u.cursor_col,
-            lines: u.lines.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
-/// A plain screen snapshot (`GET /terminals/{name}/screen`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct TerminalScreenInfo {
-    pub lines: Vec<String>,
-}
-
-impl From<TerminalScreen> for TerminalScreenInfo {
-    fn from(s: TerminalScreen) -> Self {
-        Self { lines: s.lines }
     }
 }

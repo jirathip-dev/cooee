@@ -1,5 +1,5 @@
 // The app (`@Observable`): the server it talks to, Sessions kept fresh by the home stream, the open chat,
-// Wave 7 panels/settings/pairing/terminal state, and the look.
+// Wave 7 panels/settings/pairing state.
 import CooeeFFI
 import Foundation
 import Observation
@@ -10,7 +10,6 @@ public final class AppModel {
     public internal(set) var hasLoadedHome = false
     public var chat: ChatModel?
     public var newChat: PersonaCard?
-    public var mode: LookMode
     public var appIcon: AppIconChoice = AppIconChoice.load()
     public var notificationsEnabled = true
     public var pushEndpoints: [String] = []
@@ -33,10 +32,8 @@ public final class AppModel {
         }
     }
     public var showPanel = false
-    public var showTerminal = false
 
     public private(set) var settingsModel: SettingsModel
-    public private(set) var terminalModel: TerminalModel
     public private(set) var pairingModel: PairingModel?
     public private(set) var deviceName: String
 
@@ -66,26 +63,19 @@ public final class AppModel {
 
     public init(
         service: ChatService?,
-        mode: LookMode = .modern,
         problem: String? = nil,
         device: String = "Mac"
     ) {
         self.service = service
-        self.mode = mode
         self.problem = problem
         self.deviceName = device
         let panel = service as? PanelService
         self.settingsModel = SettingsModel(service: panel)
-        self.terminalModel = TerminalModel(service: panel)
     }
 
     private static func isUnauthorized(_ error: Error) -> Bool {
         if case let FfiError.Http(status, _) = error, status == 401 { return true }
         return false
-    }
-
-    internal static func flag(_ name: String, in arguments: [String]) -> String? {
-        arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
 
     /// Switches the app to a freshly paired server and persists its URL & token.
@@ -99,7 +89,6 @@ public final class AppModel {
             connection = .live
             sessions = Sessions(pinned: [], rows: [], personas: [])
             settingsModel = SettingsModel(service: client)
-            terminalModel = TerminalModel(service: client)
             panelModels.removeAll()
             problem = nil
             showPairing = false
@@ -120,7 +109,6 @@ public final class AppModel {
         problem = nil
         sessions = Sessions(pinned: [], rows: [], personas: [])
         settingsModel = SettingsModel(service: nil)
-        terminalModel = TerminalModel(service: nil)
         panelModels.removeAll()
         onCredentialsChange?(nil, nil)
     }
@@ -150,10 +138,6 @@ public final class AppModel {
         let created = PersonaPanelModel(personaId: personaId, threadId: threadId, service: panelService)
         panelModels[personaId] = created
         return created
-    }
-
-    public func makePanelModel(for personaId: String, threadId: String?) -> PersonaPanelModel {
-        panelModel(for: personaId, threadId: threadId)
     }
 
     /// Stops and clears the active pairing session once the pairing sheet finishes dismissing.

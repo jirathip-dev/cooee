@@ -1,4 +1,4 @@
-// Shared views and view-models for Live Activities, Dynamic Island, Widgets, and the Mac Notch Island.
+// Shared views and view-models for Live Activities, Dynamic Island, and Widgets.
 import AppIntents
 import CooeeFFI
 import SwiftUI
@@ -34,7 +34,7 @@ public struct SurfaceRow: Identifiable, Sendable {
     public static func url(_ thread: String) -> URL { SurfaceRoute.thread(thread).url }
 }
 
-/// The one Live Activity or Notch Island card as drawn.
+/// The one Live Activity as drawn.
 public struct SurfaceActivity: Sendable {
     public let thread: String
     public let personaId: String
@@ -102,20 +102,6 @@ public struct SurfaceActivity: Sendable {
             isAlert: isAlert, isDone: isDone, headline: headline, place: shown.title, clock: clock,
             line: shown.line, foot: foot, more: shown.more, tools: shown.tools,
             start: shown.since > 0 ? Date(timeIntervalSince1970: Double(shown.since) / 1000) : nil
-        )
-    }
-
-    /// Maps one glance row into a Mac notch island card (`asks` or `running`) at `now` (Unix ms).
-    public init(_ row: CachedGlanceRow, asks: Bool, personas: [CachedPersona], now: UInt64) {
-        let bird = Self.bird(for: row.persona, in: personas)
-        self.init(
-            thread: row.thread, personaId: row.persona, bird: bird, name: row.name,
-            mood: asks ? .needsYou : .working, isAlert: asks, isDone: false,
-            headline: asks ? "\(row.name) asks" : row.name, place: row.title,
-            clock: asks ? Since.wait(row.since, now) : Since.clock(row.since, now),
-            line: row.line, foot: asks ? "Click to open the ask" : "working",
-            more: "", tools: Int(row.tools ?? 0),
-            start: asks || row.since == 0 ? nil : Date(timeIntervalSince1970: Double(row.since) / 1000)
         )
     }
 

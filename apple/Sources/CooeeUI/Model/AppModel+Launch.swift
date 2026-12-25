@@ -38,24 +38,23 @@ extension AppModel {
         savedToken: String?,
         device: String
     ) -> AppModel {
-        let mode = flag("-look", in: arguments).flatMap(LookMode.init(rawValue:)) ?? .modern
         if arguments.contains("-fixtures") {
-            return AppModel(service: FixtureService(), mode: mode, device: device)
+            return AppModel(service: FixtureService(), device: device)
         }
         let envURL = nonEmpty(environment["COOEE_SERVER"])
         let envToken = nonEmpty(environment["COOEE_TOKEN"])
         let saved = nonEmpty(savedURL)
         guard let url = envURL ?? saved else {
-            return AppModel(service: nil, mode: mode, device: device)
+            return AppModel(service: nil, device: device)
         }
         // Only attach a saved token when talking to the saved server it belongs to.
         let token = envToken ?? (saved != nil && url == saved ? nonEmpty(savedToken) : nil)
         do {
             let client = try CooeeClient(server: Server(url: url, token: token), device: device, retryMs: 2000)
-            return AppModel(service: client, mode: mode, device: device)
+            return AppModel(service: client, device: device)
         } catch {
             return AppModel(
-                service: nil, mode: mode,
+                service: nil,
                 problem: "That server address isn't valid (\(url)): \(error.localizedDescription)", device: device)
         }
     }

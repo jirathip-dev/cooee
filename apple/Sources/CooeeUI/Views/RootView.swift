@@ -1,6 +1,6 @@
 // The app's root: Sessions -> Chat on iPhone (with Persona Panel as a full-height sheet);
 // Sessions -> Chat -> optional 360-pt Persona Panel column on iPad and Mac (`list · chat · panel`).
-// Also hosts Settings v2, Pairing, and Shed Terminal overlays.
+// Also hosts Settings v2, and Pairing overlays.
 import CooeeFFI
 import SwiftUI
 
@@ -11,26 +11,23 @@ public struct RootView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Bindable var app: AppModel
     var still = false
-    var openTerminalWindow: (() -> Void)?
 
     private enum PanelNext {
         case newChat(PersonaCard)
-        case terminal
         case settings(SettingsSection)
     }
 
     @State private var pendingAfterPanel: PanelNext?
     @State private var openPairingAfterSettings = false
 
-    public init(app: AppModel, still: Bool = false, openTerminalWindow: (() -> Void)? = nil) {
+    public init(app: AppModel, still: Bool = false) {
         self.app = app
         self.still = still
-        self.openTerminalWindow = openTerminalWindow
     }
 
     private var preferred: ColorScheme? { AppAppearance(rawValue: appearance)?.scheme }
     private var look: Look {
-        Look(palette: .cooee(still ? scheme : preferred ?? scheme), mode: still ? app.mode : .modern, still: still)
+        Look(palette: .cooee(still ? scheme : preferred ?? scheme), still: still)
     }
 
     private func roster(_ chat: ChatModel) -> ChatRoster {
@@ -57,9 +54,7 @@ public struct RootView: View {
             SettingsView(
                 app: app,
                 settings: app.settingsModel,
-                terminal: app.terminalModel,
                 initial: app.settingsSection,
-                onOpenTerminalWindow: openTerminalWindow,
                 onPairAnother: {
                     openPairingAfterSettings = true
                     app.showSettings = false
@@ -72,10 +67,6 @@ public struct RootView: View {
                 PairingView(model: pairing)
                     .environment(\.look, look)
             }
-        }
-        .sheet(isPresented: $app.showTerminal) {
-            TerminalView(model: app.terminalModel) { app.showTerminal = false }
-                .environment(\.look, look)
         }
         .modifier(SearchShortcuts(app: app, wide: width != .compact, look: look))
         .onOpenURL { SurfaceRouter.open($0) }
@@ -180,13 +171,6 @@ public struct RootView: View {
                     bird: detail.bird, agent: detail.agent, model: detail.model)
                 finishPanel(then: .newChat(card))
             },
-            onOpenTerminal: {
-                if let openTerminalWindow {
-                    openTerminalWindow()
-                } else {
-                    finishPanel(then: .terminal)
-                }
-            },
             onOpenSignIns: { finishPanel(then: .settings(.signins)) },
             onChanged: { Task { await app.refresh() } },
             onClose: onClose
@@ -199,7 +183,7 @@ public struct RootView: View {
             pendingAfterPanel = next
             app.showPanel = false
         } else {
-            if case .terminal = next {} else { app.showPanel = false }
+            app.showPanel = false
             apply(next)
         }
     }
@@ -219,7 +203,6 @@ public struct RootView: View {
     private func apply(_ next: PanelNext) {
         switch next {
         case .newChat(let card): app.newChat = card
-        case .terminal: app.showTerminal = true
         case .settings(let section): app.openSettings(section)
         }
     }

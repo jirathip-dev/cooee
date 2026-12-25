@@ -1,5 +1,5 @@
-// Regression tests for issue #53: Bonjour TXT discovery (`NearbyBrowser`), single-prompt passkey approvals &
-// terminal unlock (`SettingsModel`, `TerminalModel`, `Passkey`), passkey registration without discarded assertions,
+// Regression tests for issue #53: Bonjour TXT discovery (`NearbyBrowser`), single-prompt passkey approvals
+// (`SettingsModel`, `Passkey`), passkey registration without discarded assertions,
 // and macOS ad-hoc Keychain fallback (`DeviceKeychain`).
 import CooeeFFI
 import CryptoKit
@@ -224,10 +224,6 @@ private func makePasskeyStubServer(_ store: PasskeyStoreStub) throws -> StubHTTP
             return (200, "[]")
         case ("POST", "/api/v1/pair/answer"):
             return (200, "null")
-        case ("POST", "/api/v1/terminals/unlock"):
-            return (200, "null")
-        case ("GET", "/api/v1/terminals"):
-            return (200, "[]")
         default:
             return (404, "not found")
         }
@@ -348,57 +344,6 @@ private func makePasskeyStubServer(_ store: PasskeyStoreStub) throws -> StubHTTP
     #expect(confirmCount.count == 2)
     #expect(signCount.count == 0)
     #expect(server.requests.filter { $0.method == "POST" && $0.path == "/api/v1/passkeys" }.count == 1)
-}
-
-@MainActor @Test func terminalUnlockDoesNotDoublePromptAndPromptsOnceForMacOSFallback() async throws {
-    let signing = P256.Signing.PrivateKey()
-    let signCount = Counter()
-    let confirmCount = Counter()
-    let store = PasskeyStoreStub()
-    let server = try makePasskeyStubServer(store)
-    defer { server.stop() }
-
-    let client = try CooeeClient(server: Server(url: server.baseURL, token: "tok"), device: "Mac", retryMs: 100)
-
-    let enclaveKey = DeviceKey(point: signing.publicKey.x963Representation, verifiesPresence: true) {
-        signCount.bump()
-        return try signing.signature(for: $0).derRepresentation
-    }
-    let termEnclave = TerminalModel(
-        service: client,
-        deviceKey: { _ in enclaveKey },
-        ownerConfirm: { reason in
-            confirmCount.bump(reason)
-            return true
-        }
-    )
-    termEnclave.locked = true
-    await termEnclave.unlock()
-    #expect(!termEnclave.locked)
-    #expect(termEnclave.problem == nil)
-    #expect(confirmCount.count == 0)
-    #expect(signCount.count == 1)
-
-    let fallbackKey = DeviceKey(point: signing.publicKey.x963Representation, verifiesPresence: false) {
-        signCount.bump()
-        return try signing.signature(for: $0).derRepresentation
-    }
-    let termFallback = TerminalModel(
-        service: client,
-        deviceKey: { _ in fallbackKey },
-        ownerConfirm: { reason in
-            confirmCount.bump(reason)
-            return true
-        }
-    )
-    termFallback.locked = true
-    await termFallback.unlock()
-    #expect(!termFallback.locked)
-    #expect(termFallback.problem == nil)
-    #expect(confirmCount.count == 1)
-    #expect(confirmCount.reasons == ["Unlock Shed Terminal"])
-    #expect(signCount.count == 2)
-    #expect(server.requests.filter { $0.path == "/api/v1/terminals/unlock" }.count == 2)
 }
 
 #if os(macOS)

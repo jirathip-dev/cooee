@@ -1,5 +1,5 @@
-// Shared chrome for Settings v2, Persona Panel, Agent Picker, Rules and Pairing: honors Modern (Liquid Glass),
-// Terminal (mono, ruled, bracketed) and Scene (parchment & wood) across dark and light palettes.
+// Shared chrome for Settings v2, Persona Panel, Agent Picker, Rules and Pairing
+// (Liquid Glass, dark and light).
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
@@ -61,14 +61,14 @@ internal struct GroupCard<Content: View>: View {
             if title != nil || trailing != nil {
                 HStack(alignment: .firstTextBaseline) {
                     if let title {
-                        Text(look.mode == .terminal ? "— \(title.uppercased())" : title)
+                        Text(title)
                             .ui(13, .semibold, look)
                             .foregroundStyle(look.palette.mute)
                     }
                     Spacer()
                     if let trailing, let trailingAction {
                         Button(action: trailingAction) {
-                            Text(look.mode == .terminal ? "[\(trailing)]" : trailing)
+                            Text(trailing)
                                 .ui(13, .semibold, look)
                                 .foregroundStyle(look.palette.lead)
                         }
@@ -93,13 +93,13 @@ internal struct Hairline: View {
 
     var body: some View {
         Rectangle()
-            .fill(look.mode == .terminal ? look.palette.mute.opacity(0.4) : look.palette.line)
+            .fill(look.palette.line)
             .frame(height: 1)
             .padding(.leading, inset)
     }
 }
 
-/// Pill action button adapting to Modern (Liquid Glass or tinted fill), Terminal (`[label]`), and Scene.
+/// Pill action button: Liquid Glass, or a tinted fill when prominent.
 internal struct ActionPill: View {
     @Environment(\.look) private var look
     let title: String
@@ -112,16 +112,16 @@ internal struct ActionPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                if let symbol, look.mode != .terminal {
+                if let symbol {
                     Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
                 }
-                Text(look.mode == .terminal ? "[\(title)]" : title)
+                Text(title)
                     .ui(13, .semibold, look)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundStyle(foregroundColor)
-            .padding(.horizontal, look.mode == .terminal ? 6 : 12)
+            .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background { backgroundView }
         }
@@ -131,16 +131,13 @@ internal struct ActionPill: View {
     }
 
     private var foregroundColor: Color {
-        if look.mode == .terminal { return tint ?? look.palette.lead }
         if prominent { return .white }
         return tint ?? look.palette.foreground
     }
 
     @ViewBuilder private var backgroundView: some View {
-        let shape = RoundedRectangle(cornerRadius: look.radius(14))
-        if look.mode == .terminal {
-            Color.clear
-        } else if prominent {
+        let shape = RoundedRectangle(cornerRadius: 14)
+        if prominent {
             shape.fill(tint ?? look.palette.lead)
         } else {
             Color.clear.surface(look, radius: 14, interactive: true)
@@ -155,17 +152,15 @@ internal struct BadgePill: View {
     let tone: Color
 
     var body: some View {
-        Text(look.mode == .terminal ? "[\(text)]" : text)
+        Text(text)
             .ui(11, .semibold, look)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(tone)
-            .padding(.horizontal, look.mode == .terminal ? 2 : 8)
+            .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background {
-                if look.mode != .terminal {
-                    Capsule().fill(tone.opacity(look.palette.dark ? 0.18 : 0.12))
-                }
+                Capsule().fill(tone.opacity(look.palette.dark ? 0.18 : 0.12))
             }
     }
 }

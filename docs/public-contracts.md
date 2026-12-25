@@ -211,13 +211,6 @@ The optional chat scope is applied on the server, before the five-result cap. An
 
 A window centred on the exact item, independent of the live transcript, subscription and read cursor. It holds ordinary messages only: old cards cannot approve requests, and a jump never advances a read mark.
 
-## [`crates/cooee-ffi/src/client/terminals.rs`](../crates/cooee-ffi/src/client/terminals.rs)
-
-**`TerminalListener`**
-
-Callbacks run through `runtime::blocking`, so a blocking listener never stalls the Tokio workers. `on_closed` runs
-at most once, and each callback checks for cancellation before it starts.
-
 ## [`crates/cooee-ffi/src/error.rs`](../crates/cooee-ffi/src/error.rs)
 
 **`FfiError::Http`**

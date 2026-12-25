@@ -99,7 +99,7 @@ public struct CachedGlanceRequest: Codable, Sendable, Hashable {
     }
 }
 
-/// One row of `GET /glance` or `POST /island`: a thread that needs you or is running.
+/// One row of `GET /glance`: a thread that needs you or is running.
 public struct CachedGlanceRow: Codable, Sendable, Hashable, Identifiable {
     public var thread: String
     public var title: String
@@ -138,7 +138,7 @@ public struct CachedGlanceRow: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// What the widgets and notch island show: asks, blocked lanes, and running turns as of `time` (Unix ms).
+/// What the widgets show: asks, blocked lanes, and running turns as of `time` (Unix ms).
 public struct CachedSnapshot: Codable, Sendable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case time = "at"

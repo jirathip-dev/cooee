@@ -29,12 +29,6 @@ extension Kind {
         }
     }
 
-    /// Terminal's lowercase kind, padded to one column.
-    internal var ascii: String {
-        let word = self == .other ? "·" : word.lowercased()
-        return word.padding(toLength: 6, withPad: " ", startingAt: 0)
-    }
-
     internal var symbol: String {
         switch self {
         case .read: "doc.text"
@@ -44,26 +38,6 @@ extension Kind {
         case .fetch: "globe"
         case .tool: "puzzlepiece.extension"
         case .other: "sparkle"
-        }
-    }
-
-    /// Scene's farm sprite for the kind (`assets/sprites/row-<kind>.png`).
-    internal var sprite: String {
-        switch self {
-        case .read, .search, .fetch: "row-read"
-        case .edit: "row-edit"
-        case .run, .tool, .other: "row-run"
-        }
-    }
-}
-
-extension ToolStatus {
-    /// Scene's sprite once a row settles.
-    internal var sprite: String? {
-        switch self {
-        case .running: nil
-        case .done: "row-done"
-        case .failed: "row-fail"
         }
     }
 }

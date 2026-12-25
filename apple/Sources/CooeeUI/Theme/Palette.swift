@@ -50,34 +50,15 @@ enum AppAppearance: String, CaseIterable {
     var scheme: ColorScheme { self == .dark ? .dark : .light }
 }
 
-/// Historical fixture modes. App navigation uses the modern controls in either appearance.
-public enum LookMode: String, Sendable, CaseIterable, Identifiable {
-    case modern, terminal, scene
-
-    public var id: String { rawValue }
-    public var name: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-}
-
-/// What every view draws with: the palette, the look, and `still` for a render where Liquid Glass can't draw.
+/// What every view draws with: the palette, and `still` for a render where Liquid Glass can't draw.
 public struct Look: Sendable {
     public var palette: Palette
-    public var mode: LookMode
     public var still: Bool
 
-    public init(palette: Palette = .cooeeDark, mode: LookMode = .modern, still: Bool = false) {
+    public init(palette: Palette = .cooeeDark, still: Bool = false) {
         self.palette = palette
-        self.mode = mode
         self.still = still
     }
-
-    /// Terminal's mono face, else the system's.
-    internal var design: Font.Design { mode == .terminal ? .monospaced : .default }
-    /// Scene's parchment for cards, else the palette's card.
-    internal var cardFill: Color { mode == .scene ? (palette.dark ? .hex(0x2b2418) : .hex(0xf4ead5)) : palette.card }
-    /// Scene's wood edge, else the palette's edge.
-    internal var cardEdge: Color { mode == .scene ? .hex(0x8b5a2b) : palette.edge }
-    /// Terminal's square corners.
-    internal func radius(_ value: CGFloat) -> CGFloat { mode == .terminal ? 0 : value }
 }
 
 private struct LookKey: EnvironmentKey {

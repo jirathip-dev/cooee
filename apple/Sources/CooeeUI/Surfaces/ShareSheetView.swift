@@ -10,7 +10,7 @@ public struct ShareSheetView: View {
         self.model = model
     }
 
-    private var look: Look { Look(palette: .cooee(scheme), mode: .modern, still: true) }
+    private var look: Look { Look(palette: .cooee(scheme), still: true) }
 
     public var body: some View {
         NavigationStack {

@@ -10,7 +10,6 @@ public final class PersonaPanelModel {
     public var agents: [AgentOption] = []
     public var models: [ModelOffer] = []
     public var connectors: ConnectorsData?
-    public var terminals: [TerminalShellInfo] = []
     public var loading = false
     public var busy = false
     public var problem: String?
@@ -59,7 +58,6 @@ public final class PersonaPanelModel {
             agents = agentRows
             models = modelOffers
             connectors = connData
-            terminals = (try? await service.terminals()) ?? []
             problem = nil
         } catch {
             problem = error.localizedDescription

@@ -128,14 +128,14 @@ public struct SessionsView: View {
             Spacer()
             if !look.still && app.isPaired { SearchLauncher(app: app) }
             if look.still {
-                glyph("plus", terminal: "[+]")
+                plus
             } else if !app.sessions.personas.isEmpty {
                 Menu {
                     ForEach(app.sessions.personas, id: \.id) { persona in
                         Button(persona.name) { app.newChat = persona }
                     }
                 } label: {
-                    glyph("plus", terminal: "[+]")
+                    plus
                 }
                 .accessibilityLabel("New chat")
             }
@@ -146,15 +146,11 @@ public struct SessionsView: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder private func glyph(_ symbol: String, terminal: String) -> some View {
-        if look.mode == .terminal {
-            Text(terminal).ui(17, .semibold, look).foregroundStyle(look.palette.lead).frame(height: 44)
-        } else {
-            Image(systemName: symbol)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(look.palette.foreground)
-                .roundGlass(look, size: 44)
-        }
+    private var plus: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(look.palette.foreground)
+            .roundGlass(look, size: 44)
     }
 }
 

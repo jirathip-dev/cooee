@@ -30,7 +30,7 @@ internal struct BlockView: View {
 
     var body: some View {
         switch block {
-        case .paragraph(let text): InlineText(text: text, size: look.mode == .terminal ? 14.5 : 16)
+        case .paragraph(let text): InlineText(text: text, size: 16)
         case .heading(let level, let text): heading(level, text)
         case .list(let items): ListBlockView(items: items)
         case .quote(let text): quote(text)
@@ -40,27 +40,20 @@ internal struct BlockView: View {
         }
     }
 
-    @ViewBuilder private func heading(_ level: Int, _ text: String) -> some View {
+    private func heading(_ level: Int, _ text: String) -> some View {
         let (size, weight, color): (CGFloat, Font.Weight, Color) =
             switch level {
             case 1: (21, .bold, look.palette.foreground)
             case 2: (18, .semibold, look.palette.lead)
             default: (16, .semibold, look.palette.mute)
             }
-        if look.mode == .terminal {
-            let marks = Text(String(repeating: "#", count: level) + " ").foregroundStyle(look.palette.mute)
-            let title = Text(text).bold().foregroundStyle(look.palette.lead)
-            Text("\(marks)\(title)").ui(14.5, .regular, look)
-        } else {
-            Text(Inline.attributed(text)).ui(size, weight, look).foregroundStyle(color)
-                .fontDesign(look.mode == .scene ? .serif : .default)
-        }
+        return Text(Inline.attributed(text)).ui(size, weight, look).foregroundStyle(color)
     }
 
     private func quote(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Rectangle().fill(look.mode == .terminal ? look.palette.mute : look.palette.lead)
-                .frame(width: look.mode == .terminal ? 2 : 3)
+            Rectangle().fill(look.palette.lead)
+                .frame(width: 3)
             InlineText(text: text, size: 16).foregroundStyle(look.palette.mute)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -84,12 +77,12 @@ internal struct InlineText: View {
         var out = Inline.attributed(text)
         for run in out.runs where run.inlinePresentationIntent?.contains(.code) == true {
             out[run.range].font = .system(size: size * 0.94, design: .monospaced)
-            out[run.range].foregroundColor = look.mode == .terminal ? look.palette.cyan : look.palette.lead
-            if look.mode != .terminal { out[run.range].backgroundColor = look.palette.lead.opacity(0.12) }
+            out[run.range].foregroundColor = look.palette.lead
+            out[run.range].backgroundColor = look.palette.lead.opacity(0.12)
         }
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = look.palette.link
-            out[run.range].underlineStyle = look.mode == .modern ? nil : .single
+            out[run.range].underlineStyle = nil
         }
         return out
     }
@@ -115,17 +108,12 @@ internal struct ListBlockView: View {
 
     @ViewBuilder private func mark(_ item: MarkItem) -> some View {
         if let done = item.done {
-            if look.mode == .terminal {
-                Text(done ? "[x]" : "[ ]").ui(14.5, .regular, look)
-                    .foregroundStyle(done ? look.palette.green : look.palette.mute)
-            } else {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(done ? look.palette.green : look.palette.mute)
-            }
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(done ? look.palette.green : look.palette.mute)
         } else if let n = item.ordinal {
             Text("\(n).").ui(16, .regular, look).foregroundStyle(look.palette.mute)
         } else {
-            let bullet = look.mode == .terminal ? "-" : ["•", "◦", "▪︎"][min(item.level, 2)]
+            let bullet = ["•", "◦", "▪︎"][min(item.level, 2)]
             Text(bullet).ui(16, .bold, look).foregroundStyle(look.palette.lead)
         }
     }

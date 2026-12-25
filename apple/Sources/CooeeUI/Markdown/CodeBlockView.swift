@@ -24,8 +24,8 @@ internal struct CodeBlockView: View {
                 ScrollView(.horizontal) { lines }.scrollIndicators(.hidden)
             }
         }
-        .background(look.cardFill, in: .rect(cornerRadius: look.radius(14)))
-        .overlay(RoundedRectangle(cornerRadius: look.radius(14)).strokeBorder(look.cardEdge, lineWidth: 1))
+        .background(look.palette.card, in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(look.palette.edge, lineWidth: 1))
     }
 
     private var lines: some View {
@@ -39,9 +39,9 @@ internal struct CodeBlockView: View {
 
     private var header: some View {
         HStack {
-            Text(look.mode == .terminal ? "── \(lang)" : lang).ui(13, .regular, look).foregroundStyle(look.palette.mute)
+            Text(lang).ui(13, .regular, look).foregroundStyle(look.palette.mute)
             Spacer()
-            Button(copied ? "Copied" : (look.mode == .terminal ? "[copy]" : "Copy")) { copy() }
+            Button(copied ? "Copied" : "Copy") { copy() }
                 .buttonStyle(.plain)
                 .ui(13, .medium, look)
                 .foregroundStyle(look.palette.mute)

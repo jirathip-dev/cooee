@@ -1,5 +1,5 @@
 // Wave 9 `SurfaceService` conformance & sample fixtures for `FixtureService` (Widgets, Live Activity,
-// Mac Notch Island, Menu Bar, Share Extension, and APNs push).
+// Share Extension, and APNs push).
 import CooeeFFI
 import Foundation
 
@@ -80,10 +80,6 @@ extension Fixtures {
 extension FixtureService: SurfaceService {
     public func glance() async throws -> GlanceOverview {
         Fixtures.sampleGlance()
-    }
-
-    public func island(present: Bool) async throws -> GlanceOverview {
-        present ? Fixtures.sampleGlance() : GlanceOverview(at: 0, asks: [], blocked: [], running: [])
     }
 
     public func registerApns(token: String, env: ApnsEnvironment?) async throws -> String {

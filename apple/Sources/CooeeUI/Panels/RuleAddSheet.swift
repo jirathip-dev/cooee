@@ -32,9 +32,6 @@ internal struct RuleAddSheet: View {
             }
         }
         .background(Backdrop())
-        #if os(macOS)
-            .frame(minWidth: 460, minHeight: 480)
-        #endif
         .onAppear { model.addError = nil }
     }
 
@@ -70,14 +67,14 @@ internal struct RuleAddSheet: View {
     private func effectButton(_ value: RuleEffectKind, _ title: String, _ color: Color) -> some View {
         let active = effect == value
         return Button { effect = value } label: {
-            Text(look.mode == .terminal ? "[\(title.lowercased())]" : title)
+            Text(title)
                 .ui(14, .semibold, look)
                 .foregroundStyle(active ? .white : color)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
                 .background(
                     active ? color : color.opacity(look.palette.dark ? 0.14 : 0.10),
-                    in: RoundedRectangle(cornerRadius: look.radius(12)))
+                    in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
     }
@@ -96,8 +93,8 @@ internal struct RuleAddSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(
-                            active ? look.palette.lead : look.cardFill,
-                            in: RoundedRectangle(cornerRadius: look.radius(10)))
+                            active ? look.palette.lead : look.palette.card,
+                            in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
                 }

@@ -1,6 +1,5 @@
 // Wave 9 extensions on `AppModel`: App Group glance cache syncing & widget reload, deep-link route handling,
-// APNs & Live Activity token registration, notification action handling, alternate 3D bird app icon persistence,
-// and Quick Composer / Notch Island model factories.
+// APNs & Live Activity token registration, notification action handling and alternate 3D bird app icon persistence.
 import CooeeFFI
 import Foundation
 import WidgetKit
@@ -9,7 +8,7 @@ extension AppModel {
     /// Wave 9 surface/push view of `service`, when available.
     public var surfaceService: SurfaceService? { service as? SurfaceService }
 
-    /// Persists the chosen 3D bird icon and notifies the app target to apply it (`UIApplication` / `NSApplication`).
+    /// Persists the chosen 3D bird icon and notifies the app target to apply it (`UIApplication`).
     public func selectAppIcon(_ choice: AppIconChoice) {
         appIcon = choice
         choice.save()
@@ -48,7 +47,6 @@ extension AppModel {
 
     /// Routes a deep link (`cooee://thread/<id>`, `cooee://start/<persona>`, `cooee://call/<persona>`,
     /// `cooee://connector?flow=<id>`) from Widgets, Live Activities, App Intents, Notifications, OAuth callbacks,
-    /// or the Mac Notch Island.
     public func handleRoute(_ route: SurfaceRoute) async {
         if case .connector(let flow) = route {
             openSettings(.connectors)
@@ -168,18 +166,6 @@ extension AppModel {
         } catch {
             pushStatus = error.localizedDescription
         }
-    }
-
-    /// Builds a `QuickComposerModel` bound to this `AppModel`.
-    public func makeQuickComposer() -> QuickComposerModel {
-        QuickComposerModel(app: self)
-    }
-
-    /// Builds a `NotchIslandModel` bound to this `AppModel`'s current `SurfaceService`.
-    public func makeNotchIsland() -> NotchIslandModel {
-        let model = NotchIslandModel(serviceProvider: { [weak self] in self?.surfaceService })
-        model.updatePersonas(sessions.personas)
-        return model
     }
 
     public static var defaultApnsEnv: ApnsEnvironment {

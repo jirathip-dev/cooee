@@ -2,12 +2,12 @@
 import SwiftUI
 
 extension View {
-    /// Text at `size` points that grows with Dynamic Type up to xxxLarge, in the look's face.
+    /// Text at `size` points that grows with Dynamic Type up to xxxLarge.
     internal func ui(_ size: CGFloat, _ weight: Font.Weight = .regular, _ look: Look) -> some View {
-        modifier(TextSize(size: size, weight: weight, design: look.design))
+        modifier(TextSize(size: size, weight: weight))
     }
 
-    /// The look's surface: Liquid Glass in Modern, its still stand-in in a render, a ruled or wood card otherwise.
+    /// Liquid Glass, or its still stand-in in a render.
     internal func surface(_ look: Look, radius: CGFloat = 22, interactive: Bool = false) -> some View {
         modifier(Surface(look: look, radius: radius, interactive: interactive))
     }
@@ -26,7 +26,6 @@ internal struct TextSize: ViewModifier {
     @Environment(\.dynamicTypeSize) private var textSize
     internal let size: CGFloat
     internal let weight: Font.Weight
-    internal let design: Font.Design
 
     private var scale: CGFloat {
         let base = Self.bodyPoints[.large] ?? 17
@@ -34,7 +33,7 @@ internal struct TextSize: ViewModifier {
     }
 
     internal func body(content: Content) -> some View {
-        content.font(.system(size: size * scale, weight: weight, design: design))
+        content.font(.system(size: size * scale, weight: weight))
     }
 }
 
@@ -44,16 +43,11 @@ internal struct Surface: ViewModifier {
     internal let interactive: Bool
 
     internal func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: look.radius(radius))
-        switch look.mode {
-        case .modern where !look.still:
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        case .modern:
+        let shape = RoundedRectangle(cornerRadius: radius)
+        if look.still {
             content.background(stillGlass(shape)).overlay(stillRim(shape))
-        case .terminal:
-            content.background(look.palette.background).overlay(shape.strokeBorder(look.palette.mute, lineWidth: 1))
-        case .scene:
-            content.background(look.cardFill, in: shape).overlay(shape.strokeBorder(look.cardEdge, lineWidth: 1.5))
+        } else {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         }
     }
 

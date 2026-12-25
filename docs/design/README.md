@@ -97,4 +97,6 @@ Text on a coloured bubble is `#141414` in light and white in dark.
 
 ## Not in v1
 
-Group chats, the terminal, desktop calls, and the Linux and Windows apps.
+The terminal, desktop calls, and the Linux and Windows apps.
+
+Group chats are in v1. Their screens are not drawn yet, and need approval before they are built.

@@ -1,5 +1,5 @@
-// Per-persona Rules view (`docs/design`): strictest first (deny > ask > allow), kind symbol tinted by effect
-// (Terminal `[allow]`/`[ask]`/`[deny]`), origin, amber `· <Agent> never asks for this`, remove + confirm sheet,
+// Per-persona Rules view (`docs/design`): strictest first (deny > ask > allow), kind symbol tinted by effect,
+// origin, amber `· <Agent> never asks for this`, remove + confirm sheet,
 // `Add a rule` sheet, and `Anything else` permission mode picker.
 import CooeeFFI
 import SwiftUI
@@ -11,7 +11,6 @@ public struct RulesView: View {
 
     @State private var showAdd = false
     @State private var pendingRemove: RuleItem?
-    @State private var hoveredRuleId: String?
 
     public init(model: RulesModel) {
         self.model = model
@@ -30,9 +29,6 @@ public struct RulesView: View {
             }
         }
         .background(Backdrop())
-        #if os(macOS)
-            .frame(minWidth: 520, minHeight: 460)
-        #endif
         .task { await model.load() }
         .sheet(isPresented: $showAdd) {
             RuleAddSheet(model: model).environment(\.look, look)
@@ -86,18 +82,11 @@ public struct RulesView: View {
         let color = effectColor(rule.effect)
         let gapNote = model.gapNote(for: rule)
         return HStack(alignment: .top, spacing: 12) {
-            if look.mode == .terminal {
-                Text("[\(effectTag(rule.effect))]")
-                    .ui(12, .semibold, look)
-                    .foregroundStyle(color)
-                    .padding(.top, 2)
-            } else {
-                Image(systemName: rule.kind.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(color)
-                    .frame(width: 28, height: 28)
-                    .background(color.opacity(look.palette.dark ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 8))
-            }
+            Image(systemName: rule.kind.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 28, height: 28)
+                .background(color.opacity(look.palette.dark ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 4) {
                 Text(rule.words).ui(15, .medium, look).foregroundStyle(look.palette.foreground)
                 HStack(spacing: 4) {
@@ -112,21 +101,17 @@ public struct RulesView: View {
             }
             Spacer(minLength: 8)
             Button { pendingRemove = rule } label: {
-                Text(look.mode == .terminal ? "[remove]" : "Remove")
+                Text("Remove")
                     .ui(12, .semibold, look)
                     .foregroundStyle(look.palette.red)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
             }
             .buttonStyle(.plain)
-            #if os(macOS)
-                .opacity(hoveredRuleId == rule.id || look.still ? 1 : 0.35)
-            #endif
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .contentShape(.rect)
-        .onHover { inside in hoveredRuleId = inside ? rule.id : nil }
     }
 
     private var anythingElseSection: some View {
@@ -166,14 +151,6 @@ public struct RulesView: View {
         case .allow: look.palette.green
         case .ask: look.palette.amber
         case .deny: look.palette.red
-        }
-    }
-
-    private func effectTag(_ effect: RuleEffectKind) -> String {
-        switch effect {
-        case .allow: "allow"
-        case .ask: "ask"
-        case .deny: "deny"
         }
     }
 

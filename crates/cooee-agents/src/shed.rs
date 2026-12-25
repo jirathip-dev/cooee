@@ -9,8 +9,8 @@ use serde_json::Value;
 use shed_client::{
     Calls, Stream,
     proto::{
-        ErrorCode, Event, EventsParams, Hello, Input, Method, Reported, RunParams, ScreenUpdate,
-        SendParams, TerminalInfo, UploadParams, frame,
+        ErrorCode, Event, EventsParams, Hello, Input, Method, Reported, RunParams, SendParams,
+        TerminalInfo, UploadParams, frame,
     },
 };
 pub use shed_client::{Error as ShedError, MIN_PROTOCOL as SHED_MIN_PROTOCOL, Streamed};
@@ -118,11 +118,6 @@ impl Shed {
     pub fn events(&self, since: Option<u64>) -> Result<Stream<Event>, ShedError> {
         let labels = BTreeMap::new();
         self.client.events(&EventsParams { labels, since })
-    }
-
-    /// # Errors [`ShedError`] when terminal `name`'s screen updates (all, then changed rows; quiet each `tick`) can't start.
-    pub fn watch(&self, name: &str, tick: Duration) -> Result<Stream<ScreenUpdate>, ShedError> {
-        Ok(self.client.watch(name, None)?.tick(tick))
     }
 
     /// # Errors [`ShedError`] when shed refuses the run of `agent` in terminal `name` [`Launch::run`] makes, else `Bad`.

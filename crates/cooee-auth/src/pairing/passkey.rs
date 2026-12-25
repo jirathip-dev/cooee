@@ -5,9 +5,7 @@ use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier as _};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 
-use super::{
-    Assertion, CHALLENGE_TTL, CHALLENGES, Headers, NewPasskey, Pairing, TERMINAL_IDLE, rp_id,
-};
+use super::{Assertion, CHALLENGE_TTL, CHALLENGES, Headers, NewPasskey, Pairing, rp_id};
 use crate::{Credential, Device, Devices};
 
 #[derive(Deserialize)]
@@ -175,56 +173,5 @@ impl Pairing {
             used: 0,
         })?;
         Ok(Ok(()))
-    }
-
-    /// Verifies passkey assertion `a` against any registered owner passkey and unlocks Shed Terminal for paired `device` for [`TERMINAL_IDLE`].
-    pub fn unlock_terminal(
-        &self,
-        devices: &Devices,
-        h: &Headers<'_>,
-        device: &str,
-        a: &Assertion,
-        now: u64,
-    ) -> io::Result<Result<(), &'static str>> {
-        if let Err(why) = self.assert(devices, h, a, now)? {
-            return Ok(Err(why));
-        }
-        let mut unlocks = self.unlocks.lock().unwrap_or_else(PoisonError::into_inner);
-        unlocks.insert(device.to_owned(), now);
-        Ok(Ok(()))
-    }
-
-    /// Whether `device`'s Shed Terminal unlock is still open (last call under [`TERMINAL_IDLE`] ago).
-    #[must_use]
-    pub fn terminal_open(&self, device: &str, now: u64) -> bool {
-        let unlocks = self.unlocks.lock().unwrap_or_else(PoisonError::into_inner);
-        unlocks
-            .get(device)
-            .is_some_and(|&at| at.saturating_add(TERMINAL_IDLE) > now)
-    }
-
-    /// Whether `device`'s Shed Terminal unlock is open; if so, refreshes its idle deadline to `now`.
-    #[must_use]
-    pub fn touch_terminal(&self, device: &str, now: u64) -> bool {
-        let mut unlocks = self.unlocks.lock().unwrap_or_else(PoisonError::into_inner);
-        match unlocks.get_mut(device) {
-            Some(at) if at.saturating_add(TERMINAL_IDLE) > now => {
-                *at = now;
-                true
-            }
-            Some(_) => {
-                unlocks.remove(device);
-                false
-            }
-            None => false,
-        }
-    }
-
-    /// Drops the Shed Terminal unlock of every device not in `paired` immediately.
-    pub fn lock_unpaired(&self, paired: &[Device]) {
-        self.unlocks
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|id, _| paired.iter().any(|d| d.id == *id));
     }
 }

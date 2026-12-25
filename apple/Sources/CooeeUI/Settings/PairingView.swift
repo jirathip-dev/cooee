@@ -31,9 +31,6 @@ public struct PairingView: View {
             }
         }
         .background(Backdrop())
-        #if os(macOS)
-            .frame(minWidth: 480, minHeight: 500)
-        #endif
         .onAppear { model.nearby.start() }
         .onDisappear { model.stop() }
         .sheet(isPresented: $showScanner) {

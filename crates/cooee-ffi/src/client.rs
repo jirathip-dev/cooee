@@ -5,12 +5,10 @@ mod rules;
 pub mod search;
 mod settings;
 mod surfaces;
-mod terminals;
 mod threads;
 mod typed;
 mod voice;
 
-pub use terminals::{TerminalListener, TerminalSubscription};
 pub use threads::Attachment;
 
 pub(crate) use conn::{Conn, Reply, success};

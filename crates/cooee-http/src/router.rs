@@ -57,11 +57,10 @@ pub fn router(served: Served, data: &Path, bind: IpAddr, crashes: PathBuf) -> Ro
         names: names(bind, &config.allowed_hosts),
         devices: Devices::new(&data.0),
     });
-    let pairing = Arc::new(Pairing::default());
     let state = AppState {
         connectors: Arc::new(Connectors::new(&data.0, KEYCHAIN, Arc::new(Curl))),
-        revoked: Revoked::watched(Devices::new(&data.0), Arc::clone(&pairing)),
-        pairing,
+        revoked: Revoked::watched(Devices::new(&data.0)),
+        pairing: Arc::new(Pairing::default()),
         started: crate::now(),
         crashes,
         hub,

@@ -13,7 +13,6 @@ mod routines;
 mod send;
 mod settings;
 mod status;
-mod terminals;
 pub(crate) mod threads;
 mod turns;
 

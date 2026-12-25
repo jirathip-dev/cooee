@@ -1,6 +1,6 @@
 // Settings v2 (`docs/design`): Avatar menu root on iPhone (`NavigationStack`), sidebar + active page on
-// Mac/iPad. Sections: Look (+ App Icon picker), Notifications, Sign-ins, Devices, Connectors (with amber
-// `N needs sign-in`), and Terminal (opens in-place on iOS or via dedicated macOS window when available).
+// Mac/iPad. Sections: Look (+ App Icon picker), Notifications, Sign-ins, Devices, and Connectors (with amber
+// `N needs sign-in`).
 import CooeeFFI
 import SwiftUI
 
@@ -10,7 +10,6 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Senda
     case signins
     case devices
     case connectors
-    case terminal
 
     public var id: String { rawValue }
 
@@ -21,7 +20,6 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Senda
         case .signins: "Sign-ins"
         case .devices: "Devices"
         case .connectors: "Connectors"
-        case .terminal: "Terminal"
         }
     }
 
@@ -32,7 +30,6 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Senda
         case .signins: "person.badge.key"
         case .devices: "laptopcomputer.and.iphone"
         case .connectors: "puzzlepiece.extension"
-        case .terminal: "terminal"
         }
     }
 }
@@ -45,8 +42,6 @@ public struct SettingsView: View {
     @State private var refreshing = false
     @Bindable var app: AppModel
     @Bindable var settings: SettingsModel
-    @Bindable var terminal: TerminalModel
-    var onOpenTerminalWindow: (() -> Void)?
     var onPairAnother: (() -> Void)?
 
     @State private var selected: SettingsSection
@@ -55,15 +50,11 @@ public struct SettingsView: View {
     public init(
         app: AppModel,
         settings: SettingsModel,
-        terminal: TerminalModel,
         initial: SettingsSection = .look,
-        onOpenTerminalWindow: (() -> Void)? = nil,
         onPairAnother: (() -> Void)? = nil
     ) {
         self.app = app
         self.settings = settings
-        self.terminal = terminal
-        self.onOpenTerminalWindow = onOpenTerminalWindow
         self.onPairAnother = onPairAnother
         _selected = State(initialValue: initial)
         _path = State(initialValue: initial == .look ? [] : [initial])
@@ -78,9 +69,6 @@ public struct SettingsView: View {
             }
         }
         .background(Backdrop())
-        #if os(macOS)
-            .frame(minWidth: 780, minHeight: 560)
-        #endif
         .task { await settings.loadAll() }
         .onChange(of: app.settingsSection) { _, next in
             selected = next
@@ -142,11 +130,7 @@ public struct SettingsView: View {
         let active = selected == section
         let badge = sectionBadge(section, compact: true)
         return Button {
-            if section == .terminal, let onOpenTerminalWindow {
-                onOpenTerminalWindow()
-            } else {
-                selected = section
-            }
+            selected = section
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: section.symbol)
@@ -164,7 +148,7 @@ public struct SettingsView: View {
             .padding(.vertical, 9)
             .background(
                 active ? look.palette.lead.opacity(look.palette.dark ? 0.2 : 0.12) : .clear,
-                in: RoundedRectangle(cornerRadius: look.radius(10)))
+                in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
     }
@@ -182,8 +166,6 @@ public struct SettingsView: View {
                 menuButton(.devices, subtitle: "\(settings.devices.count) paired", select: select)
                 Hairline()
                 menuButton(.connectors, subtitle: "\(settings.connectors.connectors.count) connected", select: select)
-                Hairline()
-                menuButton(.terminal, subtitle: "Shells on your Mac", select: select)
             }
             GroupCard {
                 refreshControl
@@ -229,7 +211,6 @@ public struct SettingsView: View {
         case .signins: SignInsView(model: settings)
         case .devices: DevicesView(model: settings) { app.unpair(); dismiss() }
         case .connectors: ConnectorsView(model: settings, service: app.panelService)
-        case .terminal: TerminalView(model: terminal)
         }
     }
 
@@ -270,7 +251,7 @@ public struct SettingsView: View {
                             .padding(.vertical, 8)
                             .background(
                                 active ? look.palette.lead.opacity(0.16) : .clear,
-                                in: RoundedRectangle(cornerRadius: look.radius(12)))
+                                in: RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
                     }

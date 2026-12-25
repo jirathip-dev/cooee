@@ -136,22 +136,18 @@ extension ChatModel {
         if command.name == "/stop" { await stop() }
     }
 
-    /// Contextual STT hints (persona name, thread title, and owner name) to improve recognition accuracy.
+    /// Contextual STT hints (persona name and thread title) to improve recognition accuracy.
     public var speechHints: [String] {
         var out: [String] = []
         if let name = persona?.name, !name.isEmpty { out.append(name) }
         if !title.isEmpty, !out.contains(title) { out.append(title) }
-        #if os(macOS)
-            let owner = NSFullUserName().trimmingCharacters(in: .whitespacesAndNewlines)
-            if !owner.isEmpty, !out.contains(owner) { out.append(owner) }
-        #endif
         return out
     }
 
     /// Whether composer dictation or voice-note capture currently owns the microphone.
     public var isComposerCapturing: Bool { dictation.isCapturing || voiceNote.isCapturing }
 
-    /// Starts or reopens the live voice call on this chat with owner/persona STT name hints.
+    /// Starts or reopens the live voice call on this chat with persona name hints.
     public func startCall() async {
         if call.active {
             call.reopen()

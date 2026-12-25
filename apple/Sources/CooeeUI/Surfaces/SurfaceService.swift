@@ -7,7 +7,6 @@ import UserNotifications
 /// Wave 9 surface & push endpoints on the Rust client (`CooeeClient` conforms via UniFFI).
 public protocol SurfaceService: ChatService {
     func glance() async throws -> GlanceOverview
-    func island(present: Bool) async throws -> GlanceOverview
     func registerApns(token: String, env: ApnsEnvironment?) async throws -> String
     func unregisterApns(token: String, env: ApnsEnvironment?) async throws -> String
     func registerActivity(token: String, activity: String?, env: ApnsEnvironment?) async throws -> String
@@ -17,7 +16,7 @@ public protocol SurfaceService: ChatService {
 
 extension CooeeClient: SurfaceService {}
 
-/// Deep-link targets routed from Widgets, Live Activities, App Intents, Notifications, OAuth callbacks, and the Mac Notch Island.
+/// Deep-link targets routed from Widgets, Live Activities, App Intents, Notifications, and OAuth callbacks.
 public enum SurfaceRoute: Sendable, Equatable {
     case thread(String)
     case start(String)

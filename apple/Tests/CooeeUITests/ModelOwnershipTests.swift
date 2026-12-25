@@ -131,7 +131,6 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     // Parent state changes & re-renders must not recreate PairingModel or reset the waiting step.
     await app.refresh()
     app.connection = .reconnecting
-    app.mode = .scene
     app.showPairing = true
 
     #if os(macOS)
@@ -181,11 +180,10 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
             model: panel,
             service: service,
             onNewChat: { _ in },
-            onOpenTerminal: {},
             onOpenSignIns: {},
             onChanged: {}
         )
-        .environment(\.look, Look(palette: .cooeeDark, mode: .modern, still: true))
+        .environment(\.look, Look(palette: .cooeeDark, still: true))
         let hosting = NSHostingView(rootView: panelView)
         hosting.frame = NSRect(x: 0, y: 0, width: 360, height: 800)
         hosting.layoutSubtreeIfNeeded()
@@ -197,7 +195,6 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     await app.refresh()
     await panel.load()
     app.connection = .reconnecting
-    app.mode = .terminal
 
     #if os(macOS)
         hosting.layoutSubtreeIfNeeded()

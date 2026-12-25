@@ -1,4 +1,4 @@
-// Live Activity & Dynamic Island presentation views shared by the iOS widget extension and Mac notch island.
+// Live Activity & Dynamic Island presentation views for the iOS widget extension.
 import CooeeFFI
 import SwiftUI
 
@@ -48,7 +48,7 @@ public struct LiveActivityCard: View {
     }
 }
 
-/// Expanded Dynamic Island / Mac Notch Island running turn card.
+/// Expanded Dynamic Island running turn card.
 public struct IslandExpanded: View {
     @Environment(\.look) private var look
     private let activity: SurfaceActivity
@@ -99,7 +99,7 @@ public struct IslandMark: View {
     }
 }
 
-/// Compact Dynamic Island & Mac Notch trailing readout: running clock, red `ask`, or `replied`.
+/// Compact Dynamic Island trailing readout: running clock, red `ask`, or `replied`.
 public struct IslandTrailing: View {
     @Environment(\.look) private var look
     private let activity: SurfaceActivity

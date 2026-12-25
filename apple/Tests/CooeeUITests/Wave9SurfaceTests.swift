@@ -1,6 +1,6 @@
 // Comprehensive tests for Wave 9 Apple Native Surfaces:
 // GlanceCache, SurfaceRoute, PushAnswer, Mac Menu Bar, Global Quick Composer & Hold-to-Talk,
-// Mac Notch Island + Lock Handoff, Share Extension, App Intents, Alternate 3D Bird App Icons,
+// Share Extension, App Intents, Alternate 3D Bird App Icons,
 // and macOS still-render verification across all native surface views.
 import CooeeFFI
 import CoreGraphics
@@ -16,7 +16,6 @@ import UserNotifications
 private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable {
     private let base = FixtureService()
     private let lock = NSLock()
-    private var _islandPresence: [Bool] = []
     private var _answers: [(thread: String, item: UInt64, option: String, value: String?)] = []
     private var _stops: [String] = []
     private var _sent: [(thread: String, text: String, files: Int)] = []
@@ -26,7 +25,6 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
     private var _activityRegistered: [(token: String, activity: String?)] = []
     var failSend = false
 
-    var islandPresence: [Bool] { lock.withLock { _islandPresence } }
     var answers: [(thread: String, item: UInt64, option: String, value: String?)] { lock.withLock { _answers } }
     var stops: [String] { lock.withLock { _stops } }
     var sent: [(thread: String, text: String, files: Int)] { lock.withLock { _sent } }
@@ -86,10 +84,6 @@ private final class RecordingSurfaceService: SurfaceService, @unchecked Sendable
     func homeChanges(listener: EventListener) throws -> Subscription { try base.homeChanges(listener: listener) }
 
     func glance() async throws -> GlanceOverview { try await base.glance() }
-    func island(present: Bool) async throws -> GlanceOverview {
-        lock.withLock { _islandPresence.append(present) }
-        return try await base.island(present: present)
-    }
     func registerApns(token: String, env: ApnsEnvironment?) async throws -> String {
         lock.withLock { _apnsRegistered.append(token) }
         return "registered"
@@ -324,125 +318,6 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
     #expect(service.sent[0].text == "Looks good")
 }
 
-// MARK: - Mac Notch Island State Machine, Hover Arming, Stale Guard & Lock Handoff
-
-@Test func islandMachineTransitionsAndLockHandoff() {
-    var machine = IslandMachine()
-    #expect(machine.phase == .hidden)
-
-    machine.on(.work(true))
-    #expect(machine.phase == .compact)
-
-    machine.on(.hoverIn)
-    #expect(machine.phase == .expanded)
-
-    machine.on(.hoverOut)
-    #expect(machine.phase == .compact)
-
-    machine.on(.approvalPending)
-    #expect(machine.phase == .expanded)
-
-    machine.on(.lock)
-    #expect(machine.phase == .hidden)
-    #expect(machine.locked)
-
-    machine.on(.unlock)
-    #expect(machine.phase == .compact)
-
-    machine.on(.work(false))
-    #expect(machine.phase == .hidden)
-}
-
-@MainActor @Test func notchIslandModelArmsGuardsStaleRequestsAndHandsOffOnLock() async throws {
-    let service = RecordingSurfaceService()
-    let model = NotchIslandModel(
-        serviceProvider: { service },
-        armingDelay: .milliseconds(25),
-        pollInterval: .seconds(60)
-    )
-    model.updatePersonas([Fixtures.chief, Fixtures.analyst, Fixtures.researcher, Fixtures.planner, Fixtures.manager])
-
-    let cache = Fixtures.sampleGlanceCache(now: 1_760_000_000_000)
-    model.apply(cache.glance)
-
-    // Newly pending approval expands on Needs you, initially unarmed for 25ms.
-    #expect(model.machine.phase == .expanded)
-    #expect(model.shownTab == .needs)
-    #expect(!model.armed)
-
-    // Unarmed clicks (even for a valid item) are refused before hover arming completes.
-    await model.answer(thread: "t-researcher", item: 42, option: "allow")
-    #expect(service.answers.isEmpty)
-
-    // Await the arming task directly without sleeping or polling.
-    await model.waitForArming()
-    #expect(model.armed)
-
-    // Once armed, stale item ID is rejected cleanly without hitting the service.
-    await model.answer(thread: "t-researcher", item: 999_999, option: "allow")
-    #expect(service.answers.isEmpty)
-
-    // Valid option submits once.
-    await model.answer(thread: "t-researcher", item: 42, option: "allow")
-    #expect(service.answers.count == 1)
-    #expect(service.answers.first?.option == "allow")
-
-    // Locking the Mac hides the island and notifies the hub (`DELETE /island`) so iPhone takes over.
-    model.setLocked(true)
-    await model.waitForLockHandoff()
-    #expect(model.machine.phase == .hidden)
-    #expect(service.islandPresence.contains(false))
-    model.stop()
-}
-
-// MARK: - Global Quick Composer & Hold-to-Talk
-
-@Test func quickHotkeyMachineDistinguishesTapFromHoldToTalk() {
-    var machine = QuickHotkeyMachine()
-    let t0 = Date(timeIntervalSince1970: 1000)
-
-    // Tap when closed -> opens composer and keeps it open on quick release.
-    #expect(machine.keyDown(at: t0) == .openComposer)
-    #expect(machine.isVisible)
-    #expect(machine.keyUp(at: t0.addingTimeInterval(0.12)) == .none)
-    #expect(machine.isVisible)
-
-    // Second tap when already open -> closes composer on quick release.
-    #expect(machine.keyDown(at: t0.addingTimeInterval(1.0)) == .none)
-    #expect(machine.keyUp(at: t0.addingTimeInterval(1.1)) == .closeComposer)
-    #expect(!machine.isVisible)
-
-    // Hold past 350ms -> opens composer, begins hold-to-talk, ends on release.
-    #expect(machine.keyDown(at: t0.addingTimeInterval(2.0)) == .openComposer)
-    #expect(machine.holdTimerFired() == .beginHoldToTalk)
-    #expect(machine.isHoldingToTalk)
-    #expect(machine.keyUp(at: t0.addingTimeInterval(2.6)) == .endHoldToTalk)
-    #expect(!machine.isHoldingToTalk)
-    #expect(machine.isVisible)
-}
-
-@MainActor @Test func quickComposerCyclesPersonasAndSends() async throws {
-    let service = RecordingSurfaceService()
-    let app = AppModel(service: service)
-    await app.refresh()
-
-    let composer = app.makeQuickComposer()
-    #expect(composer.selectedPersona?.chief == true)
-
-    let initial = composer.selectedPersona?.id
-    composer.selectNextPersona()
-    #expect(composer.selectedPersona?.id != initial)
-
-    composer.selectPersona("analyst")
-    composer.text = "Check the latency chart"
-    let sent = await composer.send()
-    #expect(sent)
-    #expect(service.sent.count == 1)
-    #expect(service.sent.first?.thread == "t-analyst")
-    #expect(service.sent.first?.text == "Check the latency chart")
-    #expect(!composer.isVisible)
-}
-
 // MARK: - Share Extension Model
 
 @MainActor @Test func shareModelHandlesUnpairedPickSendAndFailure() async throws {
@@ -492,30 +367,14 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
     #expect(failing.deliveryFailed)
 }
 
-// MARK: - Alternate 3D Bird App Icons, Menu Bar & Push Endpoints
+// MARK: - Alternate 3D Bird App Icons & Push Endpoints
 
-@MainActor @Test func appIconsMenuBarAndPushWiring() async throws {
+@MainActor @Test func appIconsAndPushWiring() async throws {
     #expect(AppIconChoice.allCases == [.galah, .cockatoo, .budgie, .wren])
     #expect(AppIconChoice.galah.alternateIconName == nil)
     #expect(AppIconChoice.cockatoo.alternateIconName == "BirdsCockatoo")
     #expect(AppIconChoice.budgie.alternateIconName == "BirdsBudgie")
     #expect(AppIconChoice.wren.alternateIconName == "BirdsWren")
-
-    // macOS squircle icon generator produces a valid RGBA image of requested dimensions.
-    let srcCtx = try #require(CGContext(
-        data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    srcCtx.setFillColor(CGColor(red: 0.9, green: 0.4, blue: 0.5, alpha: 1))
-    srcCtx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
-    let src = try #require(srcCtx.makeImage())
-    let macIcon = try #require(AppIconChoice.macGridImage(from: src, side: 256))
-    #expect(macIcon.width == 256)
-    #expect(macIcon.height == 256)
-
-    // MenuBarGlance dot logic
-    #expect(!MenuBarGlance(recent: [], needsYou: false, unreachable: false).showsDot)
-    #expect(MenuBarGlance(recent: [], needsYou: true, unreachable: false).showsDot)
-    #expect(MenuBarGlance(recent: [], needsYou: false, unreachable: true).showsDot)
 
     // AppModel APNs registration, test push, and icon selection callback.
     let service = RecordingSurfaceService()
@@ -576,14 +435,14 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
     #expect(service.sent.first?.thread == "t-analyst")
 }
 
-// MARK: - macOS Still-Render Surface Verification
+// MARK: - Still renders of the widget, Live Activity and share views (drawn on the Mac test host)
 
 #if os(macOS)
     @MainActor
     private func renderSurface<V: View>(
         _ view: V, width: CGFloat, height: CGFloat, scheme: ColorScheme = .dark
     ) -> CGImage? {
-        let look = Look(palette: .cooee(scheme), mode: .modern, still: true)
+        let look = Look(palette: .cooee(scheme), still: true)
         let framed = view
             .environment(\.look, look)
             .environment(\.colorScheme, scheme)
@@ -594,24 +453,25 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
         return renderer.cgImage
     }
 
+    private func activity(_ kind: String, _ row: CachedGlanceRow, _ cache: GlanceCache) -> SurfaceActivity {
+        SurfaceActivity(
+            ActivityShown(
+                kind: kind, thread: row.thread, title: row.title, persona: row.persona, name: row.name,
+                line: row.line, since: row.since, tools: Int(row.tools ?? 0)),
+            personas: cache.personas, now: cache.glance.time)
+    }
+
     @MainActor @Test func wave9NativeSurfaceViewsRenderCleanly() async throws {
         let cache = Fixtures.sampleGlanceCache(now: 1_760_000_000_000)
         let glance = SurfaceGlance(cache, now: 1_760_000_000_000)
         let runningRow = try #require(cache.glance.running.first)
         let askRow = try #require(cache.glance.asks.first)
-        let runningActivity = SurfaceActivity(runningRow, asks: false, personas: cache.personas, now: cache.glance.time)
-        let askActivity = SurfaceActivity(askRow, asks: true, personas: cache.personas, now: cache.glance.time)
+        let runningActivity = activity("running", runningRow, cache)
+        let askActivity = activity("ask", askRow, cache)
 
         let service = RecordingSurfaceService()
         let app = AppModel(service: service)
         await app.refresh()
-
-        let islandModel = NotchIslandModel(serviceProvider: { service })
-        islandModel.updatePersonas([Fixtures.chief, Fixtures.analyst, Fixtures.researcher, Fixtures.planner, Fixtures.manager])
-        islandModel.apply(cache.glance)
-
-        let quickModel = app.makeQuickComposer()
-        quickModel.text = "Deploy staging after tests"
 
         let runtime = SurfaceRuntime()
         runtime.configure(
@@ -626,12 +486,6 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
         shareModel.load()
 
         for scheme in [ColorScheme.dark, ColorScheme.light] {
-            #expect(renderSurface(MenuBarIcon(dot: false), width: 24, height: 24, scheme: scheme) != nil)
-            #expect(renderSurface(MenuBarIcon(dot: true), width: 24, height: 24, scheme: scheme) != nil)
-            #expect(renderSurface(MenuBarPanel(MenuBarGlance(app: app)), width: 260, height: 280, scheme: scheme) != nil)
-            #expect(renderSurface(QuickComposerView(model: quickModel), width: 540, height: 180, scheme: scheme) != nil)
-            #expect(renderSurface(NotchIslandView(model: islandModel, notch: 180), width: 420, height: 320, scheme: scheme) != nil)
-            #expect(renderSurface(NotchIslandView(model: islandModel, notch: nil), width: 420, height: 320, scheme: scheme) != nil)
             #expect(renderSurface(LiveActivityCard(runningActivity), width: 360, height: 140, scheme: scheme) != nil)
             #expect(renderSurface(LiveActivityCard(askActivity), width: 360, height: 140, scheme: scheme) != nil)
             #expect(renderSurface(IslandExpanded(runningActivity), width: 360, height: 150, scheme: scheme) != nil)

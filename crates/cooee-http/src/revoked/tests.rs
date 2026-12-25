@@ -1,6 +1,6 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
-use cooee_core::{Device, Devices, pairing::Pairing};
+use cooee_core::{Device, Devices};
 use futures_util::{StreamExt, stream};
 use tokio::{sync::mpsc, time::timeout};
 
@@ -24,7 +24,7 @@ async fn an_event_after_a_removal_is_never_sent_even_before_the_next_sweep() {
     let dir = scratch("event");
     let cli = Devices::new(&dir);
     let device = paired(&cli);
-    let revoked = Revoked::new(Devices::new(&dir), Arc::new(Pairing::default()));
+    let revoked = Revoked::new(Devices::new(&dir));
     let (tx, rx) = mpsc::unbounded_channel();
     let events = stream::unfold(rx, |mut rx| async { rx.recv().await.map(|e| (e, rx)) });
     let mut open = Box::pin(revoked.until(device.clone(), events, Some("locked")));
@@ -42,7 +42,7 @@ async fn a_silent_stream_ends_when_another_process_removes_its_device_and_others
     let dir = scratch("silent");
     let cli = Devices::new(&dir);
     let (gone, kept) = (paired(&cli), paired(&cli));
-    let revoked = Revoked::watched(Devices::new(&dir), Arc::new(Pairing::default()));
+    let revoked = Revoked::watched(Devices::new(&dir));
     let mut ends = Box::pin(revoked.until(gone.clone(), stream::pending::<()>(), None));
     let mut stays = Box::pin(revoked.until(kept, stream::pending::<()>(), None));
     assert!(cli.remove(&gone.id).unwrap());
@@ -57,7 +57,7 @@ async fn a_stream_opened_as_its_device_is_removed_ends_at_once() {
     let dir = scratch("opening");
     let cli = Devices::new(&dir);
     let device = paired(&cli);
-    let revoked = Revoked::new(Devices::new(&dir), Arc::new(Pairing::default()));
+    let revoked = Revoked::new(Devices::new(&dir));
     assert!(cli.remove(&device.id).unwrap());
     revoked.sweep().unwrap();
     let mut open = Box::pin(revoked.until(device, stream::pending::<()>(), None));

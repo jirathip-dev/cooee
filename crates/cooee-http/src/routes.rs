@@ -20,7 +20,6 @@ mod skills;
 mod speech;
 pub(crate) mod status;
 mod storage;
-mod terminals;
 mod threads;
 
 use axum::Router;
@@ -49,6 +48,5 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(rooms::routes())
         .merge(status::routes())
         .merge(storage::routes())
-        .merge(terminals::routes())
         .merge(threads::routes())
 }

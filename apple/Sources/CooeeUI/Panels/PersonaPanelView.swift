@@ -1,5 +1,5 @@
 // Persona Panel (`docs/design`): full-height sheet on iPhone, toggleable 360-pt right column on Mac/iPad.
-// No Screen/Sites section (cut in #1037). Sections: Header (bird, name, model chip), Terminal preview (when running),
+// No Screen/Sites section (cut in #1037). Sections: Header (bird, name, model chip),
 // Routines (header + Add; empty shows no prose), Skills + library, Connectors strip, Rules link, pinned bottom bar.
 import CooeeFFI
 import SwiftUI
@@ -9,7 +9,6 @@ public struct PersonaPanelView: View {
     @Bindable var model: PersonaPanelModel
     let service: PanelService?
     let onNewChat: (PersonaDetail) -> Void
-    let onOpenTerminal: () -> Void
     let onOpenSignIns: () -> Void
     let onChanged: () -> Void
     var onClose: (() -> Void)?
@@ -27,7 +26,6 @@ public struct PersonaPanelView: View {
         model: PersonaPanelModel,
         service: PanelService?,
         onNewChat: @escaping (PersonaDetail) -> Void,
-        onOpenTerminal: @escaping () -> Void,
         onOpenSignIns: @escaping () -> Void,
         onChanged: @escaping () -> Void,
         onClose: (() -> Void)? = nil
@@ -35,7 +33,6 @@ public struct PersonaPanelView: View {
         self.model = model
         self.service = service
         self.onNewChat = onNewChat
-        self.onOpenTerminal = onOpenTerminal
         self.onOpenSignIns = onOpenSignIns
         self.onChanged = onChanged
         self.onClose = onClose
@@ -116,7 +113,6 @@ public struct PersonaPanelView: View {
         SettingsPage(maxWidth: 520) {
             if let panel = model.panel {
                 header(panel.persona)
-                if let shell = model.terminals.first { terminalPreview(shell) }
                 routinesSection(panel)
                 skillsSection(panel)
                 connectorsSection(panel.persona)
@@ -168,25 +164,6 @@ public struct PersonaPanelView: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func terminalPreview(_ shell: TerminalShellInfo) -> some View {
-        GroupCard("Terminal", trailing: "Open", trailingAction: onOpenTerminal) {
-            Button(action: onOpenTerminal) {
-                HStack(spacing: 10) {
-                    Image(systemName: "terminal")
-                        .foregroundStyle(look.palette.green)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(shell.name).ui(14, .semibold, look).foregroundStyle(look.palette.foreground)
-                        Text(shell.cmd).ui(12, .regular, look).foregroundStyle(look.palette.mute).lineLimit(1)
-                    }
-                    Spacer()
-                    BadgePill(text: shell.owner ? "shell" : "read-only", tone: shell.owner ? look.palette.green : look.palette.mute)
-                }
-                .padding(14)
-            }
-            .buttonStyle(.plain)
-        }
     }
 
     private func routinesSection(_ panel: PersonaPanelData) -> some View {

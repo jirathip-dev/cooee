@@ -13,7 +13,6 @@ mod secrets;
 mod signins;
 mod status;
 mod stream;
-mod terminals;
 mod threads;
 mod turns;
 mod upkeep;
@@ -49,10 +48,6 @@ pub use secrets::{SecretCall, SecretList, SecretValue};
 pub use signins::{AccountRef, LoginCode, LoginStart, SignIn, WARN_PCT};
 pub use status::{Health, Status};
 pub use stream::{Empty, StreamEvent, TextChunk};
-pub use terminals::{
-    TerminalInput, TerminalKeys, TerminalLine, TerminalNamed, TerminalResize, TerminalScreen,
-    TerminalShell, TerminalUpdate,
-};
 pub use threads::{Created, Pending, Slice};
 pub use turns::{Approve, File, Start, Tag};
 pub use upkeep::{ChiefAsk, Pruned, Timing};

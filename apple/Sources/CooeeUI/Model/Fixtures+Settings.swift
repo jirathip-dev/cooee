@@ -204,30 +204,6 @@ extension Fixtures {
             leaves: "", checked: nil, auth: "none", enabled: true, accounts: [],
             tools: ConnectorToolsInfo(read: [], write: [], never: []))
     }
-
-    public static func sampleTerminals() -> [TerminalShellInfo] {
-        [
-            TerminalShellInfo(name: "owner-1", owner: true, cmd: "/bin/zsh", state: "running"),
-            TerminalShellInfo(name: "coder · cooee", owner: false, cmd: "cargo test --workspace", state: "running"),
-        ]
-    }
-
-    public static func sampleTerminalLines(for name: String) -> [String] {
-        if name == "owner-1" {
-            return [
-                "alex@mac-studio ~/research/kestrel % ls -la",
-                "total 48",
-                "-rw-r--r--  1 alex  staff  14820 Apr 12 09:14 10q-kestrel.htm",
-                "-rw-r--r--  1 alex  staff   2310 Apr 12 09:20 check_revenue.py",
-                "alex@mac-studio ~/research/kestrel % ",
-            ]
-        }
-        return [
-            "   Compiling cooee-core v0.1.0",
-            "   Compiling cooee-server v0.1.0",
-            "test result: ok. 142 passed; 0 failed; 0 ignored",
-        ]
-    }
 }
 
 internal final class FixtureStore: @unchecked Sendable {
@@ -266,13 +242,7 @@ internal final class FixtureStore: @unchecked Sendable {
     var pairAsks: [PairAskInfo] = Fixtures.samplePairAsks()
     var passkeys: [PasskeyInfo] = Fixtures.samplePasskeys()
     var connectors: ConnectorsData = Fixtures.sampleConnectors()
-    var terminals: [TerminalShellInfo] = Fixtures.sampleTerminals()
-    var screens: [String: [String]] = [
-        "owner-1": Fixtures.sampleTerminalLines(for: "owner-1"),
-        "coder · cooee": Fixtures.sampleTerminalLines(for: "coder · cooee"),
-    ]
     var loginOutput: [String: String] = [:]
-    var terminalLocked = false
 
     @discardableResult
     func with<T>(_ body: (FixtureStore) throws -> T) rethrows -> T {

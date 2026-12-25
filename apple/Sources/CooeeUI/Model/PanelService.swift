@@ -1,4 +1,4 @@
-// Wave 7 service surface (Persona Panel, Agent Picker, Rules, Sign-ins, Devices, Connectors, Shed Terminal):
+// Wave 7 service surface (Persona Panel, Agent Picker, Rules, Sign-ins, Devices, Connectors):
 // `CooeeClient` conforms directly via UniFFI; `FixtureService` answers in-memory for demos, previews and tests.
 import CooeeFFI
 import Foundation
@@ -56,17 +56,6 @@ public protocol PanelService: ChatService {
     func connectorClient(name: String, id: String, secret: String?) async throws
     func connectorFlow(flow: String) async throws -> ConnectorFlowInfo
     func connectorSignout(name: String, account: String) async throws
-
-    // Shed Terminal
-    func unlockTerminal(assertion: Assertion) async throws
-    func terminals() async throws -> [TerminalShellInfo]
-    func newShell() async throws -> String
-    func terminalInput(name: String, text: String) async throws
-    func terminalKeys(name: String, keys: [String]) async throws
-    func terminalResize(name: String, cols: UInt16, rows: UInt16) async throws
-    func terminalClose(name: String) async throws
-    func terminalScreen(name: String) async throws -> TerminalScreenInfo
-    func watchTerminal(name: String, listener: TerminalListener) throws -> TerminalSubscription
 }
 
 extension CooeeClient: PanelService {}

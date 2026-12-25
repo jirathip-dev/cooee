@@ -72,9 +72,6 @@ public struct AgentPickerView: View {
             }
         }
         .background(Backdrop())
-        #if os(macOS)
-            .frame(minWidth: 560, minHeight: 420)
-        #endif
     }
 
     private var header: some View {
@@ -154,7 +151,7 @@ public struct AgentPickerView: View {
             .padding(.vertical, 9)
             .background(
                 selected ? look.palette.lead.opacity(look.palette.dark ? 0.2 : 0.12) : .clear,
-                in: RoundedRectangle(cornerRadius: look.radius(10)))
+                in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
     }

@@ -19,7 +19,7 @@ let package = Package(
                 .product(name: "CooeeFFI", package: "CooeeFFI"),
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
             ],
-            resources: [.copy("Sprites"), .copy("Haptics"), .copy("Portraits")],
+            resources: [.copy("Haptics"), .copy("Portraits")],
             swiftSettings: strict
         ),
         .testTarget(name: "CooeeUITests", dependencies: ["CooeeUI"], swiftSettings: strict),

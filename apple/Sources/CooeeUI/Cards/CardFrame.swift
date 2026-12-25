@@ -16,7 +16,7 @@ internal struct CardFrame<Content: View>: View {
             if !word.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                    Text(look.mode == .terminal ? "## \(word)" : word).ui(14, .semibold, look)
+                    Text(word).ui(14, .semibold, look)
                 }
                 .foregroundStyle(accent)
             }
@@ -28,13 +28,13 @@ internal struct CardFrame<Content: View>: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(look.cardFill, in: .rect(cornerRadius: look.radius(18)))
+        .background(look.palette.card, in: .rect(cornerRadius: 18))
         .overlay(alignment: .leading) {
             Rectangle().fill(accent).frame(width: 3).padding(.vertical, 18)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: look.radius(18))
-                .strokeBorder(look.mode == .scene ? look.cardEdge : look.palette.edge, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(look.palette.edge, lineWidth: 1)
         }
     }
 }
@@ -51,12 +51,12 @@ internal struct FilledButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if faceId { Image(systemName: "faceid") }
-                Text(look.mode == .terminal ? "[ \(label) ]" : label)
+                Text(label)
             }
             .ui(17, .semibold, look)
-            .foregroundStyle(look.mode == .terminal ? tint : Color.black.opacity(0.85))
+            .foregroundStyle(Color.black.opacity(0.85))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(look.mode == .terminal ? Color.clear : tint, in: .capsule)
+            .background(tint, in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -71,7 +71,7 @@ internal struct TextButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(look.mode == .terminal ? "[ \(label) ]" : label)
+            Text(label)
                 .ui(17, .regular, look).foregroundStyle(tint)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }

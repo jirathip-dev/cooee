@@ -55,7 +55,7 @@ internal struct AskCardView: View {
         case .run:
             Text("$ " + ask.detail).font(.system(size: 16, design: .monospaced)).foregroundStyle(p.foreground)
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.background.opacity(0.6), in: .rect(cornerRadius: look.radius(14)))
+                .background(p.background.opacity(0.6), in: .rect(cornerRadius: 14))
             meta
         case .config:
             ForEach(Array(ask.detail.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
@@ -72,7 +72,7 @@ internal struct AskCardView: View {
                 Image(systemName: "faceid").foregroundStyle(p.mute)
             }
             .padding(14)
-            .background(p.background.opacity(0.6), in: .rect(cornerRadius: look.radius(14)))
+            .background(p.background.opacity(0.6), in: .rect(cornerRadius: 14))
             Label("Sent to the app only, never to the agent", systemImage: "lock.fill")
                 .ui(14, .regular, look).foregroundStyle(p.mute)
         default:
@@ -101,7 +101,7 @@ internal struct AskCardView: View {
         }
         .ui(16, .regular, look)
         .padding(14)
-        .background(p.background.opacity(0.6), in: .rect(cornerRadius: look.radius(14)))
+        .background(p.background.opacity(0.6), in: .rect(cornerRadius: 14))
     }
 
     @ViewBuilder private var buttons: some View {

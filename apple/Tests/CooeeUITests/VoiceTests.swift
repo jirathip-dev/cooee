@@ -2696,7 +2696,7 @@ private actor PausingResetDetector: SpeechDetector {
     @MainActor @Test func voiceViewsRenderCleanlyInDarkAndLight() {
         let call = CallModel(audio: FakeCallAudio())
         for palette in [Palette.cooeeDark, Palette.cooeeLight] {
-            let look = Look(palette: palette, mode: .modern, still: true)
+            let look = Look(palette: palette, still: true)
             let screen = CallScreen(call: call, persona: Fixtures.analyst, title: "Kestrel")
                 .environment(\.look, look)
                 .frame(width: 420, height: 640)

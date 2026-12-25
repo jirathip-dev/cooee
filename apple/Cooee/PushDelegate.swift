@@ -1,21 +1,12 @@
-// APNs, UserNotifications, and ActivityKit token bridge for Cooee (iOS & macOS).
+// APNs, UserNotifications, and ActivityKit token bridge for Cooee.
+import ActivityKit
 import CooeeFFI
 import CooeeUI
 import Foundation
+import UIKit
 import UserNotifications
 
-#if os(iOS)
-    import ActivityKit
-    import UIKit
-    internal typealias PlatformApplicationDelegate = UIApplicationDelegate
-    internal typealias PlatformApplication = UIApplication
-#else
-    import AppKit
-    internal typealias PlatformApplicationDelegate = NSApplicationDelegate
-    internal typealias PlatformApplication = NSApplication
-#endif
-
-internal final class PushDelegate: NSObject, PlatformApplicationDelegate, UNUserNotificationCenterDelegate,
+internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate,
     @unchecked Sendable
 {
     @MainActor internal static weak var activeApp: AppModel?
@@ -43,9 +34,7 @@ internal final class PushDelegate: NSObject, PlatformApplicationDelegate, UNUser
                 }
             }
         }
-        #if os(iOS)
-            startActivityTokenObservers(app: app)
-        #endif
+        startActivityTokenObservers(app: app)
     }
 
     @MainActor internal static func requestAuthorization() async {
@@ -53,25 +42,19 @@ internal final class PushDelegate: NSObject, PlatformApplicationDelegate, UNUser
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         guard granted else { return }
         notificationsDisabled = false
-        PlatformApplication.shared.registerForRemoteNotifications()
+        UIApplication.shared.registerForRemoteNotifications()
     }
 
-    #if os(iOS)
-        internal func application(
-            _ application: UIApplication,
-            didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-        ) -> Bool {
-            setupNotifications()
-            return true
-        }
-    #else
-        internal func applicationDidFinishLaunching(_ notification: Notification) {
-            setupNotifications()
-        }
-    #endif
+    internal func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        setupNotifications()
+        return true
+    }
 
     internal func application(
-        _ application: PlatformApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+        _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in
@@ -85,7 +68,7 @@ internal final class PushDelegate: NSObject, PlatformApplicationDelegate, UNUser
     }
 
     internal func application(
-        _ application: PlatformApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
+        _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
         Task { @MainActor in
             Self.activeApp?.pushStatus = error.localizedDescription
@@ -152,35 +135,33 @@ internal final class PushDelegate: NSObject, PlatformApplicationDelegate, UNUser
             guard !Self.notificationsDisabled else { return }
             let settings = await center.notificationSettings()
             if settings.authorizationStatus == .authorized {
-                PlatformApplication.shared.registerForRemoteNotifications()
+                UIApplication.shared.registerForRemoteNotifications()
             }
         }
     }
 
-    #if os(iOS)
-        @MainActor private static var activityTasks: [Task<Void, Never>] = []
+    @MainActor private static var activityTasks: [Task<Void, Never>] = []
 
-        @MainActor private static func startActivityTokenObservers(app: AppModel) {
-            for task in activityTasks { task.cancel() }
-            activityTasks.removeAll()
-            activityTasks.append(Task { @MainActor [weak app] in
-                for await tokenData in Activity<CooeeActivity>.pushToStartTokenUpdates {
-                    let hex = tokenData.map { String(format: "%02x", $0) }.joined()
-                    await app?.registerActivity(token: hex, activity: nil)
-                }
-            })
-            activityTasks.append(Task { @MainActor [weak app] in
-                for await activity in Activity<CooeeActivity>.activityUpdates {
-                    let activityId = activity.id
-                    let updates = activity.pushTokenUpdates
-                    Self.activityTasks.append(Task { @MainActor [weak app] in
-                        for await tokenData in updates {
-                            let hex = tokenData.map { String(format: "%02x", $0) }.joined()
-                            await app?.registerActivity(token: hex, activity: activityId)
-                        }
-                    })
-                }
-            })
-        }
-    #endif
+    @MainActor private static func startActivityTokenObservers(app: AppModel) {
+        for task in activityTasks { task.cancel() }
+        activityTasks.removeAll()
+        activityTasks.append(Task { @MainActor [weak app] in
+            for await tokenData in Activity<CooeeActivity>.pushToStartTokenUpdates {
+                let hex = tokenData.map { String(format: "%02x", $0) }.joined()
+                await app?.registerActivity(token: hex, activity: nil)
+            }
+        })
+        activityTasks.append(Task { @MainActor [weak app] in
+            for await activity in Activity<CooeeActivity>.activityUpdates {
+                let activityId = activity.id
+                let updates = activity.pushTokenUpdates
+                Self.activityTasks.append(Task { @MainActor [weak app] in
+                    for await tokenData in updates {
+                        let hex = tokenData.map { String(format: "%02x", $0) }.joined()
+                        await app?.registerActivity(token: hex, activity: activityId)
+                    }
+                })
+            }
+        })
+    }
 }

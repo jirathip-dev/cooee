@@ -43,16 +43,12 @@ internal struct YouBubble: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
-            .background(bubble, in: .rect(cornerRadius: look.radius(22)))
+            .background(bubble, in: .rect(cornerRadius: 22))
         }
     }
 
     private var bubble: Color {
-        switch look.mode {
-        case .modern: (accent ?? look.palette.foreground).opacity(look.palette.dark ? 0.24 : 0.14)
-        case .terminal: look.palette.card
-        case .scene: look.cardFill
-        }
+        (accent ?? look.palette.foreground).opacity(look.palette.dark ? 0.24 : 0.14)
     }
 }
 

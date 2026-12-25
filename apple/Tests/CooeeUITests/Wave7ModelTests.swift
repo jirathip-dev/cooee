@@ -1,5 +1,4 @@
-// Unit tests for Wave 7 `@Observable` models: PersonaPanelModel, RulesModel, SettingsModel, PairingModel,
-// TerminalScreenState, TerminalKey, and TerminalModel.
+// Unit tests for Wave 7 `@Observable` models: PersonaPanelModel, RulesModel, SettingsModel, and PairingModel.
 import CooeeFFI
 import Foundation
 import Testing
@@ -238,83 +237,4 @@ private final class StubPairingTransport: PairingTransport, @unchecked Sendable 
     }
     await model.cancelWaiting()
     #expect(transport.cancelled == ["cl-1"])
-}
-
-@MainActor @Test func terminalScreenAppliesUpdatesRendersCursorAndGuardsReadOnlyShells() async {
-    var buf = TerminalScreenState()
-    buf.apply(TerminalUpdateInfo(
-        full: true, rows: 3, cols: 40, cursorRow: 1, cursorCol: 4,
-        lines: [
-            TerminalLineInfo(row: 0, text: "$ ls"),
-            TerminalLineInfo(row: 1, text: "$ ec"),
-        ]))
-    #expect(buf.renderedLine(at: 0, showCursor: true) == "$ ls")
-    #expect(buf.renderedLine(at: 1, showCursor: true) == "$ ec▍")
-    #expect(buf.renderedLine(at: 1, showCursor: false) == "$ ec")
-
-    // Incremental single-row update preserves row 0.
-    buf.apply(TerminalUpdateInfo(
-        full: false, rows: 3, cols: 40, cursorRow: 1, cursorCol: 6,
-        lines: [TerminalLineInfo(row: 1, text: "$ echo")]))
-    #expect(buf.lines[0] == "$ ls" && buf.renderedLine(at: 1, showCursor: true) == "$ echo▍")
-    #expect(TerminalKey.escape.rawValue == "esc")
-    #expect(TerminalKey.backspace.rawValue == "backspace")
-    #expect(TerminalKey.enter.rawValue == "enter")
-    #expect(TerminalKey.ctrl("C") == "ctrl+c")
-
-    // TerminalModel switches between owner and read-only agent shells and starts new shells.
-    let service = FixtureService()
-    let term = TerminalModel(service: service)
-    await term.load()
-    #expect(term.shells.count == 2 && term.selected == "owner-1" && !term.isReadOnly)
-    await term.select("coder · cooee")
-    #expect(term.isReadOnly)
-    await term.newShell()
-    #expect(term.selected == "owner-3" && !term.isReadOnly)
-    await term.closeShell("owner-3")
-    #expect(!term.shells.contains { $0.name == "owner-3" })
-}
-
-@MainActor @Test func terminalModelLocksOn403AndUnlocksThroughUnlockTerminal() async {
-    let service = FixtureService()
-    service.store.with { $0.terminalLocked = true }
-    let term = TerminalModel(service: service)
-
-    await term.load()
-    #expect(term.locked)
-    #expect(term.shells.isEmpty)
-
-    await term.unlock()
-    #expect(!term.locked)
-    #expect(term.shells.count == 2)
-
-    // Mid-session idle lock (403 on input) transitions back to locked cleanly.
-    service.store.with { $0.terminalLocked = true }
-    await term.sendText("ls")
-    #expect(term.locked)
-}
-
-@MainActor @Test func aSupersededTerminalWatchCannotLockOrDrawOverTheCurrentShell() async {
-    let service = FixtureService()
-    let term = TerminalModel(service: service)
-    await term.load()
-    let stale = term.watch
-    await term.select("coder · cooee")
-    #expect(term.watch != stale)
-    let shown = term.screen
-
-    // Late events from the replaced watch are dropped: no redraw, no lock, no detach.
-    let frame = TerminalUpdateInfo(
-        full: true, rows: 2, cols: 10, cursorRow: 0, cursorCol: 0,
-        lines: [TerminalLineInfo(row: 0, text: "stale")])
-    #expect(!term.hear(.update(frame), watch: stale))
-    #expect(!term.hear(.closed(FfiError.Http(status: 401, text: "")), watch: stale))
-    #expect(term.screen == shown && !term.locked && term.problem == nil)
-
-    // The current watch's 401 still locks the terminal.
-    let current = term.watch
-    #expect(term.hear(.update(frame), watch: current))
-    #expect(term.screen.lines.first == "stale")
-    #expect(!term.hear(.closed(FfiError.Http(status: 401, text: "")), watch: current))
-    #expect(term.locked)
 }

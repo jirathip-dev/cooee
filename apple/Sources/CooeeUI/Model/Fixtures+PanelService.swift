@@ -1,4 +1,4 @@
-// `PanelService` conformance for `FixtureService` (Persona Panel, Rules, Settings, Connectors, Terminal).
+// `PanelService` conformance for `FixtureService` (Persona Panel, Rules, Settings, Connectors).
 import CooeeFFI
 import Foundation
 
@@ -259,66 +259,5 @@ extension FixtureService: PanelService {
                 s.connectors.connectors[idx].accounts.removeAll { $0.name == account }
             }
         }
-    }
-
-    private func requireUnlocked() throws {
-        if store.with({ $0.terminalLocked }) {
-            throw FfiError.Http(status: 403, text: "Unlock with the passkey first.")
-        }
-    }
-
-    public func unlockTerminal(assertion: Assertion) async throws { store.with { $0.terminalLocked = false } }
-
-    public func terminals() async throws -> [TerminalShellInfo] {
-        try requireUnlocked()
-        return store.with { $0.terminals }
-    }
-
-    public func newShell() async throws -> String {
-        try requireUnlocked()
-        return store.with { s in
-            let name = "owner-\(s.terminals.count + 1)"
-            s.terminals.insert(TerminalShellInfo(name: name, owner: true, cmd: "/bin/zsh", state: "running"), at: 0)
-            s.screens[name] = ["alex@mac-studio ~ % "]
-            return name
-        }
-    }
-
-    public func terminalInput(name: String, text: String) async throws {
-        try requireUnlocked()
-        store.with { s in
-            var lines = s.screens[name] ?? ["alex@mac-studio ~ % "]
-            lines.append((lines.popLast() ?? "") + text)
-            s.screens[name] = lines
-        }
-    }
-
-    public func terminalKeys(name: String, keys: [String]) async throws {
-        try requireUnlocked()
-        store.with { s in
-            var lines = s.screens[name] ?? ["alex@mac-studio ~ % "]
-            if keys.contains("enter") { lines.append("alex@mac-studio ~ % ") }
-            s.screens[name] = lines
-        }
-    }
-
-    public func terminalResize(name: String, cols: UInt16, rows: UInt16) async throws { try requireUnlocked() }
-
-    public func terminalClose(name: String) async throws {
-        try requireUnlocked()
-        store.with { s in
-            s.terminals.removeAll { $0.name == name }
-            s.screens.removeValue(forKey: name)
-        }
-    }
-
-    public func terminalScreen(name: String) async throws -> TerminalScreenInfo {
-        try requireUnlocked()
-        return store.with { TerminalScreenInfo(lines: $0.screens[name] ?? []) }
-    }
-
-    public func watchTerminal(name: String, listener: TerminalListener) throws -> TerminalSubscription {
-        try requireUnlocked()
-        throw Unavailable()
     }
 }

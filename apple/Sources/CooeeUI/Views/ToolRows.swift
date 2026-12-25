@@ -43,9 +43,7 @@ internal struct ToolRowView: View {
     var body: some View {
         HStack(spacing: 10) {
             icon
-            if look.mode == .terminal {
-                Text(line.kind.ascii).ui(14, .semibold, look).foregroundStyle(look.palette.lead)
-            } else if !line.kind.word.isEmpty {
+            if !line.kind.word.isEmpty {
                 Text(line.kind.word).ui(15, .semibold, look).foregroundStyle(look.palette.foreground)
             }
             subject
@@ -54,78 +52,48 @@ internal struct ToolRowView: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 40)
-        .background(fill, in: .rect(cornerRadius: look.radius(10)))
+        .background(fill, in: .rect(cornerRadius: 10))
         .overlay {
-            RoundedRectangle(cornerRadius: look.radius(10))
-                .strokeBorder(failed ? look.palette.red : edge, lineWidth: failed || look.mode != .modern ? 1 : 0)
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(look.palette.red, lineWidth: failed ? 1 : 0)
         }
         .accessibilityElement(children: .combine)
     }
 
     private var fill: Color {
-        failed ? look.palette.red.opacity(0.12) : (look.mode == .scene ? look.cardFill : look.palette.card)
+        failed ? look.palette.red.opacity(0.12) : look.palette.card
     }
 
-    private var edge: Color { look.mode == .scene ? look.cardEdge : look.palette.edge }
-
-    @ViewBuilder private var icon: some View {
-        switch look.mode {
-        case .terminal: EmptyView()
-        case .scene:
-            SpriteImage(name: line.status.sprite ?? line.kind.sprite).frame(width: 22, height: 16)
-        case .modern:
-            Image(systemName: line.kind.symbol).font(.system(size: 14, weight: .medium))
-                .foregroundStyle(look.palette.lead).frame(width: 20)
-        }
+    private var icon: some View {
+        Image(systemName: line.kind.symbol).font(.system(size: 14, weight: .medium))
+            .foregroundStyle(look.palette.lead).frame(width: 20)
     }
 
     @ViewBuilder private var subject: some View {
         let plain = line.kind == .other
-        let text = look.mode == .terminal && line.kind == .run ? "$ " + line.subject : line.subject
-        Text(text)
-            .font(.system(size: 14.5, design: plain ? look.design : .monospaced))
+        Text(line.subject)
+            .font(.system(size: 14.5, design: plain ? .default : .monospaced))
             .foregroundStyle(plain ? look.palette.foreground : look.palette.mute)
             .lineLimit(1)
             .truncationMode([.read, .edit, .search].contains(line.kind) ? .head : .tail)
     }
 
     @ViewBuilder private var state: some View {
-        switch (line.status, look.mode) {
-        case (.running, .terminal): Text("[…]").ui(14, .regular, look).foregroundStyle(look.palette.cyan)
-        case (.done, .terminal): Text("[ok]").ui(14, .regular, look).foregroundStyle(look.palette.green)
-        case (.failed, .terminal): Text("[failed]").ui(14, .regular, look).foregroundStyle(look.palette.red)
-        case (.running, _):
+        switch line.status {
+        case .running:
             HStack(spacing: 6) {
                 Text("running").ui(14, .medium, look).foregroundStyle(look.palette.cyan)
                 Circle().strokeBorder(look.palette.cyan, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
                     .frame(width: 16, height: 16)
             }
-        case (.done, _):
+        case .done:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, look.palette.green)
                 .accessibilityLabel("done")
-        case (.failed, _):
+        case .failed:
             HStack(spacing: 6) {
                 Text("failed").ui(14, .medium, look).foregroundStyle(look.palette.red)
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.white, look.palette.red)
             }
         }
-    }
-}
-
-/// One of the farm's row sprites (`assets/sprites/`), drawn pixel-sharp.
-internal struct SpriteImage: View {
-    let name: String
-
-    var body: some View {
-        if let url = Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Sprites"),
-            let image = Self.load(url)
-        {
-            Image(decorative: image, scale: 1).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
-        }
-    }
-
-    private static func load(_ url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 }

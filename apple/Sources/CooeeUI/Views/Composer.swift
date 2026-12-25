@@ -281,7 +281,7 @@ internal struct SlashList: View {
                 if index < commands.count - 1 { Divider().overlay(look.palette.edge) }
             }
         }
-        .clipShape(.rect(cornerRadius: look.radius(22)))
+        .clipShape(.rect(cornerRadius: 22))
         .surface(look, radius: 22)
     }
 

@@ -298,9 +298,9 @@ final class FakeService: ChatService, @unchecked Sendable {
     #expect(demo.sessions.rows.count == 5)
 
     let live = AppModel.launch(
-        arguments: ["-look", "terminal"], environment: ["COOEE_SERVER": "http://127.0.0.1:4747"],
+        arguments: [], environment: ["COOEE_SERVER": "http://127.0.0.1:4747"],
         savedURL: nil, savedToken: nil, device: "Mac")
-    #expect(live.isPaired && live.problem == nil && live.mode == .terminal)
+    #expect(live.isPaired && live.problem == nil)
 }
 
 @Test func slashCommandParserRecognisesModelAndStopWithoutHijackingOrdinaryText() {

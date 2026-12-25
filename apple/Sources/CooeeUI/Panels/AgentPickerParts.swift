@@ -58,7 +58,7 @@ internal struct AgentGapBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(gaps.enumerated()), id: \.offset) { _, gap in
                     HStack(alignment: .top, spacing: 8) {
-                        Text(look.mode == .terminal ? "!" : "⚠")
+                        Text("⚠")
                             .ui(13, .bold, look)
                             .foregroundStyle(look.palette.amber)
                         Text(gap.words)
@@ -71,7 +71,7 @@ internal struct AgentGapBanner: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 look.palette.amber.opacity(look.palette.dark ? 0.14 : 0.10),
-                in: RoundedRectangle(cornerRadius: look.radius(12)))
+                in: RoundedRectangle(cornerRadius: 12))
         }
     }
 }

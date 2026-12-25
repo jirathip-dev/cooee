@@ -121,9 +121,9 @@ public struct SignInsView: View {
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: look.radius(3))
+                    RoundedRectangle(cornerRadius: 3)
                         .fill(look.palette.line)
-                    RoundedRectangle(cornerRadius: look.radius(3))
+                    RoundedRectangle(cornerRadius: 3)
                         .fill(fill)
                         .frame(width: geo.size.width * CGFloat(pct) / 100)
                 }
@@ -143,7 +143,7 @@ public struct SignInsView: View {
                         .foregroundStyle(Color.hex(0x30d158))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(Color.hex(0x0b0e0c), in: RoundedRectangle(cornerRadius: look.radius(10)))
+                        .background(Color.hex(0x0b0e0c), in: RoundedRectangle(cornerRadius: 10))
                     if !screen.links.isEmpty {
                         ForEach(screen.links, id: \.self) { raw in
                             if let url = URL(string: raw) {

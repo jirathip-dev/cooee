@@ -21,9 +21,6 @@ pub use passkey::{b64, signed};
 /// How long a passkey challenge holds, in milliseconds.
 pub const CHALLENGE_TTL: u64 = 5 * 60 * 1000;
 
-/// How long a device's Shed Terminal passkey unlock stays open without a call, in milliseconds (10 minutes).
-pub const TERMINAL_IDLE: u64 = 10 * 60 * 1000;
-
 /// The open passkey challenges kept for each of paired devices and unpaired callers.
 pub const CHALLENGES: usize = 32;
 
@@ -154,13 +151,12 @@ pub enum Tried {
     Limited { wait: u64 },
 }
 
-/// The server's pairing state between requests: each address's recent wrong codes and requests to pair, the open passkey challenges, and each paired device's in-memory Shed Terminal unlock.
+/// The server's pairing state between requests: each address's recent wrong codes and requests to pair and the open passkey challenges.
 #[derive(Debug, Default)]
 pub struct Pairing {
     misses: Mutex<HashMap<String, Vec<u64>>>,
     asks: Mutex<HashMap<String, Vec<u64>>>,
     challenges: Mutex<Vec<(String, u64, bool)>>,
-    unlocks: Mutex<HashMap<String, u64>>,
 }
 
 impl Pairing {

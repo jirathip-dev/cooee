@@ -56,26 +56,6 @@ public enum AppIconChoice: String, CaseIterable, Codable, Identifiable, Sendable
     public func save(to defaults: UserDefaults = .standard) {
         defaults.set(rawValue, forKey: Self.defaultsKey)
     }
-
-    /// Renders a square artwork image onto Apple's macOS 1024px squircle icon grid with drop shadow.
-    public static func macGridImage(from art: CGImage, side: Int = 1024) -> CGImage? {
-        guard side > 0 else { return nil }
-        let scale = CGFloat(side) / 1024
-        let context = CGContext(
-            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        guard let context else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        let body = CGRect(x: 100, y: 100, width: 824, height: 824)
-        context.setShadow(
-            offset: CGSize(width: 0, height: -10 * scale), blur: 20 * scale, color: CGColor(gray: 0, alpha: 0.3))
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
-        context.addPath(RoundedRectangle(cornerRadius: 185.4, style: .continuous).path(in: body).cgPath)
-        context.clip()
-        context.draw(art, in: body)
-        context.endTransparencyLayer()
-        return context.makeImage()
-    }
 }
 
 /// Preview tile for an `AppIconChoice`: uses the high-res `Assets.xcassets` preview when present,

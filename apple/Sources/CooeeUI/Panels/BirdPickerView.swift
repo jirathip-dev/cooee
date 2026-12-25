@@ -33,7 +33,7 @@ internal struct BirdPickerView: View {
                             .foregroundStyle(bird.colorway == cw ? .white : look.palette.foreground)
                             .frame(width: 30, height: 30)
                             .background(
-                                bird.colorway == cw ? look.palette.lead : look.cardFill,
+                                bird.colorway == cw ? look.palette.lead : look.palette.card,
                                 in: Circle())
                     }
                     .buttonStyle(.plain)
@@ -59,7 +59,7 @@ internal struct BirdPickerView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .background(active ? look.palette.lead.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: look.radius(10)))
+            .background(active ? look.palette.lead.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
     }
