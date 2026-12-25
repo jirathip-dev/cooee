@@ -3,6 +3,7 @@ pub(crate) mod jobs;
 mod markdown;
 pub(crate) mod parts;
 pub(crate) mod portrait;
+pub(crate) mod sheet;
 
 use cooee_proto::Clock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -71,6 +72,7 @@ pub struct Desk {
     pub(crate) chat: ChatPane,
     pub(crate) groups: Groups,
     pub(crate) parts: parts::Parts,
+    sheet: Option<Box<dyn sheet::Sheet>>,
     pub(crate) files: FilesPane,
     pub(crate) settings: settings::SettingsState,
     pub(crate) updater: update::UpdaterUi,
@@ -118,6 +120,7 @@ impl Desk {
             chat: ChatPane::default(),
             groups: Groups::default(),
             parts: parts::Parts::default(),
+            sheet: None,
             files: FilesPane::default(),
             settings: settings::SettingsState::default(),
             updater: update::UpdaterUi::default(),
@@ -261,5 +264,6 @@ impl Render for Desk {
             .children(file)
             .children(self.chat_menu(cx))
             .children(self.group_layers(cx))
+            .children(self.sheet_view(cx))
     }
 }

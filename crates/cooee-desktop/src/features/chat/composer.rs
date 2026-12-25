@@ -197,7 +197,7 @@ impl Desk {
         if self.link.is_none() {
             return self.connect_key(event, cx);
         }
-        if self.new_group_key(event, cx) {
+        if self.sheet_key(event, cx) {
             return;
         }
         if let Some(field) = self.chat.fields.active.clone() {

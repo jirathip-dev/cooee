@@ -43,9 +43,26 @@ Both apps are split by feature, and a feature has the same name in each: `crates
 | `shared/` · `Shared/` | What several features use: theme, markdown, birds. It knows nothing of a feature or the window |
 | `app/` · `App/` | The window or root view, the open server, and moving between features |
 
-A feature owns its state, and the window only holds one value of it: `Desk` has `home: HomePane` and `chat: ChatPane`;
+A feature owns its state, and the window only holds one value of it: `Desk` has `home: HomePane`, `chat: ChatPane` and `parts`;
 `AppModel` has `push: PushModel` and `settings`, which holds a model each for sign-ins, devices and connectors. On iPhone
 a feature also declares the server calls it makes, in `<Name>Service.swift`; `App/PanelService.swift` lists them.
+
+### Adding to a feature
+
+Most new parts touch the feature's own folder and one line of a list. If a change needs more than that outside its
+folder, say so in the PR.
+
+| To add | Mac | iPhone and iPad |
+| --- | --- | --- |
+| A part of the bot panel | A `<name>_section` that takes the panel's data, listed in `features/bot/panel.rs` | A `<Name>Section` view with its own sheet, listed in `Features/Bot/PersonaPanelView.swift` |
+| A call the panel makes | `Desk::change_bot`: it reloads the panel after, and shows a failure in it | `PersonaPanelModel+<Name>.swift` in the feature's folder |
+| A Settings page | A `static PAGE: Page` in the feature, listed in `PAGES` in `features/settings.rs` | A `<Name>Page` view, a case in `SettingsSection.swift` and a line in `SettingsView.swift` |
+| A sheet | A type that implements `app::sheet::Sheet`, opened with `Desk::open_sheet`. `features/groups/create.rs` is the example | `.sheet` on the view that opens it |
+| State from the server | A type in the feature, with one field in `app/parts.rs`. Leaving a server clears it | A model in the feature, held by `SettingsModel` or `AppModel` |
+| Cards, rows, small buttons, choices | `shared/card.rs` | `Shared/Controls/` |
+
+On the Mac, `Desk::call` shows a failure in the window's error line; `Desk::call_handled` lets the feature handle it. An
+answer from a server the owner has left is dropped.
 
 State and rules that need no window go in a file without GPUI or SwiftUI, so their tests run anywhere.
 

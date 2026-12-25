@@ -103,7 +103,7 @@ impl Desk {
             let rule = div().h(px(1.)).mx(px(11.)).my(px(5.));
             lines.push(rule.bg(color(self.palette.line)).into_any_element());
             lines.push(self.menu_line("New group".to_owned(), cx, |desk, _| {
-                desk.groups.new = Some(NewGroup::default());
+                desk.open_sheet(NewGroup::default());
             }));
         }
         lines

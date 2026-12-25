@@ -118,3 +118,32 @@ pub(crate) fn segment(label: &'static str, on: bool, p: Palette) -> Stateful<Div
         .when(on, |d| d.bg(color(p.background)).shadow(vec![shadow]))
         .child(label.into_any_element())
 }
+
+#[must_use]
+pub(crate) fn caption(text: impl Into<SharedString>, p: Palette) -> Div {
+    div()
+        .mb(px(5.))
+        .flex_none()
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(color(p.mute))
+        .child(text.into())
+}
+
+#[must_use]
+pub(crate) fn typing(text: &str, hint: &'static str, active: bool, p: Palette) -> Div {
+    let caret = if active { "▏" } else { "" };
+    let field = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .px(px(13.))
+        .py(px(10.))
+        .rounded(px(12.))
+        .bg(color(p.card));
+    if text.is_empty() {
+        let hint = div().text_color(color(p.mute)).child(hint);
+        return field.child(div().child(caret).w(px(3.))).child(hint);
+    }
+    field.child(div().min_w_0().truncate().child(format!("{text}{caret}")))
+}

@@ -11,7 +11,6 @@ pub(crate) use mention::{Naming, bold};
 use gpui::{AnyElement, Context};
 
 use crate::app::Desk;
-use crate::features::groups::create::NewGroup;
 use crate::features::groups::menu::GroupMenu;
 use crate::features::groups::order::SeatOrder;
 use crate::features::home::state::Row;
@@ -23,7 +22,6 @@ const MOST: usize = 5;
 pub(crate) struct Groups {
     pub(crate) naming: Naming,
     menu: Option<GroupMenu>,
-    new: Option<NewGroup>,
     order: Option<SeatOrder>,
     problem: Option<String>,
 }
@@ -55,7 +53,7 @@ impl Desk {
     }
 
     pub(crate) fn group_layers(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let layers = [self.new_group(cx), self.group_menu(cx), self.dragging(cx)];
+        let layers = [self.group_menu(cx), self.dragging(cx)];
         layers.into_iter().flatten().collect()
     }
 }

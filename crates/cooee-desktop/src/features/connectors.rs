@@ -5,6 +5,13 @@ use crate::app::Desk;
 use crate::features::settings::Page;
 use crate::shared::card::{boxed, head, line, link, quiet};
 
+pub(crate) static PAGE: Page = Page {
+    name: "Connectors",
+    glyph: "plug",
+    load: Desk::load_connectors,
+    view: Desk::connectors_page,
+};
+
 #[derive(Default)]
 pub(crate) struct Connectors {
     rows: Vec<ConnectorInfo>,
@@ -27,7 +34,7 @@ fn state(row: &ConnectorInfo) -> &'static str {
 }
 
 impl Desk {
-    pub(crate) fn load_connectors(&self, cx: &mut Context<Self>) {
+    fn load_connectors(&self, cx: &mut Context<Self>) {
         self.call(
             cx,
             async |c| c.connectors().await,
@@ -35,7 +42,7 @@ impl Desk {
         );
     }
 
-    pub(crate) fn connectors_page(&self, _: &mut Context<Self>) -> Div {
+    fn connectors_page(&self, _: &mut Context<Self>) -> Div {
         let p = self.palette;
         let rows = &self.parts.connectors.rows;
         let list = if rows.is_empty() {
@@ -68,7 +75,7 @@ impl Desk {
         };
         let manage =
             link("manage-connectors", "Manage", p).on_click(cx.listener(|desk, _, _, cx| {
-                desk.show_settings(Page::Connectors, cx);
+                desk.show_settings(&PAGE, cx);
             }));
         let list = if picks.is_empty() {
             quiet("None yet.", p)

@@ -2,7 +2,15 @@ use cooee_ffi::models::{AccountState, SignInRow};
 use gpui::{Context, Div, ParentElement, StatefulInteractiveElement, Styled, div, px};
 
 use crate::app::Desk;
+use crate::features::settings::Page;
 use crate::shared::card::{boxed, head, line, link, quiet};
+
+pub(crate) static PAGE: Page = Page {
+    name: "Sign-ins",
+    glyph: "key",
+    load: Desk::load_signins,
+    view: Desk::signins_page,
+};
 
 #[derive(Default)]
 pub(crate) struct SignIns {
@@ -19,7 +27,7 @@ const fn said(state: AccountState) -> &'static str {
 }
 
 impl Desk {
-    pub(crate) fn load_signins(&self, cx: &mut Context<Self>) {
+    fn load_signins(&self, cx: &mut Context<Self>) {
         self.call(
             cx,
             async |c| c.signins().await,
@@ -27,7 +35,7 @@ impl Desk {
         );
     }
 
-    pub(crate) fn signins_page(&self, cx: &mut Context<Self>) -> Div {
+    fn signins_page(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let check =
             link("check-signins", "Check again", p).on_click(cx.listener(|desk, _, _, cx| {

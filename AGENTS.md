@@ -30,8 +30,21 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+iPhone and iPad, on a Mac. The Gatekeeper check has no Swift gate, so run these yourself for a change under `apple/` or
+`crates/cooee-ffi`:
+
+```bash
+bash scripts/build-apple-ffi.sh --platforms macos,ios-sim   # after any change the apps see in cooee-ffi
+cd apple && swift test
+xcodebuild -project Cooee.xcodeproj -scheme Cooee -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+```
+
+To see a screen with sample data, start the app in the simulator with `-fixtures`. Add `-chat <id>`, `-panel` or
+`-settings <page>` to open one.
+
 ## Rules
 
 - Where code goes: [Features](docs/architecture.md#features). One folder for each feature, with the same name in both apps.
+- How to add a panel part, a Settings page or a sheet: [Adding to a feature](docs/architecture.md#adding-to-a-feature).
 - Invariants: `.drover/rules.md` and `.drover/arch.toml`.
 - Never reintroduce `blocks`, `BlocksUI`, `ComposableArchitecture`, or handwritten Swift Metal `PlushKit`.

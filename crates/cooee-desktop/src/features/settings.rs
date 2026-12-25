@@ -5,31 +5,37 @@ use gpui::{
 };
 
 use crate::app::Desk;
+use crate::features::{connectors, devices, look, signins};
 use crate::shared::icons::icon;
 use crate::shared::style::{color, round};
 
-#[derive(Debug, Default)]
-pub struct SettingsState {
-    pub open: bool,
-    page: Page,
+pub(crate) struct Page {
+    pub(crate) name: &'static str,
+    pub(crate) glyph: &'static str,
+    pub(crate) load: fn(&Desk, &mut Context<Desk>),
+    pub(crate) view: fn(&Desk, &mut Context<Desk>) -> Div,
 }
 
-/// A page of Settings, in the order the sidebar lists them.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Page {
-    #[default]
-    SignIns,
-    Connectors,
-    Devices,
-    Look,
-}
-
-const PAGES: [(Page, &str, &str); 4] = [
-    (Page::SignIns, "key", "Sign-ins"),
-    (Page::Connectors, "plug", "Connectors"),
-    (Page::Devices, "phone", "Devices"),
-    (Page::Look, "spark", "Look and sound"),
+static PAGES: &[&Page] = &[
+    &signins::PAGE,
+    &connectors::PAGE,
+    &devices::PAGE,
+    &look::PAGE,
 ];
+
+pub(crate) struct SettingsState {
+    pub(crate) open: bool,
+    page: &'static Page,
+}
+
+impl Default for SettingsState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            page: &signins::PAGE,
+        }
+    }
+}
 
 impl Desk {
     pub(crate) fn toggle_settings(&mut self, cx: &mut Context<Self>) {
@@ -41,26 +47,12 @@ impl Desk {
         cx.notify();
     }
 
-    pub(crate) fn show_settings(&mut self, page: Page, cx: &mut Context<Self>) {
+    pub(crate) fn show_settings(&mut self, page: &'static Page, cx: &mut Context<Self>) {
         self.dismiss_search(cx);
         self.error = None;
         self.settings = SettingsState { open: true, page };
-        match page {
-            Page::SignIns => self.load_signins(cx),
-            Page::Connectors => self.load_connectors(cx),
-            Page::Devices => self.load_devices(cx),
-            Page::Look => {}
-        }
+        (page.load)(self, cx);
         cx.notify();
-    }
-
-    fn settings_page(&self, cx: &mut Context<Self>) -> Div {
-        match self.settings.page {
-            Page::SignIns => self.signins_page(cx),
-            Page::Connectors => self.connectors_page(cx),
-            Page::Devices => self.devices_page(cx),
-            Page::Look => self.look_page(cx),
-        }
     }
 
     pub(crate) fn settings_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
@@ -88,8 +80,9 @@ impl Desk {
             .pr(px(12.))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
             .child(back);
-        let pages = PAGES.map(|(page, glyph, name)| {
-            let on = page == self.settings.page;
+        let pages = PAGES.iter().map(|&page| {
+            let (name, glyph) = (page.name, page.glyph);
+            let on = std::ptr::eq(page, self.settings.page);
             div()
                 .id(name)
                 .flex()
@@ -121,13 +114,12 @@ impl Desk {
     }
 
     pub(crate) fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
-        let page = PAGES.iter().find(|(page, ..)| *page == self.settings.page);
-        let name = page.map_or("", |(_, _, name)| *name);
+        let page = self.settings.page;
         let title = div()
             .text_size(px(22.))
             .line_height(px(31.))
             .font_weight(FontWeight::BOLD)
-            .child(name);
+            .child(page.name);
         div()
             .id("settings-page")
             .flex_1()
@@ -143,7 +135,7 @@ impl Desk {
             .line_height(px(21.))
             .child(title)
             .children(self.error_line())
-            .child(self.settings_page(cx))
+            .child((page.view)(self, cx))
             .into_any_element()
     }
 }

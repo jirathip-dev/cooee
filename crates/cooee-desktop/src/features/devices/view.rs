@@ -12,7 +12,7 @@ use crate::features::chat::approve::{prove_passkey, register_device_passkey};
 use crate::shared::card::{boxed, head, line, link, quiet, small};
 
 impl Desk {
-    pub(crate) fn load_devices(&self, cx: &mut Context<Self>) {
+    pub(super) fn load_devices(&self, cx: &mut Context<Self>) {
         self.call(
             cx,
             async |c| {
@@ -44,7 +44,7 @@ impl Desk {
             }))
     }
 
-    pub(crate) fn devices_page(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn devices_page(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let devices = &self.parts.devices;
         let asks: Vec<_> = devices.asks.iter().map(|a| self.pair_ask(a, cx)).collect();

@@ -40,6 +40,7 @@ impl Desk {
         self.chat = ChatPane::default();
         self.groups = Groups::default();
         self.parts = Parts::default();
+        self.sheet = None;
         self.files.open = None;
         self.settings.open = false;
     }
