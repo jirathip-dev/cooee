@@ -16,7 +16,11 @@ use crate::shared::style::{color, round};
 
 type Line = fn(&Desk, &PersonaPanelData, &mut Context<Desk>) -> Div;
 
-static OWN: &[Line] = &[Desk::rules_line, Desk::memory_line];
+#[rustfmt::skip]
+static OWN: &[Line] = &[
+    Desk::rules_line,
+    Desk::memory_line,
+];
 
 #[derive(Default)]
 pub(crate) struct BotPanel {

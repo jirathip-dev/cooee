@@ -56,6 +56,9 @@ older names: `personas.rs` for a bot, `rooms.rs` for groups and `surfaces.rs` fo
 Most new parts touch the feature's own folder and one line of a list. If a change needs more than that outside its
 folder, say so in the PR.
 
+Shared lists have one entry on each line, so two features added at the same time merge cleanly. Put a new entry where the
+design or the alphabet says, not always at the end.
+
 | To add | Mac | iPhone and iPad |
 | --- | --- | --- |
 | A part of the bot panel | A `<name>_section` that takes the panel's data, listed in `features/bot/panel.rs`. A single line goes in `OWN` there | A `<Name>Section` view with its own sheet, listed in `Features/Bot/PersonaPanelView.swift`. If it keeps state, a `<Name>Model` held by `PersonaPanelModel`, which fills it in `show`. `Features/Routines` is the example |

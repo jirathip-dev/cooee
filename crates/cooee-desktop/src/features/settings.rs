@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use crate::app::Desk;
-use crate::features::{connectors, devices, look, signins};
+use crate::features;
 use crate::shared::icons::icon;
 use crate::shared::style::{color, round};
 
@@ -17,10 +17,10 @@ pub(crate) struct Page {
 }
 
 static PAGES: &[&Page] = &[
-    &signins::PAGE,
-    &connectors::PAGE,
-    &devices::PAGE,
-    &look::PAGE,
+    &features::signins::PAGE,
+    &features::connectors::PAGE,
+    &features::devices::PAGE,
+    &features::look::PAGE,
 ];
 
 pub(crate) struct SettingsState {
@@ -32,7 +32,7 @@ impl Default for SettingsState {
     fn default() -> Self {
         Self {
             open: false,
-            page: &signins::PAGE,
+            page: &features::signins::PAGE,
         }
     }
 }

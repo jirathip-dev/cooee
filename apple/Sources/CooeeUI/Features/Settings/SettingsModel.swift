@@ -18,7 +18,11 @@ public final class SettingsModel {
         async let accounts: Void = signIns.load()
         async let paired: Void = devices.load()
         async let connected: Void = connectors.load()
-        _ = await (accounts, paired, connected)
+        _ = await (
+            accounts,
+            paired,
+            connected,
+        )
     }
 
     public func stopPolling() {
