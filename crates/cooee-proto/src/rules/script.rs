@@ -46,11 +46,28 @@ fn fill<'a>(here: &mut Here<'a>, mut rest: &'a str) -> &'a str {
     rest
 }
 
-fn printed(rest: &str, at: usize) -> Option<(Here<'_>, &str)> {
-    let rest = rest.strip_prefix("$(cat <<")?;
-    let (mut here, rest) = delimiter(rest, at);
+const MESSAGE: [&str; 9] = [
+    "-m",
+    "-am",
+    "--message",
+    "--body",
+    "-b",
+    "--title",
+    "-t",
+    "--notes",
+    "-n",
+];
+
+fn printed<'a>(text: &str, rest: &'a str, ends: &mut bool) -> Option<(Here<'a>, &'a str)> {
+    let rest = rest.strip_prefix("$(cat <<").filter(|_| *ends)?;
+    *ends = false;
+    let before = text.trim_end_matches('"').trim_end_matches([' ', '=']);
+    let word = before.rsplit(char::is_whitespace).next()?;
+    let (mut here, rest) = delimiter(rest, text.len());
+    MESSAGE.contains(&word).then_some(())?;
     let rest = rest.strip_prefix('\n').filter(|_| !here.expands)?;
     let rest = fill(&mut here, rest).trim_start().strip_prefix(')')?;
+    *ends = true;
     Some((here, rest))
 }
 
@@ -70,7 +87,9 @@ impl Here<'_> {
     fn told(&self, text: &str, runs: bool, depth: usize) -> (String, bool) {
         let (head, body) = (self.head(text), self.body.join("\n"));
         if head.trim_start().starts_with("apply_patch") {
-            (self.patched(), false)
+            let run = (self.expands && hides(&body)).then(|| read(&body, depth).text);
+            let texts = [self.patched(), run.unwrap_or_default()];
+            (texts.join("\n"), false)
         } else if takes_code(head) || !only_reads(head) && !has_shell(head) {
             (body, true)
         } else if runs || takes_code(text) || !only_reads(head) {
@@ -123,6 +142,7 @@ fn apart(line: &str) -> (String, Vec<Here<'_>>) {
     let (mut quote, mut starts) = (None, true);
     let mut heres: Vec<Here<'_>> = Vec::new();
     let mut waiting = Vec::new();
+    let mut ends = true;
     while let Some(c) = rest.chars().next() {
         let after = rest.get(c.len_utf8()..).unwrap_or_default();
         let began = std::mem::replace(&mut starts, c.is_whitespace() || ";&|(".contains(c));
@@ -143,7 +163,7 @@ fn apart(line: &str) -> (String, Vec<Here<'_>>) {
                 rest = left;
                 continue;
             }
-            (None | Some('"'), '$') if let Some((here, left)) = printed(rest, text.len()) => {
+            (None | Some('"'), '$') if let Some((here, left)) = printed(&text, rest, &mut ends) => {
                 text.push('_');
                 heres.push(here);
                 rest = left;
