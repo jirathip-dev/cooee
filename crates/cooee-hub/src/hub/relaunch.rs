@@ -142,12 +142,12 @@ impl Hub {
                 Ok(t) if super::terminal_alive(&t) => {
                     since = Some(since.map_or(live.applied, |s| s.min(live.applied)));
                     let r = t.reported.unwrap_or_default();
-                    live.chat.turn.report(&r.state, r.note);
+                    let closed = live.chat.reported(&r.state, r.note);
                     live.chat.turn.context = None;
                     if let Some(s) = &t.session {
                         live.chat.turn.apply_session(s);
                     }
-                    Vec::new()
+                    closed
                 }
                 Ok(_) => live.chat.ended(now(), 0, "The agent stopped.".to_owned()),
                 Err(e) if e.code() == Some(shed_proto::ErrorCode::NoSuchTerminal) => live

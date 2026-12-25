@@ -157,6 +157,11 @@ impl Hub {
                 }
             }
             Err(e) => {
+                let seat = l.meta.members.iter_mut().find(|m| m.persona == persona);
+                if let Some(m) = seat.filter(|_| matches!(e, HubError::Unsure(_))) {
+                    m.heard = m.heard.max(heard);
+                    self.save(&l)?;
+                }
                 drop(l);
                 let turn = Turn {
                     state: "unconnected".to_owned(),

@@ -55,7 +55,9 @@ impl Hub {
         };
         l.emit(StreamEvent::RoomAsk(ask.clone()));
         let at = now();
-        if open {
+        let has_turn = l.meta.round.first();
+        let has_turn = has_turn.is_some_and(|t| t.member == meta.profile);
+        if open && has_turn {
             l.asks.open.push(ask);
             if l.asks.paused == 0 {
                 l.asks.paused = at;

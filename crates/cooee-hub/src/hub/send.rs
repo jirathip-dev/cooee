@@ -59,16 +59,13 @@ impl Hub {
         make: impl FnOnce(&Live) -> Result<Queued, HubError>,
     ) -> Result<Item, HubError> {
         let live = self.live(id)?;
-        let l = lock(&live);
+        let mut l = lock(&live);
         if let Some(item) = Self::sent(&l, random_id) {
             return Ok(item);
         }
-        if l.sending.iter().any(|r| r == random_id) {
-            return Err(HubError::Refused(
-                "that message is still on its way".to_owned(),
-            ));
-        }
+        super::queue::on_its_way(&l, random_id)?;
         let q = make(&l)?;
+        l.sending.push(q.random_id.clone());
         drop(l);
         self.deliver(&live, q, before)
     }

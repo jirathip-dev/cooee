@@ -117,7 +117,14 @@ impl Hub {
                 }
             }
         });
-        if sent.is_err() || asked.is_some() {
+        let over = matches!(
+            live.chat.turn.state.as_str(),
+            "done" | "error" | "ended" | "unconnected"
+        );
+        if sent.is_err() && over {
+            let closed = live.chat.moved_on(0);
+            live.publish(self, closed)?;
+        } else if sent.is_err() || asked.is_some() {
             live.publish(self, done.clone().map(Change::Item).into_iter().collect())?;
         }
         sent.map(|()| done.or(Some(tapped)))

@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use cooee_core::Body;
 use cooee_core::shed_proto::{ErrorCode, Method, RpcError};
 use serde_json::{Value, json};
 
@@ -54,7 +55,7 @@ fn a_file_sent_to_a_group_reaches_the_bot_and_a_failed_send_is_heard_again() {
     fs::write(dir.join("data/files/room/17-0-cat.png"), "meow").unwrap();
     let (hub, server) = followed("cooee-s1", &dir);
     server.answer(Method::Upload, json!({ "handle": "h1", "size": 4 }));
-    server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "down"));
+    server.fail(Method::Send, RpcError::new(ErrorCode::NoLink, "down"));
     let heard = || hub.thread("room").unwrap().0.members[0].heard;
     hub.take_turn("room").unwrap();
     assert_eq!(heard(), 0);
@@ -163,4 +164,62 @@ fn a_bot_that_fails_takes_its_question_with_it() {
     assert!(slice.asks.is_empty() && slice.taking.is_none());
     let card = hub.slice("s1", None, 50, 0).unwrap().items.remove(1);
     assert!(!card.waits(), "{card:?}");
+}
+
+fn asking(name: &str) -> std::path::PathBuf {
+    let dir = scratch(name);
+    group(&dir, &[]);
+    let you = json!({ "id": 1, "at": 1, "kind": "you", "text": "go", "random_id": "r" });
+    member(&dir, &[you, ask(2, now())]);
+    dir
+}
+
+fn blocked(hub: &Hub) -> bool {
+    let slice = hub.slice("room", None, 50, 0).unwrap();
+    slice.turn.state == "blocked" || !slice.asks.is_empty()
+}
+
+#[test]
+fn an_answer_that_fails_after_the_turn_ended_leaves_no_question_open() {
+    let dir = asking("room-late-tap");
+    let (hub, _server) = followed("cooee-s1", &dir);
+    let live = hub.live("s1").unwrap();
+    let tapped = lock(&live).chat.update(2, 0, |b| {
+        if let Body::Approval { tapped, .. } = b {
+            *tapped = Some("allow".to_owned());
+        }
+    });
+    hub.apply(event("s1", 3, state("error", None)));
+    let told = hub.shed_approve(&live, "cooee-s1", tapped.unwrap(), "allow");
+    assert!(told.is_err() && !blocked(&hub));
+    let late = hub_ask();
+    hub.apply(event("s1", 4, late));
+    assert!(!blocked(&hub), "a bot without the turn stops nobody");
+}
+
+fn hub_ask() -> cooee_core::shed_proto::EventKind {
+    super::super::super::tests::ask("a9".into(), "ls".into(), Vec::new(), None)
+}
+
+#[test]
+fn a_bot_found_done_after_missed_events_has_its_question_closed() {
+    let dir = asking("room-found-done");
+    let (hub, _server) = followed("cooee-s1", &dir);
+    hub.reattach().unwrap();
+    assert!(!blocked(&hub));
+}
+
+#[test]
+fn a_group_message_that_may_have_arrived_is_not_given_again_by_itself() {
+    let dir = scratch("room-unsure");
+    let you = json!({ "id": 1, "at": 1, "speaker": "owner", "kind": "you", "text": "pay the invoice", "random_id": "r" });
+    group(&dir, &[you]);
+    member(&dir, &[]);
+    let (hub, server) = followed("cooee-s1", &dir);
+    server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "stuck"));
+    hub.take_turn("room").unwrap();
+    let room = hub.slice("room", None, 50, 0).unwrap();
+    assert!(hub.thread("room").unwrap().0.members[0].heard >= 1);
+    let said = format!("{:?}", room.items);
+    assert!(said.contains("may not have reached"), "{said}");
 }

@@ -170,7 +170,11 @@ impl Hub {
         let item = self.say(&from, you)?;
         match to.mode() {
             Mode::HandOff => {
-                self.hand_off(&from, to, rest, false)?;
+                if let Err(e) = self.hand_off(&from, to, rest, false) {
+                    let why = e.to_string();
+                    let why = why.trim_start_matches("OFFLINE: ").to_owned();
+                    lock(live).note(self, why)?;
+                }
             }
             Mode::Delegate => {
                 let hub = self.areas.route.me.get().and_then(Weak::upgrade);
@@ -211,3 +215,6 @@ impl Hub {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

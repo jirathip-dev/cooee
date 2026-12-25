@@ -8,6 +8,8 @@ const FIRST_WAIT: u64 = 30_000;
 
 const MOST_WAITS: u32 = 5;
 
+const OWNER: u64 = u64::MAX;
+
 #[derive(Debug, Default)]
 pub(super) struct Again {
     tries: u32,
@@ -18,11 +20,7 @@ impl Again {
     pub(super) fn failed(&mut self, now: u64, why: &HubError) {
         let wait = FIRST_WAIT << self.tries.min(MOST_WAITS);
         self.tries += 1;
-        self.at = if asks_owner(why) {
-            u64::MAX
-        } else {
-            now + wait
-        };
+        self.at = if asks_owner(why) { OWNER } else { now + wait };
     }
 }
 
@@ -77,18 +75,20 @@ impl Hub {
             if Self::sent(&l, random_id).is_some() {
                 return Ok(l.meta.queue.clone());
             }
+            on_its_way(&l, random_id)?;
             let q = make(&l)?;
+            if between(&l) && l.meta.queue.iter().all(|q| waits_until(&l, q) == OWNER) {
+                l.sending.push(q.random_id.clone());
+                drop(l);
+                self.send_next(&live, Some(q))?;
+                return Ok(lock(&live).meta.queue.clone());
+            }
             l.meta.queue.push(q);
             self.queued(&mut l)?;
         }
         let next = Self::drain(&mut l, now());
         drop(l);
-        if !have && next.as_ref().is_some_and(|q| q.random_id == random_id) {
-            if let Err(e) = self.send_next(&live, next) {
-                self.unlist(&mut lock(&live), random_id)?;
-                return Err(e);
-            }
-        } else if let Err(e) = self.send_queued(&live, next) {
+        if let Err(e) = self.send_queued(&live, next) {
             cooee_core::note!("cooee: {id}: kept in the queue: {e}");
         }
         Ok(lock(&live).meta.queue.clone())
@@ -98,16 +98,14 @@ impl Hub {
     pub fn unqueue(&self, id: &str, random_id: &str, now: bool) -> Result<Vec<Queued>, HubError> {
         let live = self.live(id)?;
         let mut l = lock(&live);
-        if l.sending.iter().any(|r| r == random_id) {
-            return Err(refused("that message is already on its way"));
-        }
+        on_its_way(&l, random_id)?;
         let q = l.meta.queue.iter().find(|q| q.random_id == random_id);
         let q = q.cloned();
         let q = q.ok_or_else(|| refused("that message isn't queued any more"))?;
         if now {
             l.sending.push(q.random_id.clone());
             drop(l);
-            self.send_next(&live, Some(q))?;
+            self.send_queued(&live, Some(q))?;
         } else {
             self.unlist(&mut l, random_id)?;
             self.unacted(&mut l, &q)?;
@@ -117,14 +115,7 @@ impl Hub {
     }
 
     pub(super) fn drain(live: &mut Live, now: u64) -> Option<Queued> {
-        let between = !matches!(
-            live.chat.turn.state.as_str(),
-            "working" | "blocked" | "ended"
-        );
-        if !between || live.meta.closed || !live.sending.is_empty() || now < live.again.at {
-            return None;
-        }
-        let next = live.meta.queue.first().cloned()?;
+        let next = next_up(live, now).cloned()?;
         live.sending.push(next.random_id.clone());
         Some(next)
     }
@@ -157,8 +148,9 @@ impl Hub {
     }
 
     pub(super) fn send_waiting(&self, now: u64) {
-        let ready =
-            |l: &Live| !l.meta.queue.is_empty() && l.chat.turn.state == "done" && now >= l.again.at;
+        let ready = |l: &Live| {
+            matches!(l.chat.turn.state.as_str(), "done" | "error") && next_up(l, now).is_some()
+        };
         let mut waiting = self.all();
         waiting.retain(|live| ready(&lock(live)));
         if waiting.is_empty() || self.shed.hello().is_err() {
@@ -186,7 +178,7 @@ impl Hub {
         if live.meta.queue.len() == before {
             return Ok(());
         }
-        live.again = Again::default();
+        live.again.remove(random_id);
         self.queued(live)
     }
 
@@ -196,6 +188,29 @@ impl Hub {
         live.emit(StreamEvent::Queue(queue));
         Ok(())
     }
+}
+
+fn waits_until(live: &Live, q: &Queued) -> u64 {
+    live.again.get(&q.random_id).map_or(0, |a| a.at)
+}
+
+fn between(live: &Live) -> bool {
+    let busy = ["working", "blocked", "ended", "connecting", "unconnected"];
+    !busy.contains(&live.chat.turn.state.as_str()) && !live.meta.closed && live.sending.is_empty()
+}
+
+fn next_up(live: &Live, now: u64) -> Option<&Queued> {
+    let mut queue = live.meta.queue.iter();
+    let next = queue.find(|q| waits_until(live, q) != OWNER)?;
+    (between(live) && now >= waits_until(live, next)).then_some(next)
+}
+
+pub(super) fn on_its_way(live: &Live, random_id: &str) -> Result<(), HubError> {
+    if live.sending.iter().any(|r| r == random_id) {
+        let why = "that message is still on its way".to_owned();
+        return Err(HubError::Stale(why));
+    }
+    Ok(())
 }
 
 fn refused(why: &str) -> HubError {

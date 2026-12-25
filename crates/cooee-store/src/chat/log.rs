@@ -160,7 +160,18 @@ impl Chat {
         self.moved_on(seq).into_iter().chain(changes).collect()
     }
 
-    pub(super) fn moved_on(&mut self, seq: u64) -> Vec<Change> {
+    /// Takes the state shed says the agent is in, and closes its questions when its turn is over.
+    pub fn reported(&mut self, state: &str, note: Option<String>) -> Vec<Change> {
+        self.turn.report(state, note);
+        if matches!(state, "done" | "error") {
+            self.moved_on(0)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Closes every question of the agent that still waits: its turn is over, so no answer reaches it.
+    pub fn moved_on(&mut self, seq: u64) -> Vec<Change> {
         let theirs =
             |i: &&Item| matches!(&i.body, Body::Approval { card, .. } if card.form.is_none());
         let open = self.items.iter().filter(|i| i.waits());

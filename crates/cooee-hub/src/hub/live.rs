@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
@@ -43,7 +43,7 @@ pub(super) struct Live {
     pub(super) used: u64,
     pub(super) unloaded: Option<Glance>,
     pub(super) sending: Vec<String>,
-    pub(super) again: Again,
+    pub(super) again: HashMap<String, Again>,
     pub(super) held: Vec<Event>,
     pub(super) doing: String,
 }
@@ -78,7 +78,7 @@ impl Live {
             used: now(),
             unloaded: None,
             sending: Vec::new(),
-            again: Again::default(),
+            again: HashMap::new(),
             held: Vec::new(),
             doing: String::new(),
         }
