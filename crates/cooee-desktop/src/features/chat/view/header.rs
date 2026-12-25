@@ -11,7 +11,7 @@ use crate::shared::icons::icon;
 use crate::shared::style::{button, color, floating, round};
 
 impl Desk {
-    pub(crate) fn chat_pill(&self, name: &str, key: &str, look: BirdLook) -> Stateful<Div> {
+    pub(crate) fn chat_pill(&self, name: &str, birds: Div) -> Stateful<Div> {
         floating(self.palette)
             .id("bird-profile")
             .h(px(44.))
@@ -23,13 +23,22 @@ impl Desk {
             .items_center()
             .gap(px(10.))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(figure(self, key, look, 24.))
+            .child(birds)
             .child(div().min_w_0().truncate().child(name.to_owned()))
     }
 
-    pub(super) fn chat_header(&self, name: &str, look: BirdLook, cx: &mut Context<Self>) -> Div {
+    pub(super) fn chat_header(
+        &self,
+        thread: &str,
+        (name, look): (&str, BirdLook),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let birds = match self.home.group(thread) {
+            Some(group) => self.pill_bird(group),
+            None => figure(self, "header", look, 24.),
+        };
         let pill = self
-            .chat_pill(name, "header", look)
+            .chat_pill(name, birds)
             .cursor_pointer()
             .aria_label(format!("About {name}"))
             .on_click(cx.listener(|desk, _, _, cx| {
@@ -114,14 +123,13 @@ impl Desk {
                 )
             }
         };
-        pane.child(self.chat_header(&state.name, state.bird, cx))
+        pane.child(self.chat_header(&state.id, (&state.name, state.bird), cx))
             .into_any_element()
     }
 
     pub(super) fn status_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (cue, label) = self.activity()?;
-        let chat = self.chat.open.as_ref()?;
-        if cue == BirdCue::Land && cx.reduce_motion() {
+        let now = self.activity()?;
+        if now.cue == BirdCue::Land && cx.reduce_motion() {
             return None;
         }
         Some(
@@ -133,8 +141,8 @@ impl Desk {
                 .pb(px(14.))
                 .text_size(px(14.))
                 .text_color(color(self.palette.mute))
-                .child(figure(self, "activity", chat.bird, 20.))
-                .child(div().min_w_0().flex_1().truncate().child(label))
+                .child(figure(self, "activity", now.bird, 20.))
+                .child(div().min_w_0().flex_1().truncate().child(now.words))
                 .into_any_element(),
         )
     }

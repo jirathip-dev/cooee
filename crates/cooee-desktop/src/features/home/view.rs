@@ -19,10 +19,7 @@ impl Desk {
         let new = round(icon("plus", 20., p.foreground), p)
             .id("new")
             .aria_label("New chat")
-            .on_click(cx.listener(|desk, _, _, cx| {
-                desk.new_chat();
-                cx.notify();
-            }));
+            .on_click(cx.listener(|desk, e, _, cx| desk.plus(e, cx)));
         let top = div()
             .flex()
             .flex_none()
@@ -204,7 +201,7 @@ impl Desk {
             .py(px(10.))
             .when(open, |d| d.bg(color(p.card)))
             .hover(|d| d.bg(color(p.card)))
-            .child(figure(self, &crate::app::jobs::row_key(row), row.bird, 28.))
+            .child(self.row_bird(row))
     }
 
     fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {

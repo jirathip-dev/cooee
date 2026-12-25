@@ -52,7 +52,7 @@ impl Desk {
         let body = self.conversation(chat, cx);
         pane.child(self.with_latest_arrow(body, cx))
             .child(foot)
-            .child(self.chat_header(&chat.name, chat.bird, cx))
+            .child(self.chat_header(&chat.thread, (&chat.name, chat.bird), cx))
             .into_any_element()
     }
 
@@ -76,12 +76,18 @@ impl Desk {
             .has_older()
             .then(|| self.load_older_button(chat.skipped_before(), cx));
         let rows = chat.rows(self.clock());
-        self.said(&chat.name, &rows, &self.chat.scroll, older, cx)
+        let hello = rows.is_empty() && self.open_group().is_some();
+        let hello = hello.then(|| {
+            self.quiet("Say hello to everyone.")
+                .self_center()
+                .into_any_element()
+        });
+        let older = older.or(hello);
+        self.said(&rows, &self.chat.scroll, older, cx)
     }
 
     pub(crate) fn said(
         &self,
-        name: &str,
         rows: &[Row],
         scroll: &ScrollHandle,
         older: Option<AnyElement>,
@@ -93,7 +99,7 @@ impl Desk {
                 (said(a) && said(b)) || matches!((a, b), (Row::Tool { .. }, Row::Tool { .. }))
             })
             .enumerate()
-            .filter_map(|(i, group)| self.chat_group(name, i, group, cx));
+            .filter_map(|(i, group)| self.chat_group(i, group, cx));
         div()
             .id("conversation")
             .min_h_0()
@@ -115,17 +121,11 @@ impl Desk {
             )
     }
 
-    fn chat_group(
-        &self,
-        name: &str,
-        i: usize,
-        group: &[Row],
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    fn chat_group(&self, i: usize, group: &[Row], cx: &mut Context<Self>) -> Option<AnyElement> {
         let row = group.last()?;
         Some(match row {
-            Row::Speaker { name: speaker } if speaker == name => return None,
-            Row::Speaker { name } => self.quiet(name).into_any_element(),
+            Row::Speaker { .. } if self.named_bots().is_empty() => return None,
+            Row::Speaker { bot } => self.speaker(bot),
             Row::Day(day) => self
                 .quiet(day)
                 .self_center()

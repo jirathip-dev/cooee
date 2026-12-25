@@ -69,12 +69,6 @@ fn a_slice_reads_as_the_designs_rows() {
     );
     assert_eq!(
         rows[2],
-        Row::Speaker {
-            name: "Analyst".into()
-        }
-    );
-    assert_eq!(
-        rows[3],
         Row::Tool {
             verb: "search".into(),
             subject: "sec.gov 10-Q".into(),
@@ -82,7 +76,7 @@ fn a_slice_reads_as_the_designs_rows() {
         }
     );
     assert!(matches!(
-        &rows[4],
+        &rows[3],
         Row::Agent {
             streaming: false,
             ..
@@ -92,9 +86,9 @@ fn a_slice_reads_as_the_designs_rows() {
         blocks,
         streaming: true,
         ..
-    } = &rows[5]
+    } = &rows[4]
     else {
-        panic!("not streaming: {:?}", rows[5])
+        panic!("not streaming: {:?}", rows[4])
     };
     let first = Span {
         text: "Checking".into(),
@@ -105,7 +99,7 @@ fn a_slice_reads_as_the_designs_rows() {
     assert_eq!(blocks[0], Block::Paragraph(vec![first]));
     assert_eq!(
         rows.len(),
-        6,
+        5,
         "the running tool shows in the status line only"
     );
 }
@@ -121,7 +115,7 @@ fn events_stream_text_then_the_item_replaces_it() {
     c.apply(event("text", &json!({"text": "lo"})));
     assert_eq!(c.mood(), BirdMood::Speaking);
     let rows = c.rows(NOW);
-    assert!(matches!(&rows[3], Row::Agent { streaming: true, blocks, .. } if blocks.len() == 1));
+    assert!(matches!(&rows[2], Row::Agent { streaming: true, blocks, .. } if blocks.len() == 1));
     c.apply(event(
         "item",
         &json!({"id": 2, "at": 3, "kind": "agent", "text": "Hello", "stop_reason": "end_turn"}),
@@ -137,7 +131,7 @@ fn events_stream_text_then_the_item_replaces_it() {
     ));
     assert_eq!(
         (rows.len(), c.mood(), c.queues()),
-        (4, BirdMood::Idle, false)
+        (3, BirdMood::Idle, false)
     );
 }
 

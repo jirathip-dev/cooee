@@ -7,9 +7,10 @@ use gpui::{
 };
 
 use crate::app::Desk;
-use crate::features::chat::draft::{Composer, Sent, SubmitOutcome};
-use crate::features::chat::state::Chat;
+use crate::features::chat::draft::{Composer, Sent, SubmitOutcome, Target};
+use crate::features::groups::Naming;
 use crate::shared::icons::icon;
+use crate::shared::lane::Lane;
 use crate::shared::style::{color, floating};
 
 const CARET: char = '▏';
@@ -47,6 +48,7 @@ impl Desk {
             .children(self.composer_menu_view(cx))
             .children(self.model_picker_view(cx))
             .children(self.slash_list(cx))
+            .children(self.mention_list(cx))
             .children(self.attached_strip_view(cx))
             .child(pill)
             .into_any_element()
@@ -87,7 +89,7 @@ impl Desk {
         } else {
             let caret = typed.len()..typed.len() + CARET.len_utf8();
             let look = HighlightStyle {
-                color: Some(color(self.chat_bubble())),
+                color: Some(color(self.chat_ink().0)),
                 ..HighlightStyle::default()
             };
             div()
@@ -124,7 +126,13 @@ impl Desk {
     }
 
     fn composer_right(&self, cx: &mut Context<Self>) -> AnyElement {
-        let working = self.chat.open.as_ref().is_some_and(Chat::queues);
+        let (back, ink) = self.chat_ink();
+        let group = self.open_group().is_some();
+        let working = self
+            .chat
+            .open
+            .as_ref()
+            .is_some_and(|c| c.queues() || (group && c.lane() == Lane::Needs));
         let empty = self.chat.composer.draft.is_empty();
         let circle = div()
             .size(px(36.))
@@ -134,30 +142,41 @@ impl Desk {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .bg(color(self.chat_bubble()))
-            .text_color(color(self.palette.on_bubble()));
+            .bg(color(back))
+            .text_color(color(ink));
         let go = if empty && working {
             let square = div().size(px(11.)).rounded(px(2.));
             circle
                 .id("stop")
                 .aria_label("Stop")
-                .child(square.bg(color(self.palette.on_bubble())))
+                .child(square.bg(color(ink)))
                 .on_click(cx.listener(|desk, _, _, cx| desk.stop(cx)))
         } else {
             circle
                 .id("send")
                 .aria_label("Send")
                 .when(empty, |d| d.opacity(0.45))
-                .child(icon("up", 19., self.palette.on_bubble()))
+                .child(icon("up", 19., ink))
                 .on_click(cx.listener(|desk, _, _, cx| desk.submit(cx)))
         };
         go.into_any_element()
     }
 
+    fn draft_target(&self) -> Target {
+        if self.open_group().is_some() {
+            Target::Group
+        } else if self.chat.open.is_some() {
+            Target::Chat
+        } else if self.chat.new.is_some() {
+            Target::New
+        } else {
+            Target::Nobody
+        }
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
-        let has_chat = self.chat.open.is_some();
-        let has_new = self.chat.new.is_some();
-        match self.chat.composer.draft.submit_for(has_chat, has_new) {
+        let to = self.draft_target();
+        match self.chat.composer.draft.submit_for(to) {
             SubmitOutcome::NoTarget => {
                 self.error = Some("Pick a chat or click + to start a new one.".into());
             }
@@ -178,11 +197,17 @@ impl Desk {
         if self.link.is_none() {
             return self.connect_key(event, cx);
         }
+        if self.new_group_key(event, cx) {
+            return;
+        }
         if let Some(field) = self.chat.fields.active.clone() {
             return self.field_key(&field, event, cx);
         }
-        if self.search_key(event, cx) {
+        if self.search_key(event, cx) || self.naming_key(event, cx) {
             return;
+        }
+        if k.key != "escape" {
+            self.groups.naming = Naming::default();
         }
         match k.key.as_str() {
             "enter" if k.modifiers.shift => self.chat.composer.draft.insert("\n"),

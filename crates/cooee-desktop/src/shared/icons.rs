@@ -4,7 +4,7 @@ use gpui::{AssetSource, SharedString, Styled, Svg, px, svg};
 
 use crate::shared::style::color;
 
-const ICONS: [(&str, &str); 16] = [
+const ICONS: [(&str, &str); 18] = [
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
     (
         "gear",
@@ -26,6 +26,11 @@ const ICONS: [(&str, &str); 16] = [
         "mute",
         r#"<path d="M6 16V11a6 6 0 0 1 9-5M18 11v5l1.5 2H8M4 4l16 16"/>"#,
     ),
+    (
+        "bell",
+        r#"<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>"#,
+    ),
+    ("grip", r#"<path d="M5 7h14M5 12h14M5 17h14"/>"#),
     ("pen", r#"<path d="m5 19 1-4L16 5l3 3L9 18z"/>"#),
     (
         "hide",

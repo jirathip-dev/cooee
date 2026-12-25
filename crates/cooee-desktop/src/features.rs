@@ -5,6 +5,8 @@ pub mod chat;
 pub(crate) mod devices;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod files;
+#[cfg(target_os = "macos")]
+pub(crate) mod groups;
 pub mod home;
 #[cfg(target_os = "macos")]
 pub(crate) mod search;

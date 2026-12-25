@@ -50,6 +50,22 @@ pub enum SubmitOutcome {
     Send(Sent),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    Nobody,
+    #[cfg(any(target_os = "macos", test))]
+    New,
+    Chat,
+    Group,
+}
+
+impl Target {
+    pub(crate) fn commands(self) -> impl Iterator<Item = Command> {
+        let of = move |c: &Command| self != Self::Group || c.name == "/stop";
+        COMMANDS.into_iter().filter(of)
+    }
+}
+
 /// The field's text and queued attachments.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Composer {
@@ -112,18 +128,17 @@ impl Composer {
     }
 
     #[must_use]
-    pub(crate) fn preview_submit(&self) -> Option<Sent> {
+    pub(crate) fn preview_submit(&self, to: Target) -> Option<Sent> {
         let text = self.text.trim();
         if text.is_empty() && self.files.is_empty() {
             return None;
         }
-        if self.files.is_empty() {
-            if let Some(cmd) = COMMANDS
-                .iter()
-                .find(|c| c.hint.is_empty() && c.name == text)
-            {
-                return Some(Sent::Command(cmd.name));
-            }
+        if self.files.is_empty()
+            && let Some(cmd) = to.commands().find(|c| c.hint.is_empty() && c.name == text)
+        {
+            return Some(Sent::Command(cmd.name));
+        }
+        if self.files.is_empty() && to != Target::Group {
             if text == "/model" {
                 return Some(Sent::Model(None));
             }
@@ -145,14 +160,14 @@ impl Composer {
         })
     }
 
-    pub(crate) fn submit_for(&mut self, has_chat: bool, has_new_chat: bool) -> SubmitOutcome {
-        let Some(sent) = self.preview_submit() else {
+    pub(crate) fn submit_for(&mut self, to: Target) -> SubmitOutcome {
+        let Some(sent) = self.preview_submit(to) else {
             return SubmitOutcome::Empty;
         };
         let allowed = match &sent {
             Sent::Command("/new") => true,
-            Sent::Command(_) | Sent::Model(_) => has_chat,
-            Sent::Text { .. } => has_chat || has_new_chat,
+            Sent::Command(_) | Sent::Model(_) => matches!(to, Target::Chat | Target::Group),
+            Sent::Text { .. } => to != Target::Nobody,
         };
         if !allowed {
             return SubmitOutcome::NoTarget;
@@ -164,21 +179,20 @@ impl Composer {
 
     /// Convenience submit assuming an active chat is open.
     pub fn submit(&mut self) -> Option<Sent> {
-        match self.submit_for(true, false) {
+        match self.submit_for(Target::Chat) {
             SubmitOutcome::Send(sent) => Some(sent),
             SubmitOutcome::Empty | SubmitOutcome::NoTarget => None,
         }
     }
 
-    /// The commands matching what's typed after `/` at the start of a one-line field; empty otherwise.
+    #[cfg(any(target_os = "macos", test))]
     #[must_use]
-    pub fn commands(&self) -> Vec<Command> {
+    pub(crate) fn commands(&self, to: Target) -> Vec<Command> {
         let typed = self.text.as_str();
         if !typed.starts_with('/') || typed.contains(['\n', ' ']) {
             return Vec::new();
         }
-        COMMANDS
-            .into_iter()
+        to.commands()
             .filter(|c| c.name.starts_with(typed))
             .collect()
     }
@@ -187,126 +201,14 @@ impl Composer {
     pub fn pick(&mut self, c: &Command) {
         self.text = format!("{} ", c.name);
     }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn name(&mut self, typed: usize, handle: &str) {
+        self.text.truncate(self.text.len().saturating_sub(typed));
+        self.text.push_str(handle);
+        self.text.push(' ');
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_mic_becomes_send_while_there_is_text_or_files() {
-        let mut c = Composer::default();
-        assert!(c.is_empty());
-        c.insert("  ");
-        assert!(c.is_empty());
-        c.attach(AttachedFile {
-            name: "a.txt".into(),
-            data: b"hi".to_vec(),
-        });
-        assert!(!c.is_empty());
-        c.remove_file(0);
-        assert!(c.is_empty());
-        c.insert("hi");
-        assert!(!c.is_empty());
-        assert_eq!(Composer::placeholder("Analyst"), "Message Analyst");
-    }
-
-    #[test]
-    fn return_sends_trimmed_text_and_clears_and_shift_return_is_a_line() {
-        let mut c = Composer::default();
-        assert_eq!(c.submit(), None);
-        c.insert("one");
-        c.insert("\r");
-        c.insert("two ");
-        assert_eq!(c.text(), "one\ntwo ");
-        c.backspace();
-        assert_eq!(
-            c.submit(),
-            Some(Sent::Text {
-                text: "one\ntwo".into(),
-                files: vec![]
-            })
-        );
-        assert_eq!(c.text(), "");
-    }
-
-    #[test]
-    fn submitting_from_pick_a_chat_keeps_draft_and_files_intact() {
-        let file = AttachedFile {
-            name: "notes.md".into(),
-            data: b"# hi".to_vec(),
-        };
-        let mut c = Composer::default();
-        c.insert("don't lose this");
-        c.attach(file.clone());
-        assert_eq!(c.submit_for(false, false), SubmitOutcome::NoTarget);
-        assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
-
-        assert_eq!(
-            c.submit_for(false, true),
-            SubmitOutcome::Send(Sent::Text {
-                text: "don't lose this".into(),
-                files: vec![file.clone()],
-            })
-        );
-        assert_eq!((c.text(), c.files()), ("", [].as_slice()));
-        c.restore_if_empty("don't lose this", vec![file]);
-        assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
-        c.restore_if_empty("ignored", Vec::new());
-        assert_eq!(c.text(), "don't lose this");
-    }
-
-    #[test]
-    fn slash_model_is_parsed_as_a_command_not_chat_text() {
-        let mut bare = Composer::default();
-        bare.insert("/model");
-        assert_eq!(bare.submit_for(false, false), SubmitOutcome::NoTarget);
-        assert_eq!(bare.text(), "/model");
-        assert_eq!(
-            bare.submit_for(true, false),
-            SubmitOutcome::Send(Sent::Model(None))
-        );
-
-        let mut picked = Composer::default();
-        picked.insert("/model gpt-5.5");
-        assert_eq!(
-            picked.submit_for(true, false),
-            SubmitOutcome::Send(Sent::Model(Some("gpt-5.5".into())))
-        );
-
-        let mut reset = Composer::default();
-        reset.insert("/model default");
-        assert_eq!(
-            reset.submit_for(true, false),
-            SubmitOutcome::Send(Sent::Model(Some(String::new())))
-        );
-    }
-
-    #[test]
-    fn a_slash_filters_the_commands_and_new_works_without_open_chat() {
-        let mut c = Composer::default();
-        c.insert("/");
-        assert_eq!(c.commands().len(), 3);
-        c.insert("m");
-        let found = c.commands();
-        assert_eq!(found.iter().map(|c| c.name).collect::<Vec<_>>(), ["/model"]);
-        c.pick(&found[0]);
-        assert_eq!((c.text(), c.commands().len()), ("/model ", 0));
-
-        let mut new_cmd = Composer::default();
-        new_cmd.insert("/new");
-        assert_eq!(
-            new_cmd.submit_for(false, false),
-            SubmitOutcome::Send(Sent::Command("/new"))
-        );
-        assert_eq!(new_cmd.text(), "");
-
-        let mut stop = Composer::default();
-        stop.insert("/stop");
-        assert_eq!(stop.submit_for(false, false), SubmitOutcome::NoTarget);
-        assert_eq!(
-            stop.submit_for(true, false),
-            SubmitOutcome::Send(Sent::Command("/stop"))
-        );
-    }
-}
+mod tests;

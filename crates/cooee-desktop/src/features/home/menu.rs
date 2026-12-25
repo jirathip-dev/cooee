@@ -1,14 +1,13 @@
 use cooee_ffi::client::ChatMove;
 use cooee_ffi::models::ChatAbout;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
-    Point, StatefulInteractiveElement, Styled, anchored, deferred, div, px,
+    AnyElement, Context, IntoElement, ParentElement, Pixels, Point, StatefulInteractiveElement,
 };
 
 use crate::app::{Desk, now_ms};
 use crate::features::chat::fields::Field;
 use crate::shared::icons::icon;
-use crate::shared::style::{color, floating};
+use crate::shared::menu;
 
 type Line = (&'static str, &'static str, Option<ChatMove>);
 
@@ -43,60 +42,30 @@ pub(crate) struct ChatMenu {
 impl Desk {
     pub(crate) fn chat_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.palette;
-        let menu = self.home.menu.as_ref()?;
-        let chat = ChatAbout::of(self.home.data.as_ref()?, &menu.thread, now_ms())?;
+        let open = self.home.menu.as_ref()?;
+        let chat = ChatAbout::of(self.home.data.as_ref()?, &open.thread, now_ms())?;
         let rows = lines(&chat).into_iter().map(|(label, glyph, what)| {
-            let thread = menu.thread.clone();
-            div()
-                .id(label)
-                .flex()
-                .items_center()
-                .justify_between()
-                .px(px(11.))
-                .py(px(8.))
-                .rounded(px(9.))
-                .cursor_pointer()
-                .hover(|d| d.bg(color(p.card)))
-                .child(label)
+            let thread = open.thread.clone();
+            menu::line(label, p)
                 .child(icon(glyph, 18., p.foreground))
                 .on_click(cx.listener(move |desk, _, _, cx| {
                     desk.home.menu = None;
                     match what.clone() {
                         Some(what) => desk.move_chat(&thread, what, cx),
-                        None => desk.edit_name(&thread),
+                        None => desk.edit_name(Field::rename(&thread)),
                     }
                     cx.notify();
                 }))
+                .into_any_element()
         });
-        let list = floating(p)
-            .occlude()
-            .w(px(200.))
-            .p(px(5.))
-            .rounded(px(14.))
-            .text_size(px(14.))
-            .children(rows);
         let close = cx.listener(|desk, _, _, cx| {
             desk.home.menu = None;
             cx.notify();
         });
-        let behind = div()
-            .id("menu-behind")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .occlude()
-            .on_mouse_down(MouseButton::Left, close)
-            .child(
-                anchored()
-                    .position(menu.at)
-                    .snap_to_window_with_margin(px(12.))
-                    .child(list),
-            );
-        Some(deferred(behind).with_priority(1).into_any_element())
+        Some(menu::popup(open.at, rows, p, close))
     }
 
-    fn move_chat(&mut self, thread: &str, what: ChatMove, cx: &mut Context<Self>) {
+    pub(crate) fn move_chat(&mut self, thread: &str, what: ChatMove, cx: &mut Context<Self>) {
         let home = self.home.data.as_ref();
         let bot = home.and_then(|h| ChatAbout::of(h, thread, 0)?.bot);
         let hides = what == ChatMove::Hide;
@@ -111,9 +80,11 @@ impl Desk {
         }
     }
 
-    fn edit_name(&mut self, thread: &str) {
-        let field = Field::rename(thread);
-        let name = self.home.row(thread).map_or_default(|r| r.name.clone());
+    pub(crate) fn edit_name(&mut self, field: Field) {
+        let name = self
+            .home
+            .row(&field.thread)
+            .map_or_default(|r| r.name.clone());
         self.chat.fields.typed.insert(field.clone(), name);
         self.chat.fields.active = Some(field);
     }

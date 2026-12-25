@@ -71,7 +71,7 @@ impl Desk {
                 .rounded(px(ROUND))
                 .bg(color(self.chat_bubble()))
                 .text_color(color(p.on_bubble()))
-                .child(text.to_owned());
+                .child(self.named(text));
             let found = self
                 .found()
                 .filter(|f| mark.is_some_and(|m| m.item == f.item));

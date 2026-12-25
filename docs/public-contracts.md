@@ -155,11 +155,13 @@ A failure while staging leaves the install as it was. A rerun after a later fail
 
 - `Effect::Home` — A thread row may have changed: load Home again.
 
+- `Chat::taking` — Whose turn it is in a group. Gone when the group stops, with the asks still shown.
+
 - `Chat::unsent` — Sent and not yet back as an item: kept as a bubble until it is (or the send failed).
 
 ## [`crates/cooee-desktop/src/features/chat/state/rows.rs`](../crates/cooee-desktop/src/features/chat/state/rows.rs)
 
-- `Row::Speaker` — The persona's name over its run of replies.
+- `Row::Speaker` — A group's bot, by id, over its run of replies. A chat with one bot has none.
 
 **`Row::Card`**
 
@@ -179,6 +181,10 @@ for a room ask, or this chat's thread otherwise).
 - `SubmitOutcome::NoTarget` — Cannot send because no chat (or new chat) is selected. Draft and attachments stay intact.
 
 - `SubmitOutcome::Send` — Valid action. Draft and attachments have been cleared.
+
+## [`crates/cooee-desktop/src/features/home/state.rs`](../crates/cooee-desktop/src/features/home/state.rs)
+
+- `Row::members` — Empty for a chat with one bot, so it also says which chats are groups.
 
 ## [`crates/cooee-desktop/src/app.rs`](../crates/cooee-desktop/src/app.rs)
 

@@ -217,7 +217,7 @@ impl Desk {
             .into_any_element()
     }
 
-    pub(super) fn persona_name(&self, who: &str) -> String {
+    fn persona_name(&self, who: &str) -> String {
         let bot = self.home.bot(who);
         bot.map_or_else(|| who.to_owned(), |b| b.persona.name.clone())
     }

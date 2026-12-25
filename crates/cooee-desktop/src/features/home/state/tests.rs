@@ -50,6 +50,21 @@ fn rows_are_the_open_chats_newest_first_toned_by_state() {
 }
 
 #[test]
+fn a_group_is_named_by_its_title_and_lists_its_bots_in_order() {
+    let mut home = home();
+    home.threads[2] =
+        serde_json::from_value(json!({"id": "g", "title": "Friday trip", "state": "done",
+        "members": ["zed", "ana", "gone"], "at": 80_000}))
+        .unwrap();
+    let row = &Sidebar::new(&home, AT).rows[0];
+    let names: Vec<_> = row.members.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(
+        (row.name.as_str(), names),
+        ("Friday trip", vec!["ZED", "ANA", "gone"])
+    );
+}
+
+#[test]
 fn pinned_are_chief_first_then_pinned_personas_showing_their_busiest_lane() {
     let s = Sidebar::new(&home(), AT);
     let ids: Vec<_> = s.pinned.iter().map(|p| p.id.as_str()).collect();

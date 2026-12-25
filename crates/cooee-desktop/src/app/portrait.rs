@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use cooee_birds::{BirdCue, BirdLook, BirdTouch};
+use cooee_proto::BirdMood;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
     Point, StatefulInteractiveElement, Styled, div, px,
@@ -9,6 +10,13 @@ use gpui::{
 use crate::app::Desk;
 use crate::shared::lane::Lane;
 use crate::shared::style::bird;
+
+pub(crate) struct Activity {
+    pub cue: BirdCue,
+    pub mood: BirdMood,
+    pub bird: BirdLook,
+    pub words: String,
+}
 
 pub(crate) struct Opening {
     pub id: String,
@@ -84,6 +92,7 @@ impl Desk {
             opening: Some(opening),
             ..Portrait::default()
         };
+        self.groups.leave();
         self.chat.open = None;
         self.error = None;
     }
@@ -161,18 +170,24 @@ impl Desk {
             .into_any_element()
     }
 
-    pub(crate) fn activity(&self) -> Option<(BirdCue, String)> {
+    pub(crate) fn activity(&self) -> Option<Activity> {
         let chat = self.chat.open.as_ref()?;
+        if self.home.group(&chat.thread).is_some() {
+            return self.group_activity(chat);
+        }
+        let of = |cue, mood, words| Activity {
+            cue,
+            mood,
+            bird: chat.bird,
+            words,
+        };
         if self.portrait.landed() {
-            return Some((BirdCue::Land, "Done".into()));
+            return Some(of(BirdCue::Land, BirdMood::Idle, "Done".into()));
         }
-        if !chat.queues() {
-            return None;
-        }
-        Some(chat.running_step().map_or_else(
-            || (BirdCue::Rest, "Thinking…".into()),
-            |step| (BirdCue::Peck, step),
-        ))
+        chat.queues().then(|| match chat.running_step() {
+            None => of(BirdCue::Rest, BirdMood::Thinking, "Thinking…".into()),
+            Some(step) => of(BirdCue::Peck, BirdMood::Thinking, step),
+        })
     }
 }
 

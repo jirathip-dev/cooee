@@ -52,7 +52,7 @@ pub enum Row {
         mark: Mark,
     },
     Speaker {
-        name: String,
+        bot: String,
     },
     Agent {
         blocks: Vec<Block>,
@@ -166,7 +166,7 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
     })
 }
 
-fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
+fn push(rows: &mut Vec<Row>, row: Row, speaker: &str) {
     let theirs = |r: &Row| {
         matches!(
             r,
@@ -179,7 +179,7 @@ fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
         )
     };
     let last_speaker = rows.iter().rev().find_map(|r| match r {
-        Row::Speaker { name } => Some(name.as_str()),
+        Row::Speaker { bot } => Some(bot.as_str()),
         Row::You { .. } => Some(""),
         _ => None,
     });
@@ -188,10 +188,10 @@ fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
         .rev()
         .find(|r| !matches!(r, Row::Note(_)))
         .is_some_and(|r| theirs(r) || matches!(r, Row::Speaker { .. }))
-        && last_speaker == Some(name);
-    if theirs(&row) && !run_open {
+        && last_speaker == Some(speaker);
+    if theirs(&row) && !run_open && !speaker.is_empty() {
         rows.push(Row::Speaker {
-            name: name.to_owned(),
+            bot: speaker.to_owned(),
         });
     }
     rows.push(row);
@@ -206,37 +206,22 @@ pub(super) fn rows(chat: &Chat, clock: Clock) -> Vec<Row> {
             rows.push(Row::Day(clock.divider(item.at)));
         }
         before = Some(item.at);
-        let speaker = if item.speaker.is_empty() {
-            chat.name.as_str()
-        } else {
-            item.speaker.as_str()
-        };
         if failure.is_some() && item.moves_account() {
             continue;
         }
         if let Some(r) = row(&chat.thread, &item.body, item) {
-            push(&mut rows, r, speaker);
+            push(&mut rows, r, &item.speaker);
         }
     }
     if let Some(waiting) = &chat.waiting
         && !chat.items.iter().any(|i| i.id == waiting.id)
         && let Some(card) = asked(&chat.thread, waiting)
     {
-        let speaker = if waiting.speaker.is_empty() {
-            chat.name.as_str()
-        } else {
-            waiting.speaker.as_str()
-        };
-        push(&mut rows, card, speaker);
+        push(&mut rows, card, &waiting.speaker);
     }
     for ask in &chat.room_asks {
         if let Some(card) = asked(&ask.session, &ask.item) {
-            let speaker = if ask.member.is_empty() {
-                chat.name.as_str()
-            } else {
-                ask.member.as_str()
-            };
-            push(&mut rows, card, speaker);
+            push(&mut rows, card, &ask.member);
         }
     }
     push_tail(chat, failure, &mut rows);
@@ -244,16 +229,17 @@ pub(super) fn rows(chat: &Chat, clock: Clock) -> Vec<Row> {
 }
 
 fn push_tail(chat: &Chat, failure: Option<Failure>, rows: &mut Vec<Row>) {
+    let speaker = chat.taking.as_ref().map_or("", |t| t.member.as_str());
     if !chat.turn.text.is_empty() {
         let streaming = Row::Agent {
             blocks: parse(&chat.turn.text),
             streaming: chat.lane() == Lane::Working,
             mark: None,
         };
-        push(rows, streaming, &chat.name);
+        push(rows, streaming, speaker);
     }
     if let Some(failure) = failure {
-        push(rows, Row::Failed(failure), &chat.name);
+        push(rows, Row::Failed(failure), speaker);
     }
     for q in &chat.queue {
         rows.push(Row::Queued {

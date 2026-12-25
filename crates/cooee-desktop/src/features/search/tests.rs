@@ -109,13 +109,12 @@ fn an_old_message_reads_as_its_chat_does() {
         now_ms: 1_800_000_000_000,
         offset_min: 0,
     };
-    let names = [("p2", "Analyst".to_owned())].into();
     let kinds = |lines: &[HistoryLine]| {
-        let rows = super::reader::rows(lines, clock, &names);
+        let rows = super::reader::rows(lines, clock);
         let kind = |r: &Row| match r {
             Row::Day(_) => "day".to_owned(),
             Row::You { .. } => "you".to_owned(),
-            Row::Speaker { name } => name.clone(),
+            Row::Speaker { bot } => bot.clone(),
             Row::Agent { mark, .. } => format!("said {}", mark.as_ref().map_or(0, |m| m.item)),
             other => format!("{other:?}"),
         };
@@ -127,6 +126,6 @@ fn an_old_message_reads_as_its_chat_does() {
     );
     assert_eq!(
         kinds(&[line(1, "owner"), line(2, "p2"), line(3, "p2")]),
-        ["day", "you", "Analyst", "said 2", "said 3"]
+        ["day", "you", "p2", "said 2", "said 3"]
     );
 }

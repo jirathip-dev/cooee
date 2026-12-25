@@ -107,6 +107,13 @@ pub struct Seated {
 }
 
 impl Seated {
+    /// Bot `id` as `home` knows it.
+    #[must_use]
+    pub fn of(home: &Home, id: &str) -> Self {
+        let bot = home.personas.iter().find(|p| p.persona.id == id);
+        Self::new(id, bot.map(|p| &p.persona))
+    }
+
     fn new(id: &str, bot: Option<&Agent>) -> Self {
         let name = bot.map_or(id, |p| p.name.as_str());
         Self {

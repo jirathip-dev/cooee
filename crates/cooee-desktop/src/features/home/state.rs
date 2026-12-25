@@ -1,4 +1,5 @@
 use cooee_birds::BirdLook;
+use cooee_ffi::models::Seated;
 use cooee_proto::Clock;
 use cooee_proto::agents::Role;
 use cooee_proto::api::Home;
@@ -31,6 +32,8 @@ pub struct Row {
     pub lane: Lane,
     pub time: String,
     pub unread: bool,
+    /// A group's bots, in the order they answer.
+    pub members: Vec<Seated>,
 }
 
 /// The sidebar.
@@ -69,6 +72,7 @@ impl Sidebar {
                 lane: Lane::of(&t.state),
                 time: t.at.map_or_default(|at| clock.row(at)),
                 unread: t.unread,
+                members: t.members.iter().map(|id| Seated::of(home, id)).collect(),
             }
         });
         let rows: Vec<Row> = rows.collect();

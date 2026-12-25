@@ -32,6 +32,10 @@ impl Field {
     pub(crate) fn rename(thread: &str) -> Self {
         Self::of(thread, 0, "rename")
     }
+
+    pub(crate) fn title(thread: &str) -> Self {
+        Self::of(thread, 0, "title")
+    }
 }
 
 #[derive(Default)]
@@ -139,7 +143,10 @@ impl Desk {
     }
 
     pub(super) fn send_field(&mut self, field: &Field, cx: &mut Context<Self>) {
-        if *field == Field::rename(&field.thread) {
+        if [Field::rename, Field::title]
+            .map(|of| of(&field.thread))
+            .contains(field)
+        {
             return self.rename_chat(field, cx);
         }
         let card = self.chat.open.as_ref().and_then(|c| c.card(field.item));

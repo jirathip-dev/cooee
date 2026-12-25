@@ -9,7 +9,11 @@ pub mod lane;
 #[cfg(target_os = "macos")]
 pub(crate) mod link;
 pub mod markdown;
+#[cfg(target_os = "macos")]
+pub(crate) mod menu;
 pub mod server;
 #[cfg(target_os = "macos")]
 pub(crate) mod style;
 pub mod theme;
+#[cfg(target_os = "macos")]
+pub(crate) mod typing;

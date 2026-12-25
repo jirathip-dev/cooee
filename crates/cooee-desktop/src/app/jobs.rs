@@ -1,4 +1,5 @@
 use crate::app::Desk;
+use crate::features::groups::look;
 use crate::features::home::state::Row;
 use crate::shared::birds::Job;
 use cooee_birds::{BirdCue, BirdLook};
@@ -11,10 +12,14 @@ const ROW: u32 = 192;
 
 pub(crate) fn row_key(row: &Row) -> String {
     if row.lane.mood() == BirdMood::Idle {
-        format!("row:idle:{}", row.bird.portrait(false).index)
+        still_key(row.bird)
     } else {
         format!("row:active:{}", row.thread)
     }
+}
+
+pub(crate) fn still_key(look: BirdLook) -> String {
+    format!("row:idle:{}", look.portrait(false).index)
 }
 
 pub(crate) fn home_look() -> BirdLook {
@@ -37,17 +42,13 @@ impl Desk {
                 },
             });
         } else if let Some(chat) = &self.chat.open {
-            if let Some((cue, _)) = self.activity() {
+            if let Some(now) = self.activity() {
                 jobs.push(Job {
                     key: "activity".into(),
-                    look: chat.bird,
+                    look: now.bird,
                     side: 112,
-                    cue,
-                    mood: if cue == BirdCue::Land {
-                        BirdMood::Idle
-                    } else {
-                        BirdMood::Thinking
-                    },
+                    cue: now.cue,
+                    mood: now.mood,
                 });
             }
             jobs.push(Job {
@@ -82,7 +83,22 @@ impl Desk {
             });
         }
         let mut idle = HashSet::new();
-        for r in &self.home.sidebar.rows {
+        let rows = &self.home.sidebar.rows;
+        let members = rows.iter().flat_map(|r| &r.members);
+        for seat in self.home.bots.iter().chain(members) {
+            let look = look(seat);
+            let key = still_key(look);
+            if idle.insert(key.clone()) {
+                jobs.push(Job {
+                    key,
+                    look,
+                    mood: BirdMood::Idle,
+                    side: ROW,
+                    cue: BirdCue::Rest,
+                });
+            }
+        }
+        for r in rows.iter().filter(|r| r.members.is_empty()) {
             let key = row_key(r);
             if r.lane.mood() == BirdMood::Idle && !idle.insert(key.clone()) {
                 continue;

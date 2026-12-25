@@ -1,9 +1,11 @@
+use cooee_ffi::models::Seated;
 use gpui::{
     AnyElement, ClipboardItem, Context, FontStyle, FontWeight, HighlightStyle, InteractiveElement,
     IntoElement, ParentElement, StatefulInteractiveElement, Styled, StyledText, div, px,
 };
 
 use crate::app::Desk;
+use crate::features::groups::bold;
 use crate::shared::markdown::{Block, Span};
 use crate::shared::style::{MONO, color, faded};
 
@@ -17,22 +19,22 @@ impl Desk {
     ) -> AnyElement {
         let p = self.palette;
         let last = blocks.len().saturating_sub(1);
+        let bots = self.named_bots();
+        let styled = |spans: &[Span], cursor| styled(spans, cursor, p.foreground, bots);
         let views = blocks.iter().enumerate().map(|(b, block)| {
             let cursor = streaming && b == last;
             match block {
-                Block::Paragraph(s) => div()
-                    .child(styled(s, cursor, p.foreground))
-                    .into_any_element(),
+                Block::Paragraph(s) => div().child(styled(s, cursor)).into_any_element(),
                 Block::Heading(s) => div()
                     .text_size(px(17.))
                     .font_weight(FontWeight::BOLD)
-                    .child(styled(s, cursor, p.foreground))
+                    .child(styled(s, cursor))
                     .into_any_element(),
                 Block::Bullet(s) => div()
                     .flex()
                     .gap(px(8.))
                     .child("•")
-                    .child(styled(s, cursor, p.foreground))
+                    .child(styled(s, cursor))
                     .into_any_element(),
                 Block::Code { lang, text } => self.code(format!("code-{key}-{b}"), lang, text, cx),
                 Block::Table(rows) => self.table(rows),
@@ -111,7 +113,7 @@ impl Desk {
     }
 }
 
-fn styled(spans: &[Span], cursor: bool, fg: u32) -> StyledText {
+fn styled(spans: &[Span], cursor: bool, fg: u32, bots: &[Seated]) -> StyledText {
     let mut text = String::new();
     let mut runs = Vec::new();
     for s in spans {
@@ -125,6 +127,9 @@ fn styled(spans: &[Span], cursor: bool, fg: u32) -> StyledText {
         };
         if style != HighlightStyle::default() {
             runs.push((start..text.len(), style));
+        } else if !bots.is_empty() {
+            let names = bold(&s.text, bots).into_iter();
+            runs.extend(names.map(|(at, look)| (start + at.start..start + at.end, look)));
         }
     }
     if cursor {

@@ -15,6 +15,7 @@ impl Desk {
                 }
                 desk.home.load(home, desk.clock());
                 desk.check_scope();
+                desk.settle_groups();
             },
             move |desk, e, _| {
                 if desk.guard.accept_home(ticket) {

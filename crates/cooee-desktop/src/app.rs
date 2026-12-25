@@ -14,6 +14,7 @@ use gpui::{
 use crate::features::chat::pane::ChatPane;
 use crate::features::devices::connect;
 use crate::features::files::{pane::FilesPane, ready};
+use crate::features::groups::Groups;
 use crate::features::home::pane::HomePane;
 use crate::features::updates::updater::{
     acknowledge_startup_if_pending, recover_interrupted_swaps, running_app_bundle_path,
@@ -67,6 +68,7 @@ pub struct Desk {
     pub(crate) search: search::Search,
     pub(crate) guard: NavGuard,
     pub(crate) chat: ChatPane,
+    pub(crate) groups: Groups,
     pub(crate) files: FilesPane,
     pub(crate) settings: settings::SettingsState,
     pub(crate) updater: update::UpdaterUi,
@@ -112,6 +114,7 @@ impl Desk {
             search: search::Search::default(),
             guard: NavGuard::default(),
             chat: ChatPane::default(),
+            groups: Groups::default(),
             files: FilesPane::default(),
             settings: settings::SettingsState::default(),
             updater: update::UpdaterUi::default(),
@@ -244,5 +247,6 @@ impl Render for Desk {
             .children(shown.then(|| self.profile_view(wide, cx)))
             .children(file)
             .children(self.chat_menu(cx))
+            .children(self.group_layers(cx))
     }
 }

@@ -3,6 +3,7 @@ use gpui::Context;
 
 use crate::app::Desk;
 use crate::features::chat::pane::ChatPane;
+use crate::features::groups::Groups;
 use crate::features::home::pane::HomePane;
 use crate::shared::link::Link;
 
@@ -17,6 +18,7 @@ impl Desk {
         self.portrait = crate::app::portrait::Portrait::default();
         self.birds.reset_header();
         self.chat = ChatPane::default();
+        self.groups = Groups::default();
         self.files.open = None;
         self.settings.open = false;
         match Link::new(saved) {
@@ -41,6 +43,7 @@ impl Desk {
         self.portrait = crate::app::portrait::Portrait::default();
         self.birds.reset_header();
         self.chat = ChatPane::default();
+        self.groups = Groups::default();
         self.files.open = None;
         self.settings.open = false;
         self.error = None;

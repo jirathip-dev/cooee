@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use crate::app::Desk;
-use crate::features::chat::draft::{AttachedFile, COMMANDS, Command};
+use crate::features::chat::draft::{AttachedFile, Command};
 use crate::shared::icons::icon;
 use crate::shared::style::{color, floating};
 
@@ -65,7 +65,7 @@ impl Desk {
                 Self::pick_attachments(cx);
                 cx.notify();
             }));
-        let cmds = COMMANDS.into_iter().enumerate().map(|(n, c)| {
+        let cmds = self.draft_target().commands().enumerate().map(|(n, c)| {
             div()
                 .id(gpui::SharedString::from(format!("menu-cmd-{n}")))
                 .flex()
@@ -185,7 +185,7 @@ impl Desk {
 
     pub(crate) fn slash_list(&self, cx: &mut Context<Self>) -> Option<Div> {
         let p = self.palette;
-        let commands = self.chat.composer.draft.commands();
+        let commands = self.chat.composer.draft.commands(self.draft_target());
         (!commands.is_empty()).then(|| {
             let rows = commands.into_iter().enumerate().map(|(n, c)| {
                 let row = div()

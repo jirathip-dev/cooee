@@ -12,6 +12,7 @@ impl Desk {
         if let Some(persona) = self.chat.new.clone() {
             return self.start(persona, text, files, rid, cx);
         }
+        let group = self.open_group().is_some();
         let Some(chat) = self.chat.open.as_mut() else {
             return;
         };
@@ -21,7 +22,11 @@ impl Desk {
             .collect();
         chat.sending(&rid, &text);
         let thread = chat.thread.clone();
-        let route = if chat.queues() { "queue" } else { "send" };
+        let route = if chat.queues() && !group {
+            "queue"
+        } else {
+            "send"
+        };
         let path = format!("/threads/{}/{route}", segment(&thread));
         let message = Message {
             text,

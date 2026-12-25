@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, BoxShadow, Div, FontWeight, Hsla, ImageSource, IntoElement, ParentElement,
     RenderImage, Rgba, Styled, div, img, px, rgb,
@@ -78,6 +79,21 @@ pub(crate) fn button(label: impl Into<gpui::SharedString>, strong: bool, p: Pale
         .text_size(px(14.))
         .font_weight(FontWeight::SEMIBOLD)
         .child(label.into())
+}
+
+#[must_use]
+pub(crate) fn switch(on: bool, p: Palette) -> Div {
+    let knob = floating(p).size(px(21.)).rounded_full().bg(gpui::white());
+    div()
+        .w(px(42.))
+        .h(px(25.))
+        .p(px(2.))
+        .flex_none()
+        .flex()
+        .rounded_full()
+        .bg(color(if on { p.green } else { p.edge }))
+        .when(on, Styled::justify_end)
+        .child(knob)
 }
 
 pub(crate) struct Tip(pub &'static str, pub Palette);

@@ -31,8 +31,8 @@ fn a_bots_card_waits_with_its_buttons_then_folds_to_the_answer() {
     let sent = json!({ "answer": { "kind": "choice", "choice": "2" }, "line": "2 seats", "by": "Mac", "at": 1 });
     let items = json!([card(1, &ask, &sent), card(2, &ask, &Value::Null)]);
     let rows = rows_of(&items, "done");
-    assert!(matches!(&rows[2], Row::Folded(f) if f.text == "You picked 2 seats"));
-    assert!(matches!(&rows[3], Row::Card { item: 2, .. }), "{rows:?}");
+    assert!(matches!(&rows[1], Row::Folded(f) if f.text == "You picked 2 seats"));
+    assert!(matches!(&rows[2], Row::Card { item: 2, .. }), "{rows:?}");
 }
 
 #[test]
@@ -68,8 +68,8 @@ fn a_bots_file_follows_its_reply_without_a_new_speaker() {
         { "id": 2, "at": 0, "seq": 2, "kind": "file", "name": "1-0-a.pdf", "title": "Plan.pdf", "size": 84000 },
     ]);
     let rows = rows_of(&items, "done");
-    assert!(matches!(&rows[2], Row::Agent { .. }), "{rows:?}");
-    assert!(matches!(&rows[3], Row::File(f) if f.about() == "84 KB"));
+    assert!(matches!(&rows[1], Row::Agent { .. }), "{rows:?}");
+    assert!(matches!(&rows[2], Row::File(f) if f.about() == "84 KB"));
 }
 
 #[test]
@@ -90,4 +90,59 @@ fn a_page_sent_again_is_found_by_its_title() {
     );
     first.title = "Plan".to_owned();
     assert_eq!(chat.newest_file(&first).unwrap().name, "2-0-page.html");
+}
+
+fn said(id: u64, speaker: &str, text: &str) -> Value {
+    json!({ "id": id, "at": 0, "seq": id, "kind": "agent", "text": text, "stop_reason": "end_turn", "speaker": speaker })
+}
+
+fn hear(chat: &mut Chat, name: &str, data: &Value) {
+    let event = cooee_ffi::StreamEvent::parse(name, &data.to_string());
+    chat.apply(event.unwrap().unwrap());
+}
+
+fn speakers(chat: &Chat) -> Vec<String> {
+    let rows = chat.rows(NOW).into_iter();
+    let names = rows.filter_map(|r| match r {
+        Row::Speaker { bot } => Some(bot),
+        _ => None,
+    });
+    names.collect()
+}
+
+#[test]
+fn a_group_names_each_bot_over_its_run_and_follows_the_turn() {
+    let items = json!([
+        said(1, "ada", "one"),
+        said(2, "ada", "two"),
+        said(3, "bo", "three")
+    ]);
+    let mut chat = chat_of(&items, "working");
+    assert_eq!(speakers(&chat), ["ada", "bo"]);
+    let turn = json!({ "member": "ada", "reason": "round", "doing": "Making a page" });
+    hear(&mut chat, "room-turn", &turn);
+    assert_eq!(chat.taking.as_ref().unwrap().doing, "Making a page");
+    hear(&mut chat, "text", &json!({ "text": "fo" }));
+    assert_eq!(speakers(&chat), ["ada", "bo", "ada"]);
+    hear(&mut chat, "room-stop", &json!({ "reason": "done" }));
+    assert_eq!(chat.taking, None);
+}
+
+#[test]
+fn a_group_bots_answered_ask_goes_once_it_speaks() {
+    let mut chat = chat_of(&json!([]), "blocked");
+    let ask = |chosen: &Value| {
+        json!({ "member": "ada", "session": "s", "item": { "id": 1, "at": 0, "seq": 1, "kind": "approval",
+            "tool": "Open it", "options": [{ "id": "allow", "name": "Allow", "kind": "allow_once" }],
+            "tapped": chosen, "chosen": chosen } })
+    };
+    hear(&mut chat, "room-ask", &ask(&Value::Null));
+    hear(&mut chat, "item", &said(4, "ada", "waiting"));
+    assert!(matches!(chat.rows(NOW).last(), Some(Row::Card { .. })));
+    hear(&mut chat, "room-ask", &ask(&json!("allow")));
+    assert!(matches!(chat.rows(NOW).last(), Some(Row::Folded(_))));
+    hear(&mut chat, "item", &said(5, "bo", "me too"));
+    assert!(matches!(chat.rows(NOW).last(), Some(Row::Folded(_))));
+    hear(&mut chat, "item", &said(6, "ada", "done"));
+    assert!(matches!(chat.rows(NOW).last(), Some(Row::Agent { .. })));
 }

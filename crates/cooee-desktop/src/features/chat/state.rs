@@ -8,7 +8,7 @@ use cooee_ffi::models::QueuedMessage;
 #[cfg(any(target_os = "macos", test))]
 use cooee_proto::SentFile;
 use cooee_proto::api::{Pending, RoomAsk, Slice, codec};
-use cooee_proto::{BirdMood, Body, Clock, Item, Turn};
+use cooee_proto::{BirdMood, Body, Clock, Item, RoomTurn, Turn};
 
 use crate::shared::lane::Lane;
 
@@ -34,6 +34,8 @@ pub struct Chat {
     pending: Option<Pending>,
     waiting: Option<Item>,
     room_asks: Vec<RoomAsk>,
+    /// Whose turn it is in a group, and what it does.
+    pub taking: Option<RoomTurn>,
     turn: Turn,
     queue: Vec<QueuedMessage>,
     unsent: Vec<(String, String)>,
@@ -66,6 +68,7 @@ impl Chat {
             pending,
             waiting,
             room_asks: slice.asks,
+            taking: slice.taking,
             turn: slice.turn,
             queue: slice.queue.into_iter().map(Into::into).collect(),
             unsent: Vec::new(),
@@ -248,7 +251,11 @@ impl Chat {
             StreamEvent::Queue { queued } => self.queue = queued,
             StreamEvent::Reset => return Effect::Reload,
             StreamEvent::Changed => return Effect::Home,
-            StreamEvent::RoomTurn { .. } | StreamEvent::RoomStop { .. } => {}
+            StreamEvent::RoomTurn { turn } => self.taking = Some(turn),
+            StreamEvent::RoomStop { .. } => {
+                self.taking = None;
+                self.room_asks.clear();
+            }
         }
         Effect::None
     }
@@ -270,7 +277,11 @@ impl Chat {
                     *slot = item;
                 }
             }
-            Err(at) => self.items.insert(at, item),
+            Err(at) => {
+                self.room_asks
+                    .retain(|a| a.member != item.speaker || a.item.waits());
+                self.items.insert(at, item);
+            }
         }
     }
 

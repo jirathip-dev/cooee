@@ -1,3 +1,4 @@
+use cooee_ffi::models::Seated;
 use cooee_proto::Clock;
 use cooee_proto::api::{Home, PersonaRow};
 
@@ -8,6 +9,7 @@ use crate::features::home::state::{Row, Sidebar};
 pub(crate) struct HomePane {
     pub(crate) data: Option<Home>,
     pub(crate) sidebar: Sidebar,
+    pub(crate) bots: Vec<Seated>,
     pub(crate) problem: Option<String>,
     pub(crate) menu: Option<ChatMenu>,
 }
@@ -18,11 +20,8 @@ impl HomePane {
         home.personas.iter().find(|p| p.persona.id == id)
     }
 
-    pub(crate) fn is_group(&self, thread: &str) -> bool {
-        let threads = self.data.iter().flat_map(|home| &home.threads);
-        threads
-            .filter(|t| t.id == thread)
-            .any(|t| !t.members.is_empty())
+    pub(crate) fn group(&self, thread: &str) -> Option<&Row> {
+        self.row(thread).filter(|r| !r.members.is_empty())
     }
 
     pub(crate) fn row(&self, thread: &str) -> Option<&Row> {
@@ -31,6 +30,8 @@ impl HomePane {
 
     pub(crate) fn load(&mut self, home: Home, clock: Clock) {
         self.sidebar = Sidebar::new(&home, clock);
+        let bots = home.personas.iter();
+        self.bots = bots.map(|p| Seated::of(&home, &p.persona.id)).collect();
         self.data = Some(home);
         self.problem = None;
     }

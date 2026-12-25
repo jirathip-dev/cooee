@@ -1,5 +1,6 @@
 use super::{Desk, Mode};
-use gpui::{App, Context, KeyDownEvent, Keystroke};
+use crate::shared::typing::typed;
+use gpui::{Context, KeyDownEvent};
 
 impl Desk {
     pub(crate) fn search_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
@@ -51,7 +52,7 @@ impl Desk {
             "a" if command => self.search.mode = Mode::Selected,
             "left" | "right" | "end" => self.search.mode = Mode::Editing,
             _ => {
-                let Some(next) = typed_query(k, next, cx) else {
+                let Some(next) = typed(k, next, cx) else {
                     return true;
                 };
                 self.search.mode = Mode::Editing;
@@ -71,23 +72,4 @@ impl Desk {
             self.goto_hit(hit, cx);
         }
     }
-}
-
-fn typed_query(k: &Keystroke, mut next: String, cx: &App) -> Option<String> {
-    let command = k.modifiers.platform;
-    match k.key.as_str() {
-        "backspace" | "delete" => {
-            next.pop();
-        }
-        "v" if command => {
-            let text = cx.read_from_clipboard().and_then(|a| a.text())?;
-            next.push_str(&text.replace(['\n', '\r'], " "));
-        }
-        _ if command || k.modifiers.control => return None,
-        _ => match &k.key_char {
-            Some(ch) if !ch.chars().any(char::is_control) => next.push_str(ch),
-            _ => return None,
-        },
-    }
-    Some(next)
 }
