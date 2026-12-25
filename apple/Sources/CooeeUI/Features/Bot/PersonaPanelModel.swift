@@ -1,5 +1,5 @@
 // The bot panel's state (`@Observable`): what the server sent, the edit draft and the agent and model picker.
-// Each feature's calls sit in its own folder, as `PersonaPanelModel+<Feature>.swift`.
+// A feature keeps its own state in a model held here, or adds a call as `PersonaPanelModel+<Feature>.swift`.
 import CooeeFFI
 import Foundation
 import Observation
@@ -15,6 +15,8 @@ public final class PersonaPanelModel {
     public var problem: String?
     public var draft: PersonaDetail?
     public internal(set) var rulesModel: RulesModel?
+    public let memory: MemoryModel
+    public let routines: RoutinesModel
 
     @ObservationIgnored let service: PanelService?
     public let personaId: String
@@ -24,6 +26,9 @@ public final class PersonaPanelModel {
         self.personaId = personaId
         self.threadId = threadId
         self.service = service
+        memory = MemoryModel(personaId: personaId, service: service)
+        routines = RoutinesModel(service: service)
+        routines.reload = { [weak self] in await self?.load() }
     }
 
     /// The agent currently selected for this persona.
@@ -54,7 +59,7 @@ public final class PersonaPanelModel {
             async let m = service.models()
             async let c = service.connectors()
             let (panelData, agentRows, modelOffers, connData) = try await (p, a, m, c)
-            panel = panelData
+            show(panelData)
             agents = agentRows
             models = modelOffers
             connectors = connData
@@ -62,6 +67,13 @@ public final class PersonaPanelModel {
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    /// Takes a fresh panel from the server and hands each feature its part.
+    func show(_ data: PersonaPanelData) {
+        panel = data
+        memory.notes = data.notes
+        routines.rows = data.routines
     }
 
     public func beginEdit() {

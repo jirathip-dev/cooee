@@ -5,18 +5,21 @@ import SwiftUI
 internal struct MemorySheet: View {
     @Environment(\.look) private var look
     @Environment(\.dismiss) private var dismiss
-    @Bindable var model: PersonaPanelModel
+    let model: MemoryModel
+    let name: String
     @State private var draft = ""
     @State private var confirmClear = false
 
-    private var notes: [MemoryNote] { model.panel?.notes ?? [] }
-    private var name: String { model.panel?.persona.name ?? "Persona" }
+    private var notes: [MemoryNote] { model.notes }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             SettingsPage {
                 composer
+                if let problem = model.problem {
+                    Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red).padding(.horizontal, 4)
+                }
                 if notes.isEmpty {
                     Text("No saved notes yet. Add anything you want \(name) to remember across chats.")
                         .ui(14, .regular, look)
@@ -34,7 +37,7 @@ internal struct MemorySheet: View {
         }
         .background(Backdrop())
         .confirmationDialog("Clear all memory for \(name)?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear all", role: .destructive) { Task { await model.clearMemory() } }
+            Button("Clear all", role: .destructive) { Task { await model.clear() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Saved notes will be removed permanently.")
@@ -81,7 +84,7 @@ internal struct MemorySheet: View {
             }
             Spacer(minLength: 8)
             Button {
-                Task { await model.deleteMemory(note) }
+                Task { await model.delete(note) }
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 13))
@@ -98,6 +101,8 @@ internal struct MemorySheet: View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         draft = ""
-        Task { await model.addMemory(text) }
+        Task {
+            if await !model.add(text), draft.isEmpty { draft = text }
+        }
     }
 }

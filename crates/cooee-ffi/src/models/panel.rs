@@ -2,41 +2,13 @@ use cooee_proto::PersonaBird;
 use cooee_proto::action::Kind;
 use cooee_proto::agents::route::WhoCanMessage;
 use cooee_proto::agents::{Agent, Role, Style};
-use cooee_proto::api::{AgentRow, GapRow, ModelList, PersonaPanel, RoutineRow, SkillRow, Teach};
-use cooee_proto::mcp::Pick;
-use cooee_proto::memory::Note;
+use cooee_proto::api::{AgentRow, GapRow, ModelList, PersonaPanel};
 
-use super::settings::AccountState;
-
-/// One attached connector + account pair on a persona.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ConnectorPick {
-    pub server: String,
-    pub account: Option<String>,
-    /// The tools it may use; none: every tool, or the limit the server already holds for it.
-    #[uniffi(default = None)]
-    pub tools: Option<Vec<String>>,
-}
-
-impl From<Pick> for ConnectorPick {
-    fn from(p: Pick) -> Self {
-        Self {
-            server: p.server,
-            account: p.account,
-            tools: p.tools,
-        }
-    }
-}
-
-impl From<ConnectorPick> for Pick {
-    fn from(p: ConnectorPick) -> Self {
-        Self {
-            server: p.server,
-            account: p.account,
-            tools: p.tools,
-        }
-    }
-}
+use super::connectors::ConnectorPick;
+use super::memory::MemoryNote;
+use super::routines::RoutineItem;
+use super::signins::AccountState;
+use super::skills::{SkillItem, TeachAction};
 
 /// Full persona configuration for the panel and edit sheet.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -110,82 +82,6 @@ impl PersonaDetail {
             mcp: self.mcp.into_iter().map(Into::into).collect(),
             version: self.version,
             ..Agent::default()
-        }
-    }
-}
-
-/// One routine or heartbeat row in the persona panel.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct RoutineItem {
-    pub id: String,
-    pub name: String,
-    pub when: String,
-    pub on: bool,
-    pub url: Option<String>,
-    pub next: Option<String>,
-}
-
-impl From<RoutineRow> for RoutineItem {
-    fn from(r: RoutineRow) -> Self {
-        Self {
-            id: r.id,
-            name: r.name,
-            when: r.when,
-            on: r.on,
-            url: r.url,
-            next: r.next,
-        }
-    }
-}
-
-/// One skill row.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SkillItem {
-    pub name: String,
-    pub description: String,
-}
-
-impl From<SkillRow> for SkillItem {
-    fn from(s: SkillRow) -> Self {
-        Self {
-            name: s.name,
-            description: s.description,
-        }
-    }
-}
-
-/// One memory note on a persona or the owner.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MemoryNote {
-    pub id: String,
-    pub text: String,
-    pub by: String,
-    pub at: u64,
-}
-
-impl From<Note> for MemoryNote {
-    fn from(n: Note) -> Self {
-        Self {
-            id: n.id,
-            text: n.text,
-            by: n.by,
-            at: n.at,
-        }
-    }
-}
-
-/// One teach action offered in the persona panel.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct TeachAction {
-    pub label: String,
-    pub action: String,
-}
-
-impl From<Teach> for TeachAction {
-    fn from(t: Teach) -> Self {
-        Self {
-            label: t.label,
-            action: t.action,
         }
     }
 }

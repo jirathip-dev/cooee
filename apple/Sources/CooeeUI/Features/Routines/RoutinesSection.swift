@@ -12,7 +12,10 @@ internal struct RoutinesSection: View {
         return GroupCard("Routines", trailing: "+ Add", trailingAction: {
             if let teachRoutine { Task { await model.teach(teachRoutine) } }
         }) {
-            ForEach(Array(panel.routines.enumerated()), id: \.element.id) { idx, routine in
+            if let problem = model.routines.problem {
+                Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red).padding(14)
+            }
+            ForEach(Array(model.routines.rows.enumerated()), id: \.element.id) { idx, routine in
                 if idx > 0 { Hairline() }
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -22,10 +25,10 @@ internal struct RoutinesSection: View {
                     Spacer()
                     Toggle("", isOn: Binding(
                         get: { routine.on },
-                        set: { _ in Task { await model.toggleRoutine(routine) } }
+                        set: { _ in Task { await model.routines.toggle(routine) } }
                     ))
                     .labelsHidden()
-                    Button { Task { await model.deleteRoutine(routine) } } label: {
+                    Button { Task { await model.routines.delete(routine) } } label: {
                         Image(systemName: "trash").font(.system(size: 13)).foregroundStyle(look.palette.mute)
                     }
                     .buttonStyle(.plain)

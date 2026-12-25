@@ -1,11 +1,15 @@
 mod conn;
 mod connectors;
+mod devices;
+mod memory;
 mod moves;
 mod personas;
 mod rooms;
+mod routines;
 mod rules;
 pub mod search;
-mod settings;
+mod signins;
+mod skills;
 mod surfaces;
 mod threads;
 mod typed;

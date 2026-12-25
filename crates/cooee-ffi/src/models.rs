@@ -1,19 +1,29 @@
 mod body;
 mod card;
 mod clock;
+mod connectors;
+mod devices;
 mod events;
 mod failure;
 mod file;
 mod home;
+mod memory;
 mod page;
 mod panel;
+mod routines;
 mod rules;
-mod settings;
+mod signins;
+mod skills;
 mod surfaces;
 
 pub use body::{ItemBody, ToolStatus, step_phrase};
 pub use card::{AskCard, AskOption, CardAnswer, CardOption, CardView, ChartSeries, FormField};
 pub use clock::{DeviceClock, day_line, row_time};
+pub use connectors::{
+    ConnectorAccountInfo, ConnectorFlowInfo, ConnectorInfo, ConnectorPick, ConnectorSignInInfo,
+    ConnectorToolsInfo, ConnectorsData,
+};
+pub use devices::{DeviceInfo, PairAskInfo, PairCodeInfo, PasskeyInfo};
 pub use events::{
     ChatItem, ContextUse, QueuedMessage, Reaction, RoomAskEvent, StreamEvent, TurnState,
 };
@@ -22,17 +32,13 @@ pub use file::{ChatFile, file_from, own_file, sealed_page, text_page};
 pub use home::{
     ChatAbout, PersonaCard, PinnedBird, Seated, SessionRow, Sessions, Tone, mention_parts, mood,
 };
+pub use memory::MemoryNote;
 pub use page::ThreadPage;
-pub use panel::{
-    AgentGap, AgentOption, ConnectorPick, MemoryNote, ModelEntry, ModelOffer, PersonaDetail,
-    PersonaPanelData, RoutineItem, SkillItem, TeachAction,
-};
+pub use panel::{AgentGap, AgentOption, ModelEntry, ModelOffer, PersonaDetail, PersonaPanelData};
+pub use routines::RoutineItem;
 pub use rules::{AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem};
-pub use settings::{
-    AccountState, ConnectorAccountInfo, ConnectorFlowInfo, ConnectorInfo, ConnectorSignInInfo,
-    ConnectorToolsInfo, ConnectorsData, DeviceInfo, LoginScreen, PairAskInfo, PairCodeInfo,
-    PasskeyInfo, SignInRow, UsageWindow,
-};
+pub use signins::{AccountState, LoginScreen, SignInRow, UsageWindow};
+pub use skills::{SkillItem, TeachAction};
 pub use surfaces::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 
 use cooee_proto::action::Kind;

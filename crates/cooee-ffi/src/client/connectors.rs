@@ -1,10 +1,14 @@
+use cooee_proto::agents::Agent;
 use cooee_proto::api::{
     AccountRef, ConnectorAdd, ConnectorSignIn, ConnectorsSheet, FlowState, OwnerClient,
     SignInStart, TokenPaste,
 };
+use cooee_proto::mcp::Pick;
 
 use super::{CooeeClient, safe_path};
-use crate::models::{ConnectorFlowInfo, ConnectorSignInInfo, ConnectorsData};
+use crate::models::{
+    ConnectorFlowInfo, ConnectorPick, ConnectorSignInInfo, ConnectorsData, PersonaDetail,
+};
 use crate::{FfiError, runtime};
 
 #[uniffi::export]
@@ -133,6 +137,22 @@ impl CooeeClient {
         runtime::run(async move {
             conn.post(&path, &AccountRef { account }).await?.ok()?;
             Ok(())
+        })
+        .await
+    }
+
+    /// `PUT /personas/{id}/connectors`: sets a persona's attached connector picks.
+    pub async fn set_persona_connectors(
+        &self,
+        persona_id: String,
+        picks: Vec<ConnectorPick>,
+    ) -> Result<PersonaDetail, FfiError> {
+        let conn = self.conn.clone();
+        let path = safe_path("/personas", &persona_id, "/connectors")?;
+        let picks: Vec<Pick> = picks.into_iter().map(Into::into).collect();
+        runtime::run(async move {
+            let agent: Agent = conn.put(&path, &picks).await?.ok()?.decode()?;
+            Ok(agent.into())
         })
         .await
     }

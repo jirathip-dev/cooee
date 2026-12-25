@@ -157,7 +157,7 @@ public struct PersonaPanelView: View {
                 if let p = model.panel?.persona { onNewChat(p) }
             }
             Spacer(minLength: 4)
-            MemoryButton(model: model)
+            MemoryButton(model: model.memory, name: model.panel?.persona.name ?? "Persona")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

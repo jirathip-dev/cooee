@@ -1,0 +1,28 @@
+// What the demo server holds. Each feature fills its own part from its `Fixtures+<Name>.swift`.
+import CooeeFFI
+import Foundation
+
+internal final class FixtureStore: @unchecked Sendable {
+    private let lock = NSLock()
+    var groups = [Fixtures.trip]
+    var personas: [PersonaDetail] = Fixtures.personaDetails()
+    var routines: [String: [RoutineItem]] = Fixtures.sampleRoutines()
+    var notes: [String: [MemoryNote]] = Fixtures.sampleNotes()
+    var skills: [String: [SkillItem]] = Fixtures.sampleSkills()
+    var library: [SkillItem] = Fixtures.sampleLibrary()
+    var rules: [String: [RuleItem]] = [:]
+    var asksMode: [String: AsksModeKind] = [:]
+    var signins: [SignInRow] = Fixtures.sampleSignIns()
+    var devices: [DeviceInfo] = Fixtures.sampleDevices()
+    var pairAsks: [PairAskInfo] = Fixtures.samplePairAsks()
+    var passkeys: [PasskeyInfo] = Fixtures.samplePasskeys()
+    var connectors: ConnectorsData = Fixtures.sampleConnectors()
+    var loginOutput: [String: String] = [:]
+
+    @discardableResult
+    func with<T>(_ body: (FixtureStore) throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body(self)
+    }
+}

@@ -11,8 +11,8 @@ import Testing
     await model.load()
     #expect(model.panel?.persona.name == "Analyst")
     #expect(model.modelLabel == "GPT-5.5")
-    #expect(model.panel?.routines.count == 2)
-    #expect(model.panel?.notes.count == 2)
+    #expect(model.routines.rows.count == 2)
+    #expect(model.memory.notes.count == 2)
     #expect(model.panel?.skills.count == 1 && model.panel?.library.count == 2)
 
     // Edit persona name and save.
@@ -26,21 +26,21 @@ import Testing
     #expect(model.modelLabel == "Opus 5.5")
 
     // Memory add, delete, clear.
-    await model.addMemory("Check footnote 4 for segment splits.")
-    #expect(model.panel?.notes.count == 3)
-    if let first = model.panel?.notes.first { await model.deleteMemory(first) }
-    #expect(model.panel?.notes.count == 2)
-    await model.clearMemory()
-    #expect(model.panel?.notes.isEmpty == true)
+    await model.memory.add("Check footnote 4 for segment splits.")
+    #expect(model.memory.notes.count == 3)
+    if let first = model.memory.notes.first { await model.memory.delete(first) }
+    #expect(model.memory.notes.count == 2)
+    await model.memory.clear()
+    #expect(model.memory.notes.isEmpty)
 
     // Library skill install & routine toggle/delete.
     if let lib = model.panel?.library.first { await model.addLibrarySkill(lib) }
     #expect(model.panel?.skills.count == 2)
-    if let rt = model.panel?.routines.first {
-        await model.toggleRoutine(rt)
-        #expect(model.panel?.routines.first?.on == !rt.on)
-        await model.deleteRoutine(rt)
-        #expect(model.panel?.routines.count == 1)
+    if let rt = model.routines.rows.first {
+        await model.routines.toggle(rt)
+        #expect(model.routines.rows.first?.on == !rt.on)
+        await model.routines.delete(rt)
+        #expect(model.routines.rows.count == 1)
     }
 
     // Attach connectors.
