@@ -1,7 +1,7 @@
 use std::{fs, sync::Mutex};
 
 use cooee_core::{
-    Body, Failure, Item, RoomTurn, Turn,
+    Body, Failure, Item, RoomTurn, Thread, Turn,
     agents::{self, Agent},
     api::StreamEvent,
     shed_proto::ErrorCode,
@@ -62,11 +62,7 @@ impl Hub {
                 b.me, b.others, b.prompt
             );
             let first = (intro.as_str(), random_id.as_str(), b.files.as_slice());
-            let seated = self.seat(&b.persona, first, |r| room.clone_into(&mut r.room));
-            seated.map_err(|e| match e {
-                HubError::Unsure(_) => HubError::Refused(e.to_string()),
-                e => e,
-            })
+            self.seat(&b.persona, first, |r| room.clone_into(&mut r.room))
         };
         let started = if b.session.is_empty() {
             start_fresh()
@@ -75,6 +71,7 @@ impl Hub {
                 Err(HubError::Shed(e)) if e.code() == Some(ErrorCode::NoSuchTerminal) => {
                     start_fresh()
                 }
+                Err(HubError::Unsure(_)) => Ok(b.session.clone()),
                 reply => reply.map(|_| b.session.clone()),
             }
         };
@@ -160,11 +157,6 @@ impl Hub {
                 }
             }
             Err(e) => {
-                let seat = l.meta.members.iter_mut().find(|m| m.persona == persona);
-                if let Some(m) = seat.filter(|_| matches!(e, HubError::Unsure(_))) {
-                    m.heard = m.heard.max(heard);
-                    self.save(&l)?;
-                }
                 drop(l);
                 let turn = Turn {
                     state: "unconnected".to_owned(),
@@ -175,6 +167,29 @@ impl Hub {
                 self.failed(room, persona, &why.unwrap_or_default())
             }
         }
+    }
+
+    pub(in crate::hub) fn unheard(
+        &self,
+        member: &Thread,
+        given: Option<u64>,
+    ) -> Result<(), HubError> {
+        let (room, persona) = (&member.room, &member.profile);
+        let live = self.live(room)?;
+        let mut l = lock(&live);
+        let mut members = l.meta.members.iter_mut();
+        if let Some(m) = members.find(|m| m.session == member.id) {
+            m.heard = given.unwrap_or_default();
+            if given.is_none() {
+                m.session.clear();
+            }
+            self.save(&l)?;
+        }
+        drop(l);
+        if given.is_none() {
+            self.close(&member.id)?;
+        }
+        self.failed(room, persona, "The message may not have reached it.")
     }
 
     pub(in crate::hub) fn seat(

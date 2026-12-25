@@ -49,25 +49,15 @@ impl Hub {
         let mut l = lock(live);
         self.judged(&mut l, &q.random_id, &sent);
         let id = q.random_id.clone();
-        let stored = match sent {
-            Ok(()) => {
-                l.proof.untaken = false;
-                self.store_sent(&mut l, q, start, &handover)
-            }
-            Err(e) => {
-                if matches!(e, HubError::Unsure(_)) {
-                    l.proof.unsure.push(Unsure {
-                        q,
-                        prompt,
-                        handover,
-                        start,
-                        at: now(),
-                        told: false,
-                    });
-                }
-                Err(e)
-            }
+        let sending = Unsure {
+            q,
+            prompt,
+            handover,
+            start,
+            at: now(),
+            told: false,
         };
+        let stored = self.kept(&mut l, sent, sending);
         let after = self.let_go(&mut l);
         let proven = Self::sent(&l, &id);
         drop(l);
@@ -78,6 +68,25 @@ impl Hub {
             Some(item) if matches!(stored, Err(HubError::Unsure(_))) => Ok(item),
             _ => stored,
         }
+    }
+
+    fn kept(&self, l: &mut Live, sent: Result<(), HubError>, u: Unsure) -> Result<Item, HubError> {
+        let Err(e) = sent else {
+            l.proof.untaken = false;
+            if !l.proof.unsure.is_empty() {
+                l.proof.accepted.push(u.prompt);
+            }
+            return self.store_sent(l, u.q, u.start, &u.handover);
+        };
+        if !matches!(e, HubError::Unsure(_)) {
+            return Err(e);
+        }
+        let card = card_of(l, &u.q);
+        if card.is_some() {
+            self.wait_unsure(l, &u.q, &e)?;
+        }
+        l.proof.unsure.push(u);
+        card.ok_or(e)
     }
 
     fn let_go(&self, l: &mut Live) -> Vec<Option<After>> {
@@ -121,12 +130,8 @@ impl Hub {
         }
         live.sent = Some(start);
         self.unlist(live, &q.random_id)?;
-        if let Some(card) = q
-            .denied
-            .or(q.acted)
-            .and_then(|c| live.chat.items.iter().find(|i| i.id == c))
-        {
-            return Ok(card.clone());
+        if let Some(card) = card_of(live, &q) {
+            return Ok(card);
         }
         let first = live.meta.random_id == q.random_id;
         let body = Body::You {
@@ -194,6 +199,11 @@ impl Hub {
         };
         self.shed.state(terminal, &idle).ok();
     }
+}
+
+fn card_of(live: &Live, q: &Queued) -> Option<Item> {
+    let card = q.denied.or(q.acted)?;
+    live.chat.items.iter().find(|i| i.id == card).cloned()
 }
 
 fn unsure(e: ShedError) -> HubError {

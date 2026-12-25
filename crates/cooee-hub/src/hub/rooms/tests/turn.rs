@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use cooee_core::Body;
-use cooee_core::shed_proto::{ErrorCode, Method, RpcError};
+use cooee_core::shed_proto::{ErrorCode, EventKind, Method, RpcError};
 use serde_json::{Value, json};
 
 use super::super::super::tests::{event, followed, hub, hub_on, scratch, state};
@@ -210,23 +210,27 @@ fn a_bot_found_done_after_missed_events_has_its_question_closed() {
 }
 
 #[test]
-fn a_group_message_that_may_have_arrived_is_not_given_again_by_itself() {
+fn a_group_message_is_given_again_only_when_the_bot_never_took_it() {
     let dir = scratch("room-unsure");
     let you = json!({ "id": 1, "at": 1, "speaker": "owner", "kind": "you", "text": "pay the invoice", "random_id": "r" });
     group(&dir, &[you]);
     member(&dir, &[]);
     let (hub, server) = followed("cooee-s1", &dir);
     server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "stuck"));
+    let ada = || hub.thread("room").unwrap().0.members[0].clone();
+    let failed = || {
+        let room = hub.slice("room", None, 50, 0).unwrap();
+        format!("{:?}", room.items).contains("may not have reached")
+    };
     hub.take_turn("room").unwrap();
-    let room = hub.slice("room", None, 50, 0).unwrap();
-    assert!(hub.thread("room").unwrap().0.members[0].heard >= 1);
-    let said = format!("{:?}", room.items);
-    assert!(said.contains("may not have reached"), "{said}");
+    assert!(ada().heard >= 1 && !failed(), "the bot may be on it");
+    hub.watch(now() + 6_000);
+    assert!(failed());
+    assert_eq!((ada().heard, ada().session.as_str()), (0, ""));
 }
 
-#[test]
-fn a_bot_whose_first_group_message_may_not_have_arrived_hears_it_next_time() {
-    let dir = scratch("room-first");
+fn first_turn(name: &str, took: bool) {
+    let dir = scratch(&format!("room-first-{name}"));
     let you = json!({ "id": 1, "at": 1, "speaker": "owner", "kind": "you", "text": "book the red hotel", "random_id": "r" });
     let turn = json!([{ "member": "ada", "reason": "round" }]);
     let room = json!({ "kind": "room", "asked_at": now(), "members": [{ "persona": "ada" }], "round": turn });
@@ -251,11 +255,31 @@ fn a_bot_whose_first_group_message_may_not_have_arrived_hears_it_next_time() {
     });
     server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "stuck"));
     hub.take_turn("room").unwrap();
-    let tried = server.seen();
-    assert!(
-        tried.iter().any(|(m, _)| *m == Method::Send),
-        "it was tried"
-    );
-    let ada = hub.thread("room").unwrap().0.members[0].clone();
-    assert_eq!((ada.heard, ada.session.as_str()), (0, ""));
+    let ada = || hub.thread("room").unwrap().0.members[0].clone();
+    let sent = server.seen();
+    let sent = sent.iter().rfind(|(m, _)| *m == Method::Send).unwrap();
+    let text = sent.1["text"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches('\u{1e}');
+    let prompt: Value = serde_json::from_str(text.trim()).unwrap();
+    let id = ada().session;
+    assert!(!id.is_empty() && ada().heard == 1, "the bot may be on it");
+    if took {
+        let prompt = prompt["prompt"].as_str().unwrap().to_owned();
+        let agent = Vec::new();
+        hub.apply(event(&id, 1_000, EventKind::Turn { prompt, agent }));
+        hub.watch(now() + 6_000);
+        assert_eq!((ada().heard, ada().session), (1, id));
+    } else {
+        hub.watch(now() + 6_000);
+        assert_eq!((ada().heard, ada().session.as_str()), (0, ""));
+        assert!(hub.thread(&id).unwrap().0.closed, "nobody waits for it");
+    }
+}
+
+#[test]
+fn a_bots_first_group_message_is_given_again_only_when_it_never_took_it() {
+    first_turn("took", true);
+    first_turn("lost", false);
 }

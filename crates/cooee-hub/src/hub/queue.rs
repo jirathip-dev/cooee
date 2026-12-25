@@ -180,6 +180,26 @@ impl Hub {
         self.queued(live)
     }
 
+    pub(super) fn wait_unsure(
+        &self,
+        live: &mut Live,
+        q: &Queued,
+        why: &HubError,
+    ) -> Result<(), HubError> {
+        if live
+            .meta
+            .queue
+            .iter()
+            .any(|have| have.random_id == q.random_id)
+        {
+            return Ok(());
+        }
+        live.meta.queue.push(q.clone());
+        let again = live.again.entry(q.random_id.clone()).or_default();
+        again.failed(now(), why);
+        self.queued(live)
+    }
+
     fn queued(&self, live: &mut Live) -> Result<(), HubError> {
         self.save(live)?;
         let queue = live.meta.queue.clone();

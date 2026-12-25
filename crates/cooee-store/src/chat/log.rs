@@ -122,8 +122,18 @@ impl Chat {
     }
 
     fn lane<'a>(&self, state: &'a str) -> &'a str {
-        let over = matches!(self.items.last().map(|i| &i.body), Some(Body::Agent { .. }));
-        if state == "running" && over {
+        let turns = |b: &&Body| {
+            matches!(
+                b,
+                Body::You { .. }
+                    | Body::Agent { .. }
+                    | Body::Tool { .. }
+                    | Body::Plan { .. }
+                    | Body::Approval { .. }
+            )
+        };
+        let last = self.items.iter().rev().map(|i| &i.body).find(turns);
+        if state == "running" && matches!(last, Some(Body::Agent { .. })) {
             "done"
         } else {
             state
@@ -263,6 +273,8 @@ mod tests {
             stop_reason: "end_turn".to_owned(),
         };
         chat.push(1, 1, reply);
+        let text = "now on another model".to_owned();
+        chat.push(2, 2, Body::Note { text });
         chat.reported("running", None);
         assert_eq!(chat.turn.state, "done");
     }

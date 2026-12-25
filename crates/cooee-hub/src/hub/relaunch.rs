@@ -143,7 +143,7 @@ impl Hub {
                     since = Some(since.map_or(live.applied, |s| s.min(live.applied)));
                     let r = t.reported.unwrap_or_default();
                     let closed = live.chat.reported(&r.state, r.note);
-                    live.proof.untaken = false;
+                    live.proof.untaken &= live.unproven();
                     live.chat.turn.context = None;
                     if let Some(s) = &t.session {
                         live.chat.turn.apply_session(s);

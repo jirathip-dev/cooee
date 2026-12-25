@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use cooee_core::Queued;
+use cooee_core::{Body, Queued};
 
 use crate::hub::{Hub, HubError, live::Live, lock, start::opening};
 
@@ -20,6 +20,7 @@ pub(in crate::hub) struct Unsure {
 #[derive(Default)]
 pub(in crate::hub) struct Proof {
     pub(super) unsure: Vec<Unsure>,
+    pub(super) accepted: Vec<String>,
     pub(in crate::hub) untaken: bool,
 }
 
@@ -42,12 +43,12 @@ impl Live {
 impl Hub {
     pub(in crate::hub) fn taken(&self, l: &mut Live, prompt: &str) {
         l.proof.untaken = false;
-        let Some(at) = l
-            .proof
-            .unsure
-            .iter()
-            .position(|u| u.prompt == prompt.trim())
-        else {
+        let prompt = prompt.trim();
+        if let Some(at) = l.proof.accepted.iter().position(|p| p == prompt) {
+            l.proof.accepted.remove(at);
+            return;
+        }
+        let Some(at) = l.proof.unsure.iter().position(|u| u.prompt == prompt) else {
             return;
         };
         let u = l.proof.unsure.remove(at);
@@ -60,49 +61,71 @@ impl Hub {
     }
 
     pub(in crate::hub) fn settle_unsure(&self, now: u64) {
-        let due = |l: &Live| {
-            l.proof
-                .unsure
-                .iter()
-                .any(|u| !u.told && now >= u.at + PROOF_WAIT)
-        };
         let mut waiting = self.all();
-        waiting.retain(|live| {
-            let mut l = lock(live);
-            l.proof.unsure.retain(|u| !u.told || now < u.at + KEPT_FOR);
-            due(&l)
-        });
+        waiting.retain(|live| lock(live).proof.due(now));
         if waiting.is_empty() || self.shed.hello().is_err() {
             return;
         }
         for live in waiting {
             let mut l = lock(&live);
-            let mut texts = Vec::new();
-            for u in l
-                .proof
-                .unsure
-                .iter_mut()
-                .filter(|u| now >= u.at + PROOF_WAIT)
-            {
-                if !std::mem::replace(&mut u.told, true) {
-                    texts.push((u.q.random_id.clone(), opening(&u.q.text)));
-                }
+            if !l.sending.is_empty() || !l.proof.due(now) {
+                continue;
             }
-            texts.retain(|(id, _)| l.meta.queue.iter().any(|q| q.random_id == *id));
-            for (_, what) in texts {
-                let done = l.waits(self, &what, "may not have reached the bot");
-                if let Err(e) = done {
+            for (id, what) in l.proof.tell(now) {
+                if !l.meta.queue.iter().any(|q| q.random_id == id) {
+                    continue;
+                }
+                if let Err(e) = l.waits(self, &what, "may not have reached the bot") {
                     cooee_core::note!("cooee: {e}");
                 }
             }
-            let idle = l.proof.untaken && l.sending.is_empty();
-            let terminal = l.meta.terminal.clone();
+            let idle = l.proof.untaken && l.pending.is_none();
+            let (member, given) = (l.meta.clone(), given(&l));
             drop(l);
             if idle {
-                self.idle_again(&terminal);
+                self.idle_again(&member.terminal);
+            }
+            if !member.room.is_empty()
+                && let Err(e) = self.unheard(&member, given)
+            {
+                cooee_core::note!("cooee: {e}");
             }
         }
     }
+}
+
+impl Proof {
+    fn due(&mut self, now: u64) -> bool {
+        self.unsure.retain(|u| !u.told || now < u.at + KEPT_FOR);
+        if self.unsure.is_empty() {
+            self.accepted.clear();
+        }
+        self.unsure.iter().any(|u| u.due(now))
+    }
+
+    fn tell(&mut self, now: u64) -> Vec<(String, String)> {
+        let due = self.unsure.iter_mut().filter(|u| u.due(now));
+        due.map(|u| {
+            u.told = true;
+            (u.q.random_id.clone(), opening(&u.q.text))
+        })
+        .collect()
+    }
+}
+
+impl Unsure {
+    fn due(&self, now: u64) -> bool {
+        !self.told && now >= self.at + PROOF_WAIT
+    }
+}
+
+fn given(member: &Live) -> Option<u64> {
+    let mine = format!("{}-{}-", member.meta.room, member.meta.profile);
+    let turns = member.chat.items.iter().filter_map(|i| match &i.body {
+        Body::You { random_id, .. } => random_id.strip_prefix(&mine)?.parse().ok(),
+        _ => None,
+    });
+    turns.max()
 }
 
 impl Live {

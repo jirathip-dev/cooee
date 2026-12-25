@@ -144,8 +144,10 @@ impl Hub {
             files,
             ..Queued::default()
         };
-        self.connect(&id, (fresh, false), first, recipe)?;
-        Ok(id)
+        match self.connect(&id, (fresh, false), first, recipe) {
+            Err(HubError::Unsure(_)) if !recipe.room.is_empty() => Ok(id),
+            done => done.map(|()| id),
+        }
     }
 
     pub(crate) fn create_later(

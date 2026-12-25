@@ -20,7 +20,11 @@ fn report(server: &Server, state: &str) {
 }
 
 fn running(dir: &Path, state: &str) -> (Arc<Hub>, Server) {
-    seed(dir, "t", "");
+    running_with(dir, state, "")
+}
+
+fn running_with(dir: &Path, state: &str, lines: &str) -> (Arc<Hub>, Server) {
+    seed(dir, "t", lines);
     let server = Server::start().unwrap();
     let run = RunParams {
         name: Some("cooee-t".to_owned()),
@@ -135,4 +139,150 @@ fn a_summary_that_cannot_be_asked_for_leaves_the_chat_free() {
         hub.queue("t", "are you there?", "m2", &[], None).unwrap();
         until(|| said(&hub) == ["are you there?"]);
     }
+}
+
+fn photo(name: &str) -> Upload {
+    Upload {
+        name: name.into(),
+        data: name.as_bytes().to_vec(),
+    }
+}
+
+#[test]
+fn a_photo_that_arrives_proves_nothing_about_an_earlier_one() {
+    let dir = scratch("unsure-photos");
+    let (hub, server) = running(&dir, "working");
+    server.answer(Method::Upload, json!({ "handle": "h", "size": 1 }));
+    hub.queue("t", "", "p1", &[photo("one.png")], None).unwrap();
+    server.fail(Method::Send, stuck());
+    report(&server, "done");
+    until(|| lock(&hub.live("t").unwrap()).unproven());
+    hub.watch(now() + 60_000);
+    server.handle(Method::Send, |w, _| {
+        w.emit("cooee-t", took(""));
+        Ok(json!({}))
+    });
+    hub.send("t", "", "p2", &[photo("two.png")], None).unwrap();
+    server.with(|w| w.emit("cooee-t", text("mark")));
+    until(|| hub.thread("t").unwrap().1.text.contains("mark"));
+    assert_eq!(hub.thread("t").unwrap().0.queue.len(), 1);
+}
+
+#[test]
+fn a_send_that_fails_as_the_link_drops_leaves_the_chat_free() {
+    let dir = scratch("unsure-link");
+    let (hub, server) = running(&dir, "done");
+    server.handle(Method::Send, |w, _| {
+        w.close_streams();
+        Err(stuck())
+    });
+    assert!(hub.send("t", "hello", "m1", &[], None).is_err());
+    let streams = || {
+        let seen = server.seen();
+        seen.iter().filter(|(m, _)| *m == Method::Events).count()
+    };
+    until(|| streams() >= 2);
+    server.answer(Method::Send, json!({}));
+    hub.watch(now() + 60_000);
+    hub.queue("t", "next", "m2", &[], None).unwrap();
+    until(|| said(&hub) == ["next"]);
+}
+
+#[test]
+fn a_new_chat_whose_first_message_may_not_have_arrived_still_offers_to_retry() {
+    let dir = scratch("unsure-new");
+    let server = Server::start().unwrap();
+    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    server.handle(Method::Run, |w, p| {
+        let run: RunParams = serde_json::from_value(p).unwrap();
+        let name = run.name.clone().unwrap();
+        w.run(run)?;
+        w.terminal(&name)?.session = serde_json::from_value(json!({ "id": "s" })).unwrap();
+        w.write(&name, "shed: ACP session ready (s)");
+        Ok(json!(w.terminal(&name)?))
+    });
+    server.fail(Method::Send, stuck());
+    let first = ("book the hotel", "r1", [].as_slice());
+    let agent = ("x", "X");
+    let id = hub.create_later(agent, Path::new(""), first, Recipe::default());
+    let id = id.unwrap();
+    let shown = || hub.thread(&id).unwrap().1;
+    until(|| shown().state == "unconnected");
+    hub.watch(now() + 6_000);
+    let name = hub.thread(&id).unwrap().0.terminal;
+    server.with(|w| w.emit(&name, text("mark")));
+    until(|| shown().text.contains("mark"));
+    assert!(shown().state == "unconnected" && shown().note.is_some());
+}
+
+fn answering(name: &str, state: &str) -> (Arc<Hub>, Server) {
+    let dir = scratch(name);
+    let you =
+        json!({ "id": 1, "at": 1, "kind": "you", "text": "pay the invoice", "random_id": "r1" });
+    let card = json!({ "id": 2, "at": 2, "kind": "approval", "tool": "Edit", "chosen": "reject", "options": [] });
+    let (hub, server) = running_with(&dir, state, &format!("{you}\n{card}\n"));
+    until(|| turn(&hub) == state);
+    (hub, server)
+}
+
+fn answer(hub: &Hub) -> Result<Item, HubError> {
+    let q = cooee_core::Queued {
+        text: "the blue one".into(),
+        random_id: "act-2".into(),
+        acted: Some(2),
+        ..cooee_core::Queued::default()
+    };
+    hub.deliver(&hub.live("t").unwrap(), q, "")
+}
+
+#[test]
+fn an_answer_to_a_card_that_may_have_arrived_waits_in_the_queue_until_the_bot_takes_it() {
+    let (hub, server) = answering("unsure-card", "done");
+    server.fail(Method::Send, stuck());
+    assert_eq!(answer(&hub).unwrap().id, 2);
+    assert_eq!(queued(&hub), ["the blue one"]);
+    server.with(|w| w.emit("cooee-t", took("the blue one")));
+    until(|| queued(&hub).is_empty());
+    assert_eq!(sends(&server), 1);
+}
+
+#[test]
+fn a_retry_that_may_have_arrived_is_not_offered_again() {
+    let (hub, server) = answering("unsure-retry", "error");
+    server.handle(Method::Send, |w, _| {
+        w.emit("cooee-t", took("pay the invoice"));
+        Err(stuck())
+    });
+    hub.resend("t", &Recipe::default()).unwrap();
+    until(|| queued(&hub).is_empty());
+    hub.resend("t", &Recipe::default()).unwrap();
+    assert_eq!((turn(&hub).as_str(), sends(&server)), ("working", 1));
+}
+
+#[test]
+fn a_program_left_running_holds_no_later_message() {
+    let dir = scratch("unsure-program");
+    let (hub, server) = running(&dir, "working");
+    let left = |note: &str| {
+        let state = Reported {
+            state: "running".into(),
+            note: Some(note.into()),
+            ..Reported::default()
+        };
+        server.with(|w| w.report("cooee-t", state)).unwrap();
+    };
+    let stop_reason = "end_turn".to_owned();
+    let reply = EventKind::Reply {
+        text: "the server is up".into(),
+        stop_reason,
+    };
+    server.with(|w| w.emit("cooee-t", reply));
+    left("running: node server (0m)");
+    until(|| turn(&hub) == "done");
+    hub.pick("t", "gpt-5.5", None).unwrap();
+    left("running: node server (1m)");
+    server.with(|w| w.emit("cooee-t", text("mark")));
+    until(|| hub.thread("t").unwrap().1.text.contains("mark"));
+    hub.queue("t", "next", "m2", &[], None).unwrap();
+    assert_eq!(said(&hub), ["next"]);
 }
