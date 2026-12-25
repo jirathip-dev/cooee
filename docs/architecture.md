@@ -71,6 +71,18 @@ design or the alphabet says, not always at the end.
 On the Mac, `Desk::call` shows a failure in the window's error line; `Desk::call_handled` lets the feature handle it. An
 answer from a server the owner has left is dropped.
 
+### Adding a server call
+
+A new call touches these places, each with its own file named after the feature and one line in the list beside it:
+
+1. `cooee-proto/src/api/<name>.rs`: what is sent and answered.
+2. `cooee-http/src/routes/<name>.rs`: the route. The work itself goes in the runtime crate that owns the data.
+3. `crates/cooee/tests/api/<name>.rs`: a test against a real server on a fake shed.
+4. `cooee-ffi/src/client/<name>.rs` and `models/<name>.rs`: the call for the apps. Then run
+   `scripts/build-apple-ffi.sh`.
+5. The Mac calls it with `Desk::call`. The iPhone lists it in `<Name>Service.swift`, with a demo answer in
+   `Fixtures/Fixtures+<Name>.swift`.
+
 State and rules that need no window go in a file without GPUI or SwiftUI, so their tests run anywhere. A file that uses
 GPUI is built only on macOS, and so are its tests: run them on a Mac.
 
