@@ -2,6 +2,7 @@ mod conn;
 mod connectors;
 mod moves;
 mod personas;
+mod rooms;
 mod rules;
 pub mod search;
 mod settings;

@@ -2,6 +2,7 @@ use std::fs;
 
 use cooee_core::api::StreamEvent;
 use cooee_core::shed_proto::{ApprovalOption, EventKind};
+use cooee_core::{Body, Reason, RoomTurn, Thread};
 use serde_json::json;
 
 use super::super::tests::{ask, event, hub, scratch};
@@ -30,7 +31,7 @@ fn a_rooms_row_names_its_last_speaker() {
             .unwrap()
             .last
     };
-    assert_eq!(last("room"), "Owner: line 1");
+    assert_eq!(last("room"), "You: line 1");
     assert_eq!(last("chat"), "line 1");
     let lines = line(1, "owner", "you") + "\n" + &line(2, "ada", "agent") + "\n";
     fs::write(threads.join("room.jsonl"), lines).unwrap();
@@ -59,7 +60,9 @@ fn a_rooms_turns_stop_at_the_deadline() {
         ("room-stop", json!({ "reason": "deadline" }).to_string())
     );
     let note = rx.try_recv().unwrap().event.data().unwrap();
-    assert!(note.contains("10 minutes passed"), "{note}");
+    assert!(note.contains("They stopped after 10 minutes"), "{note}");
+    let state = rx.try_recv().unwrap().event;
+    assert!(matches!(&state, StreamEvent::State(t) if t.state == "done"));
     hub.watch(t0 + 2 * rooms::DEADLINE);
     assert!(rx.try_recv().is_err());
 }
@@ -105,6 +108,15 @@ fn a_members_ask_shows_in_its_room_and_pauses_its_deadline() {
     assert_eq!(data["item"]["tool"], "fetch sec.gov");
     let asks = |hub: &Hub| hub.slice("room", None, 50, 0).unwrap().asks.len();
     assert_eq!(asks(&hub), 1);
+    let state = |hub: &Hub| {
+        let row = hub.list().into_iter().find(|r| r.id == "room").unwrap();
+        let slice = hub.slice("room", None, 50, 0).unwrap();
+        assert_eq!(row.state, slice.turn.state);
+        row.state
+    };
+    assert_eq!(state(&hub), "blocked");
+    let waiting = rx.try_recv().unwrap().event;
+    assert!(matches!(&waiting, StreamEvent::State(t) if t.state == "blocked"));
     let round = |hub: &Hub| hub.thread("room").unwrap().0.round.len();
     hub.watch(now() + rooms::DEADLINE);
     assert_eq!(round(&hub), 1, "the deadline waits while the ask is open");
@@ -112,11 +124,57 @@ fn a_members_ask_shows_in_its_room_and_pauses_its_deadline() {
     hub.apply(event("s1", 2, approved("once")));
     let answered = rx.try_recv().unwrap().event.data().unwrap();
     assert!(answered.contains("✓ once"), "{answered}");
+    assert_eq!(state(&hub), "working");
     assert_eq!(asks(&hub), 0);
     hub.watch(now() + 3 * 60_000);
     assert_eq!(round(&hub), 1, "five paused minutes moved the deadline on");
     hub.watch(now() + 6 * 60_000);
     assert_eq!(round(&hub), 0);
+}
+
+#[test]
+fn a_room_says_who_is_replying_and_what_it_does() {
+    let dir = scratch("room-doing");
+    let threads = dir.join("data/threads");
+    let turn = |m: &str| json!({ "member": m, "reason": "round" });
+    let room = json!({ "format": 1, "thread": { "id": "room", "title": "room", "messages": [], "kind": "room",
+        "members": [{ "persona": "ada", "session": "s1" }, { "persona": "bo" }], "round": [turn("ada"), turn("bo")], "asked_at": now() } });
+    fs::write(threads.join("room.json"), room.to_string()).unwrap();
+    fs::write(threads.join("room.jsonl"), "").unwrap();
+    let member = json!({ "format": 1, "thread": { "id": "s1", "title": "s1", "messages": [],
+        "terminal": "cooee-s1", "room": "room", "profile": "ada" } });
+    fs::write(threads.join("s1.json"), member.to_string()).unwrap();
+    fs::write(threads.join("s1.jsonl"), "").unwrap();
+    let hub = hub(&dir);
+    let taking = || hub.slice("room", None, 50, 0).unwrap().taking.unwrap();
+    assert_eq!(taking(), RoomTurn::new("ada".into(), Reason::Round));
+    let (_, mut rx) = hub.subscribe("room", "").unwrap();
+    let doing = |thread: &str, member: &str, what: &str| {
+        let meta = Thread {
+            id: thread.into(),
+            room: "room".into(),
+            profile: member.into(),
+            ..Thread::default()
+        };
+        hub.room_doing(&meta, what);
+    };
+    doing("s1", "ada", "Reading notes.md");
+    doing("s1", "ada", "Reading notes.md");
+    doing("s2", "bo", "Looking around");
+    let told = rx.try_recv().unwrap().event;
+    assert!(matches!(&told, StreamEvent::RoomTurn(t) if t.doing == "Reading notes.md"));
+    assert!(rx.try_recv().is_err());
+    assert_eq!(taking().doing, "Reading notes.md");
+    let pass = Body::Agent {
+        text: "[pass]".into(),
+        stop_reason: "end_turn".into(),
+    };
+    hub.replied("room", "ada", pass).unwrap();
+    assert_eq!(taking(), RoomTurn::new("bo".into(), Reason::Round));
+    hub.cancel("room").unwrap();
+    let slice = hub.slice("room", None, 50, 0).unwrap();
+    assert_eq!((slice.taking, slice.turn.state.as_str()), (None, ""));
+    assert_eq!(slice.items.len(), 0);
 }
 
 #[test]

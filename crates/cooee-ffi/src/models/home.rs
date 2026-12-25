@@ -80,6 +80,14 @@ pub struct PinnedBird {
     pub unread: u32,
 }
 
+/// A bot in a group.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Seated {
+    pub id: String,
+    pub name: String,
+    pub bird: PersonaBird,
+}
+
 /// One chat's row.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SessionRow {
@@ -95,8 +103,8 @@ pub struct SessionRow {
     /// When the last item was made, Unix milliseconds.
     pub at: Option<u64>,
     pub unseen: u32,
-    /// A room's members, by name.
-    pub members: Vec<String>,
+    /// A group's bots, in the order they answer.
+    pub members: Vec<Seated>,
     pub about: ChatAbout,
 }
 
@@ -180,11 +188,13 @@ impl Sessions {
 
 fn row(t: &Summary, agents: &[&Agent], now: u64) -> SessionRow {
     let bot = agents.iter().find(|p| p.id == t.persona);
-    let named = |id: &String| {
-        agents
-            .iter()
-            .find(|p| &p.id == id)
-            .map_or_else(|| id.clone(), |p| p.name.clone())
+    let seated = |id: &String| {
+        let bot = agents.iter().find(|p| &p.id == id);
+        Seated {
+            id: id.clone(),
+            name: bot.map_or_else(|| id.clone(), |p| p.name.clone()),
+            bird: PersonaBird::of(bot.and_then(|p| p.avatar.as_deref()), id),
+        }
     };
     let key = bot.map_or(t.agent.as_str(), |p| p.id.as_str());
     SessionRow {
@@ -197,7 +207,7 @@ fn row(t: &Summary, agents: &[&Agent], now: u64) -> SessionRow {
         persona: t.persona.clone(),
         at: t.at,
         unseen: count(t.unseen),
-        members: t.members.iter().map(named).collect(),
+        members: t.members.iter().map(seated).collect(),
         about: ChatAbout::new(t, bot.copied(), now),
     }
 }
@@ -210,7 +220,8 @@ mod tests {
     const HOME: &str = r#"{"threads":[
         {"id":"t1","title":"Kestrel","persona":"analyst","state":"working","last":"Adding up","at":5,"unseen":2},
         {"id":"t2","title":"Old","persona":"chief","state":"done","last":"x","archived":true,"unseen":9},
-        {"id":"t3","title":"Plain chat","agent":"codex","state":"blocked","last":"Allow?"}],
+        {"id":"t3","title":"Plain chat","agent":"codex","state":"blocked","last":"Allow?"},
+        {"id":"t4","title":"Friday trip","state":"working","last":"You: hi","members":["analyst","gone"]}],
       "personas":[
         {"id":"chief","name":"Chief","role":"chief","character":"","instructions":"","folder":"","agent":"claude","model":"","effort":"","unread":0},
         {"id":"analyst","name":"Analyst","avatar":"bird-wren-1","character":"","instructions":"","folder":"","agent":"codex","model":"gpt-5.5","effort":"","unread":2}]}"#;
@@ -231,7 +242,14 @@ mod tests {
         let home: Home = codec::decode(HOME.as_bytes()).unwrap();
         let s = Sessions::new(&home, 0);
         let ids: Vec<&str> = s.rows.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!(ids, ["t1", "t3"]);
+        assert_eq!(ids, ["t1", "t3", "t4"]);
+        let seats: Vec<_> = s.rows[2]
+            .members
+            .iter()
+            .map(|m| (m.id.as_str(), m.name.as_str(), m.bird.colorway))
+            .collect();
+        assert_eq!(seats[0], ("analyst", "Analyst", 1));
+        assert_eq!((seats[1].0, seats[1].1), ("gone", "gone"));
         assert_eq!(
             (s.rows[0].title.as_str(), s.rows[0].tone),
             ("Analyst", Tone::Working)

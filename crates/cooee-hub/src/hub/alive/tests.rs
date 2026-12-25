@@ -8,6 +8,7 @@ use super::{feel, state, status, tally};
 
 fn slice(items: &[Value], turn: Turn) -> Slice {
     Slice {
+        taking: None,
         items: items
             .iter()
             .map(|i| serde_json::from_value(i.clone()).unwrap())

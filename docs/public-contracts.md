@@ -201,6 +201,17 @@ a `cooee` cookie is an error, and the token held stays). The token is kept the m
 even if Swift cancels just after: the server already paired and the one-shot code is spent. A call cancelled
 before it answers keeps nothing.
 
+## [`crates/cooee-ffi/src/client/rooms.rs`](../crates/cooee-ffi/src/client/rooms.rs)
+
+**`CooeeClient::create_group`**
+
+Two to five bots. With an empty title the group carries its bots' names until the owner's first message names it. Calling
+again with the same `random_id` answers the first group.
+
+**`CooeeClient::seat_bot`** and **`CooeeClient::unseat_bot`**
+
+The place a bot has in the group is the order it answers in. Renaming and muting a group use `move_chat` without a bot.
+
 ## [`crates/cooee-ffi/src/client/search.rs`](../crates/cooee-ffi/src/client/search.rs)
 
 **`CooeeClient::search_messages`**
@@ -300,7 +311,7 @@ the same call would fail the same way.
 
 - `StreamEvent::RoomAsk` — A room member's ask opened or was answered.
 
-- `StreamEvent::RoomTurn` — A room member takes its turn.
+- `StreamEvent::RoomTurn` — A room member takes its turn, or does something else in it (`doing`).
 
 - `StreamEvent::RoomStop` — A room's turns stopped: `done`, `cap`, `stop` or `deadline`.
 
@@ -459,7 +470,8 @@ line is the payload (`StreamEvent::data`).
 The thread stream sends `item`, `text`, `state`, `queue`, `room-ask`, `room-turn` and `room-stop`, or one
 `reset` and ends when its cursor is too old to replay from. The home stream sends `changed` whenever a thread
 row may have changed. A `state` always carries the whole `Turn` (legacy hub tests also sent `state` with `{}`
-as a bare marker: that is a `Turn::default()` here, the one shape a client ever decodes).
+as a bare marker: that is a `Turn::default()` here, the one shape a client ever decodes). A room's own state is
+`blocked` while a member's ask is open, `working` while someone has a turn, then `done`.
 
 - `StreamEvent::Item` — An item was added or changed: the whole item, as the slice holds it.
 
@@ -471,7 +483,8 @@ as a bare marker: that is a `Turn::default()` here, the one shape a client ever 
 
 - `StreamEvent::RoomAsk` — A room member's ask opened or was answered (#178).
 
-- `StreamEvent::RoomTurn` — A room member takes its turn (#155).
+- `StreamEvent::RoomTurn` — A room member takes its turn (#155), or does something else in it: `doing` is a short phrase.
+  The slice's `taking` is the same, for a client that opens the room meanwhile.
 
 - `StreamEvent::RoomStop` — A room's turns on the owner's message stopped (`done`, `cap`, `stop` or `deadline`).
 

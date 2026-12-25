@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::RoomAsk;
-use crate::{Item, Queued, Turn};
+use crate::{Item, Queued, RoomTurn, Turn};
 
 /// A slice of a thread's items, with the turn in progress and the page event it is current to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -26,6 +26,9 @@ pub struct Slice {
     /// A room's members' open asks (#178).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<RoomAsk>,
+    /// In a room, whose turn it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taking: Option<RoomTurn>,
 }
 
 /// A thread's first message while it connects: its text and the start's id (the item it becomes has it).

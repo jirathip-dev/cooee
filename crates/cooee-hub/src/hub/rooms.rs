@@ -106,7 +106,12 @@ pub(super) fn said(names: &[Agent], speaker: &str, last: String) -> String {
     if speaker.is_empty() {
         last
     } else {
-        format!("{}: {last}", display(names, speaker))
+        let who = if speaker == OWNER {
+            "You".to_owned()
+        } else {
+            display(names, speaker)
+        };
+        format!("{who}: {last}")
     }
 }
 
@@ -163,6 +168,7 @@ impl Hub {
         };
         let mut l = lock(&room);
         let open = matches!(&item.body, Body::Approval { tapped: None, chosen: None, card, .. } if card.line.is_none());
+        let (was, before) = (l.turn().state, l.asks.open.len());
         l.asks
             .open
             .retain(|a| a.session != meta.id || a.item.id != item.id);
@@ -187,13 +193,36 @@ impl Hub {
                 cooee_core::note!("cooee: room {}: {e}", l.meta.id);
             }
         }
+        let turn = l.turn();
+        if turn.state != was || l.asks.open.len() != before {
+            l.emit(StreamEvent::State(turn));
+            self.relist(&l);
+        }
+    }
+
+    pub(super) fn room_doing(&self, meta: &Thread, doing: &str) {
+        let Ok(room) = self.live(&meta.room) else {
+            return;
+        };
+        let mut l = lock(&room);
+        let mine = l
+            .meta
+            .round
+            .first()
+            .is_some_and(|t| t.member == meta.profile);
+        if mine && l.doing != doing {
+            doing.clone_into(&mut l.doing);
+            if let Some(turn) = l.taking() {
+                l.emit(StreamEvent::RoomTurn(turn));
+            }
+        }
     }
 
     pub(crate) fn set_starter(&self, starter: Starter) {
         self.areas.rooms.starter.set(starter).ok();
     }
 
-    /// A new room of `members` (persona ids, in room order), titled `title` (empty: their ids); once per `random_id`.
+    /// A new room of `members` (persona ids, in room order), titled `title` (empty: their names, until the first message); once per `random_id`.
     pub fn create_room(
         &self,
         title: &str,
@@ -211,7 +240,7 @@ impl Hub {
         }
         let title = Some(title.trim())
             .filter(|t| !t.is_empty())
-            .map_or_else(|| members.join(", "), str::to_owned);
+            .map_or_else(|| self.untitled(members), str::to_owned);
         let members = members.iter().map(|p| Member {
             persona: p.clone(),
             ..Member::default()
@@ -275,6 +304,12 @@ impl Hub {
             self.close(&gone)?;
         }
         Ok(members)
+    }
+
+    fn untitled(&self, members: &[String]) -> String {
+        let names = agents::list(self.config_dir(), &self.data);
+        let names: Vec<String> = members.iter().map(|m| display(&names, m)).collect();
+        names.join(", ")
     }
 
     fn joinable(&self, persona: &str) -> Result<(), HubError> {

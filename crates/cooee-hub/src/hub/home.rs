@@ -32,7 +32,7 @@ struct Row {
 
 fn row(live: &Live) -> Row {
     let g = live.unloaded.clone().unwrap_or_else(|| glance(live));
-    let meta = &live.meta;
+    let (meta, turn) = (&live.meta, live.turn());
     Row {
         summary: Summary {
             id: meta.id.clone(),
@@ -44,8 +44,8 @@ fn row(live: &Live) -> Row {
             persona_name: String::new(),
             persona_role: agents::Role::default(),
             folder: meta.folder.clone().unwrap_or_default(),
-            state: live.chat.turn.state.clone(),
-            note: live.chat.turn.note.clone(),
+            state: turn.state,
+            note: turn.note,
             last: g.last,
             at: g.at,
             unread: g.unseen > 0,

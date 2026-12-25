@@ -157,7 +157,8 @@ impl Hub {
             items: page,
             skipped_before,
             skipped_after,
-            turn: live.chat.turn.clone(),
+            turn: live.turn(),
+            taking: live.taking(),
             cursor: format!("{}.{}", self.boot, REV.load(Ordering::Relaxed)),
             pending: live.pending.as_ref().map(|q| Pending {
                 text: q.text.clone(),

@@ -64,7 +64,7 @@ impl CooeeClient {
 }
 
 impl CooeeClient {
-    async fn tell<B>(&self, path: String, body: B) -> Result<(), FfiError>
+    pub(super) async fn tell<B>(&self, path: String, body: B) -> Result<(), FfiError>
     where
         B: serde::Serialize + Send + Sync + 'static,
     {

@@ -96,6 +96,7 @@ mod tests {
             StreamEvent::State(Turn::default()),
             StreamEvent::Queue(Vec::new()),
             StreamEvent::RoomTurn(RoomTurn {
+                doing: "Reading notes.md".into(),
                 member: "ada".into(),
                 reason: Reason::Round,
             }),

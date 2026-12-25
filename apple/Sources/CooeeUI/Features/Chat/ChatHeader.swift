@@ -7,7 +7,7 @@ struct ChatRoster: Sendable {
     var personas: [PersonaCard] = []
 
     var members: [PersonaBird] {
-        (row?.members ?? []).compactMap { name in personas.first { $0.name == name }?.bird }
+        (row?.members ?? []).map(\.bird)
     }
 }
 
@@ -105,7 +105,7 @@ struct ChatHeader: View {
                 Section("Conversation") { Text(chat.title) }
                 if let members = roster.row?.members, !members.isEmpty {
                     Section("Members") {
-                        ForEach(Array(members.enumerated()), id: \.offset) { _, member in Text(member) }
+                        ForEach(members, id: \.id) { Text($0.name) }
                     }
                 }
             }

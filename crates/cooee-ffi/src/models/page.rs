@@ -1,6 +1,7 @@
+use cooee_proto::RoomTurn;
 use cooee_proto::api::Slice;
 
-use super::{ChatItem, QueuedMessage, TurnState};
+use super::{ChatItem, QueuedMessage, RoomAskEvent, TurnState};
 use crate::FfiError;
 
 /// A slice of a thread.
@@ -16,6 +17,10 @@ pub struct ThreadPage {
     pub pending: Option<String>,
     /// Resume the thread's stream after this.
     pub cursor: String,
+    /// A group's open asks, each under the bot that asks.
+    pub asks: Vec<RoomAskEvent>,
+    /// In a group, whose turn it is.
+    pub taking: Option<RoomTurn>,
 }
 
 impl ThreadPage {
@@ -31,6 +36,12 @@ impl ThreadPage {
             queue: slice.queue.into_iter().map(Into::into).collect(),
             pending: slice.pending.map(|p| p.text),
             cursor: slice.cursor,
+            asks: slice
+                .asks
+                .into_iter()
+                .map(RoomAskEvent::new)
+                .collect::<Result<_, _>>()?,
+            taking: slice.taking,
         })
     }
 }

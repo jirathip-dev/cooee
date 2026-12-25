@@ -5,6 +5,7 @@ mod lints;
 mod pairing;
 mod panels;
 mod personas;
+mod rooms;
 mod roundtrip;
 mod search;
 mod streams;

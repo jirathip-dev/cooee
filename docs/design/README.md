@@ -26,6 +26,10 @@ Names, chats and websites in the pictures are made up.
 | Notch, on hover | Watch, stop or send a message without opening the app. | [light](screens/notch-run-light.webp) · [dark](screens/notch-run-dark.webp) |
 | Notch, needs you | Opens by itself for an ask, and you answer it there. | [light](screens/notch-ask-light.webp) · [dark](screens/notch-ask-dark.webp) |
 | First launch | Finds the Mini and connects after you approve it on another device. | [light](screens/mac-pair-light.webp) · [dark](screens/mac-pair-dark.webp) |
+| Group chat | Each bot’s bird and name sit above what it says. Your bubble is plain grey. | [light](screens/mac-group-light.webp) · [dark](screens/mac-group-dark.webp) |
+| Choosing who answers | Type @ to pick a bot. A quiet line says when the bots stop. | [light](screens/mac-group-mention-light.webp) · [dark](screens/mac-group-mention-dark.webp) |
+| New group | The + button offers New bot and New group. | [light](screens/mac-group-new-light.webp) · [dark](screens/mac-group-new-dark.webp) |
+| Group panel | Rename the group, change who is in it and the order they answer in, or mute it. | [light](screens/mac-group-panel-light.webp) · [dark](screens/mac-group-panel-dark.webp) |
 
 ## iPhone
 
@@ -52,6 +56,12 @@ iPad uses the same parts in the Mac's two-column layout.
 | Connectors | Services this bot may use. Skills use the same kind of list. | [light](screens/ios-connectors-light.webp) · [dark](screens/ios-connectors-dark.webp) |
 | Lock screen | Work in progress, then asks you can answer after Face ID. | [light](screens/ios-lock-light.webp) · [dark](screens/ios-lock-dark.webp) |
 | First launch | Scan the code shown on a device you already use. | [light](screens/ios-pair-light.webp) · [dark](screens/ios-pair-dark.webp) |
+| Home with a group | A group sits in the same list, with its birds together. | [light](screens/ios-home-group-light.webp) · [dark](screens/ios-home-group-dark.webp) |
+| Group chat | The birds share the header. The one that is talking moves. | [light](screens/ios-group-light.webp) · [dark](screens/ios-group-dark.webp) |
+| A bot in a group needs you | The same card, under the bot that asks. | [light](screens/ios-group-ask-light.webp) · [dark](screens/ios-group-ask-dark.webp) |
+| Choosing who answers | Type @ to pick a bot. | [light](screens/ios-group-mention-light.webp) · [dark](screens/ios-group-mention-dark.webp) |
+| New group | The same choices as on the Mac. | [light](screens/ios-group-new-light.webp) · [dark](screens/ios-group-new-dark.webp) |
+| Group panel | Tap the birds or the name to open it. | [light](screens/ios-group-panel-light.webp) · [dark](screens/ios-group-panel-dark.webp) |
 
 ## Colours
 
@@ -85,6 +95,9 @@ Text on a coloured bubble is `#141414` in light and white in dark.
 - **Home:** Chief first with a star, the pinned birds, then one flat list. One dot for unread, never a count.
 - **Cards:** one neutral look with no coloured bars, kind words or outlines, and one strong button. An answered card folds
   to one line.
+- **Groups:** two to five bots. They answer in the group's order, unless the message names some with @. A bot can name
+  another to pass it the turn. Each message gets at most 6 replies or 10 minutes, and a quiet line says when they stop.
+  With no single bot's colour to use, the owner's bubble is grey and the send button is black or white.
 - **Failures:** say what went wrong in plain words and offer Retry.
 - **The bots' computer:** its screen shows only while a bot uses it. The bot pauses from Take control until Done.
 - **The owner's computers:** Never until turned on. Turning one on sets it to Ask each time. Always allow is offered in
@@ -98,5 +111,3 @@ Text on a coloured bubble is `#141414` in light and white in dark.
 ## Not in v1
 
 The terminal, desktop calls, and the Linux and Windows apps.
-
-Group chats are in v1. Their screens are not drawn yet, and need approval before they are built.

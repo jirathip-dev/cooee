@@ -5,7 +5,7 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Change, Chat, Item, Queued, StoreError, Thread,
+    Body, Change, Chat, Item, Kind, Queued, RoomTurn, StoreError, Thread, Turn,
     api::{StreamEvent, TextChunk},
     shed_proto::Event,
 };
@@ -44,6 +44,7 @@ pub(super) struct Live {
     pub(super) unloaded: Option<Glance>,
     pub(super) sending: Vec<String>,
     pub(super) held: Vec<Event>,
+    pub(super) doing: String,
 }
 
 pub(super) struct After {
@@ -76,7 +77,32 @@ impl Live {
             unloaded: None,
             sending: Vec::new(),
             held: Vec::new(),
+            doing: String::new(),
         }
+    }
+
+    pub(super) fn turn(&self) -> Turn {
+        let mut turn = self.chat.turn.clone();
+        if self.meta.kind == Kind::Room {
+            let state = if !self.asks.open.is_empty() {
+                "blocked"
+            } else if !self.meta.round.is_empty() {
+                "working"
+            } else if self.chat.items.is_empty() && self.unloaded.is_none() {
+                ""
+            } else {
+                "done"
+            };
+            state.clone_into(&mut turn.state);
+        }
+        turn
+    }
+
+    pub(super) fn taking(&self) -> Option<RoomTurn> {
+        self.meta.round.first().map(|t| RoomTurn {
+            doing: self.doing.clone(),
+            ..t.clone()
+        })
     }
 
     pub(super) fn fill(&mut self, items: Vec<Item>) {
@@ -208,6 +234,10 @@ impl Live {
                 }
                 Change::State(turn) => self.emit(StreamEvent::State(turn)),
             }
+        }
+        if !self.meta.room.is_empty() {
+            let doing = self.chat.turn.doing.as_deref();
+            hub.room_doing(&self.meta, doing.unwrap_or_default());
         }
         hub.relist(self);
         Ok(())

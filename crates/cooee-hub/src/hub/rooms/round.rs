@@ -10,6 +10,8 @@ use super::{
 };
 use crate::hub::{Hub, HubError, Recipe, Upload, live::Live, lock, now};
 
+const GO_ON: &str = "Send a message to go on.";
+
 impl Hub {
     pub(in crate::hub) fn room_send(
         &self,
@@ -25,7 +27,7 @@ impl Hub {
         let q = self.take(&l, text, random_id, files)?;
         let title = crate::hub::start::opening(&q.text);
         if l.chat.items.is_empty()
-            && l.meta.title == seated(&l.meta).join(", ")
+            && l.meta.title == self.untitled(&seated(&l.meta))
             && !title.is_empty()
         {
             l.meta.title = title;
@@ -48,12 +50,16 @@ impl Hub {
             Reason::Mention
         };
         l.meta.round.truncate(1);
-        let turns = turns.into_iter().map(|member| RoomTurn { member, reason });
+        let turns = turns
+            .into_iter()
+            .map(|member| RoomTurn::new(member, reason));
         l.meta.round.extend(turns);
         l.meta.taken = 0;
         l.meta.asked_at = now();
         self.save(&l)?;
         l.publish(self, vec![Change::Item(item.clone())])?;
+        let turn = l.turn();
+        l.emit(StreamEvent::State(turn));
         let id = l.meta.id.clone();
         drop(l);
         if idle {
@@ -77,10 +83,11 @@ impl Hub {
             let (persona, reason) = (turn.member, turn.reason);
             l.meta.taken = l.meta.taken.saturating_add(1);
             let last_turn = usize::from(l.meta.taken) >= TURNS;
-            l.emit(StreamEvent::RoomTurn(RoomTurn {
-                member: persona.clone(),
+            l.doing.clear();
+            l.emit(StreamEvent::RoomTurn(RoomTurn::new(
+                persona.clone(),
                 reason,
-            }));
+            )));
             let names = agents::list(self.config_dir(), &self.data);
             let name = |s: &str| display(&names, s);
             let last = l.chat.items.last().map_or(0, |i| i.id);
@@ -146,7 +153,8 @@ impl Hub {
                 }
             }
             Err(e) => {
-                let text = format!("{persona} couldn't take its turn: {e}");
+                let names = agents::list(self.config_dir(), &self.data);
+                let text = format!("{} couldn’t reply: {e}", display(&names, persona));
                 let item = l.chat.push(now(), 0, Body::Note { text });
                 self.room_push(&l.meta, persona, ("fail", &e.to_string()), item.id);
                 l.publish(self, vec![Change::Item(item)])?;
@@ -186,6 +194,7 @@ impl Hub {
             return Ok(());
         }
         l.meta.round.remove(0);
+        l.doing.clear();
         let mut changes = Vec::new();
         let mut capped = false;
         let reply = reply.into().filter(|b| match b {
@@ -203,7 +212,7 @@ impl Hub {
                     continue;
                 }
                 let reason = Reason::Chained;
-                l.meta.round.push(RoomTurn { member, reason });
+                l.meta.round.push(RoomTurn::new(member, reason));
             }
         }
         if let Some(body) = reply {
@@ -218,7 +227,7 @@ impl Hub {
             changes.push(Change::Item(item));
         }
         if capped {
-            let text = format!("{TURNS} turns on one message: no more start until your next");
+            let text = format!("They stopped after {TURNS} replies. {GO_ON}");
             changes.push(Change::Item(l.chat.push(now(), 0, Body::Note { text })));
             l.emit(stop("cap"));
         }
@@ -229,6 +238,8 @@ impl Hub {
         self.save(&l)?;
         l.publish(self, changes)?;
         if finished {
+            let turn = l.turn();
+            l.emit(StreamEvent::State(turn));
             l.emit(stop("done"));
             return Ok(());
         }
@@ -253,11 +264,11 @@ impl Hub {
         l.asks = OpenAsks::default();
         self.save(&l)?;
         l.emit(stop(why));
-        if !note.is_empty() {
-            let text = note.to_owned();
-            let item = l.chat.push(now(), 0, Body::Note { text });
-            l.publish(self, vec![Change::Item(item)])?;
-        }
+        let text = Some(note.to_owned()).filter(|n| !n.is_empty());
+        let note = text.map(|text| Change::Item(l.chat.push(now(), 0, Body::Note { text })));
+        l.publish(self, note.into_iter().collect())?;
+        let state = l.turn();
+        l.emit(StreamEvent::State(state));
         let working = l.meta.members.iter().find(|m| m.persona == turn.member);
         let session = working.map_or_else(String::new, |m| m.session.clone());
         l.stopped_starting = working.is_some() && session.is_empty();
@@ -282,8 +293,8 @@ impl Hub {
             })
             .collect();
         for room in due {
-            let note = "10 minutes passed: this message's turns stopped";
-            if let Err(e) = self.stop_round(&room, "deadline", note) {
+            let note = format!("They stopped after 10 minutes. {GO_ON}");
+            if let Err(e) = self.stop_round(&room, "deadline", &note) {
                 cooee_core::note!("cooee: room {room}: {e}");
             }
         }

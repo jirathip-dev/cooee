@@ -8,6 +8,21 @@ pub struct RoomTurn {
     pub member: String,
     /// Why it has the turn.
     pub reason: Reason,
+    /// What it is doing now, as a short phrase (empty: not known, and always on disk).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub doing: String,
+}
+
+impl RoomTurn {
+    /// `member`'s turn, before it does anything.
+    #[must_use]
+    pub const fn new(member: String, reason: Reason) -> Self {
+        Self {
+            member,
+            reason,
+            doing: String::new(),
+        }
+    }
 }
 
 /// Why a room member has a turn.

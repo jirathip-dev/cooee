@@ -83,7 +83,7 @@ public final class FixtureService: ChatService, @unchecked Sendable {
             }
         return ThreadPage(
             items: items, skippedBefore: 0, turn: working ? Fixtures.analystTurn : thread == "t-researcher" ? Fixtures.researcherTurn : .idle,
-            queue: working ? Fixtures.queued : [], pending: nil, cursor: "")
+            queue: working ? Fixtures.queued : [], pending: nil, cursor: "", asks: [], taking: nil)
     }
 
     public func start(persona: String, agent: String, text: String, randomId: String, files: [Attachment]) async throws -> String {

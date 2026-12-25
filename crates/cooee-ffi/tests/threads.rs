@@ -15,6 +15,9 @@ const HOME: &str = r#"{"threads":[{"id":"t1","title":"Q3","persona":"analyst","s
   "personas":[{"id":"analyst","name":"Analyst","character":"","instructions":"","folder":"","agent":"codex","model":"","effort":"","unread":1}]}"#;
 const PAGE: &str = r#"{"items":[{"id":1,"at":1,"kind":"tool","call":"c","title":"cargo test","action":"run","status":"completed"}],
   "skipped_before":0,"skipped_after":0,"turn":{"text":"","state":"working"},"cursor":"b.3","queue":[],"waiting":null}"#;
+const GROUP: &str = r#"{"items":[],"skipped_before":0,"skipped_after":0,"turn":{"text":"","state":"blocked"},"cursor":"b.4","queue":[],"waiting":null,
+  "taking":{"member":"analyst","reason":"round","doing":"Waiting for you"},
+  "asks":[{"member":"analyst","session":"s1","item":{"id":4,"at":1,"kind":"approval","tool":"fetch sec.gov","options":[]}}]}"#;
 
 fn json(body: &'static str) -> impl IntoResponse {
     ([(header::CONTENT_TYPE, codec::CONTENT_TYPE)], body)
@@ -79,6 +82,7 @@ async fn fake() -> String {
     let app = Router::new()
         .route("/api/v1/home", get(|| async { json(HOME) }))
         .route("/api/v1/threads/t1/messages", get(|| async { json(PAGE) }))
+        .route("/api/v1/threads/g1/messages", get(|| async { json(GROUP) }))
         .route("/api/v1/threads/t1/send", post(send))
         .route("/api/v1/threads/t1/unqueue", post(unqueue))
         .route("/api/v1/threads/t1/model", post(pick_model))
@@ -103,6 +107,14 @@ async fn sessions_a_page_a_send_a_queue_and_a_stop() {
     assert_eq!(s.pinned[0].unread, 1);
     let page = c.page("t1".into(), None, 50).await.unwrap();
     assert_eq!(page.cursor, "b.3");
+    assert_eq!((page.asks.len(), page.taking), (0, None));
+    let group = c.page("g1".into(), None, 50).await.unwrap();
+    let ask = &group.asks[0];
+    assert_eq!(
+        (ask.member.as_str(), ask.session.as_str()),
+        ("analyst", "s1")
+    );
+    assert_eq!(group.taking.unwrap().doing, "Waiting for you");
     assert!(matches!(
         page.items[0].body,
         ItemBody::Tool {

@@ -51,11 +51,7 @@ impl StreamEvent {
                 queued: q.into_iter().map(Into::into).collect(),
             },
             api::StreamEvent::RoomAsk(a) => Self::RoomAsk {
-                ask: RoomAskEvent {
-                    item: ChatItem::new(&a.item)?,
-                    member: a.member,
-                    session: a.session,
-                },
+                ask: RoomAskEvent::new(a)?,
             },
             api::StreamEvent::RoomTurn(turn) => Self::RoomTurn { turn },
             api::StreamEvent::RoomStop(s) => Self::RoomStop { reason: s.reason },
@@ -214,6 +210,16 @@ pub struct RoomAskEvent {
     pub item: ChatItem,
 }
 
+impl RoomAskEvent {
+    pub(super) fn new(a: api::RoomAsk) -> Result<Self, FfiError> {
+        Ok(Self {
+            item: ChatItem::new(&a.item)?,
+            member: a.member,
+            session: a.session,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +270,7 @@ mod tests {
         assert_eq!(queued[0].routine.as_deref(), Some("Daily"));
         let t = StreamEvent::parse("room-turn", r#"{"member":"ada","reason":"mention"}"#).unwrap();
         let want = RoomTurn {
+            doing: String::new(),
             member: "ada".into(),
             reason: cooee_proto::Reason::Mention,
         };
