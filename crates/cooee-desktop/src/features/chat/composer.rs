@@ -190,6 +190,7 @@ impl Desk {
             "backspace" => self.chat.composer.draft.backspace(),
             "escape" => {
                 self.portrait.profile = false;
+                self.files.open = None;
                 self.error = None;
                 self.chat.composer.menu = false;
                 self.chat.composer.models = None;

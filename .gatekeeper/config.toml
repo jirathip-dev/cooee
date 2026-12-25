@@ -14,7 +14,7 @@ ignore = ["docs/**", "assets/**", "**/*.md"]
 "rust/doctest" = "no doctest code blocks in workspace"
 
 [rust]
-unsafe_crates = ["cooee-ffi"]
+unsafe_crates = ["cooee-ffi", "cooee-viewer"]
 
 [rust.exported]
 "crates/cooee-ffi/src/**" = "UniFFI exports consumed from Swift in apple/"

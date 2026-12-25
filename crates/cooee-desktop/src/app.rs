@@ -13,6 +13,7 @@ use gpui::{
 
 use crate::features::chat::pane::ChatPane;
 use crate::features::devices::connect;
+use crate::features::files::{pane::FilesPane, ready};
 use crate::features::home::pane::HomePane;
 use crate::features::updates::updater::{
     acknowledge_startup_if_pending, recover_interrupted_swaps, running_app_bundle_path,
@@ -36,6 +37,7 @@ pub fn run() {
         drop(acknowledge_startup_if_pending(&bundle));
         drop(recover_interrupted_swaps(&bundle));
     }
+    drop(std::fs::remove_dir_all(ready::folder()));
     gpui_platform::application()
         .with_assets(Icons)
         .run(|cx: &mut App| {
@@ -65,6 +67,7 @@ pub struct Desk {
     pub(crate) search: search::Search,
     pub(crate) guard: NavGuard,
     pub(crate) chat: ChatPane,
+    pub(crate) files: FilesPane,
     pub(crate) settings: settings::SettingsState,
     pub(crate) updater: update::UpdaterUi,
     pub(crate) focus: FocusHandle,
@@ -109,6 +112,7 @@ impl Desk {
             search: search::Search::default(),
             guard: NavGuard::default(),
             chat: ChatPane::default(),
+            files: FilesPane::default(),
             settings: settings::SettingsState::default(),
             updater: update::UpdaterUi::default(),
             focus,
@@ -179,6 +183,9 @@ impl Desk {
             self.hear(h, cx);
         }
         changed |= self.poll_search(cx);
+        for link in self.files.clicked() {
+            cx.open_url(&link);
+        }
         let mut jobs = self.bird_jobs();
         self.context_bird(&mut jobs);
         let secs = self.started.elapsed().as_secs_f32();
@@ -226,12 +233,17 @@ impl Render for Desk {
         } else {
             self.chat_view(cx)
         };
-        let shown = self.portrait.profile && !self.settings.open && self.chat.open.is_some();
+        let chatting = !self.settings.open && self.chat.open.is_some();
+        let shown = self.portrait.profile && chatting;
         let wide = window.viewport_size().width >= px(1050.);
+        let file = chatting
+            .then(|| self.files_view(wide, window, cx))
+            .flatten();
         root.relative()
             .child(self.sidebar_view(cx))
             .child(main)
             .children(shown.then(|| self.profile_view(wide, cx)))
+            .children(file)
             .children(self.chat_menu(cx))
     }
 }

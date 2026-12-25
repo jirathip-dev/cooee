@@ -5,6 +5,8 @@ pub use rows::{Mark, Row, ToolStatus};
 use cooee_birds::BirdLook;
 use cooee_ffi::StreamEvent;
 use cooee_ffi::models::QueuedMessage;
+#[cfg(any(target_os = "macos", test))]
+use cooee_proto::SentFile;
 use cooee_proto::api::{Pending, RoomAsk, Slice, codec};
 use cooee_proto::{BirdMood, Body, Clock, Item, Turn};
 
@@ -72,6 +74,14 @@ impl Chat {
             #[cfg(any(target_os = "macos", test))]
             read_confirmed: 0,
         }
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn newest_file(&self, like: &SentFile) -> Option<SentFile> {
+        self.items.iter().rev().find_map(|i| match &i.body {
+            Body::File(f) if f.title == like.title && f.kind() == like.kind() => Some(f.clone()),
+            _ => None,
+        })
     }
 
     #[cfg(target_os = "macos")]

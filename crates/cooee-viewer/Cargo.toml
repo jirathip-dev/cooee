@@ -1,0 +1,42 @@
+[package]
+name = "cooee-viewer"
+description = "The Mac app's page and file viewer: Apple's web view inside a GPUI window, kept off the internet."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+gpui.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+objc2-web-kit.workspace = true
+
+# The workspace's lints, but `unsafe_code` is `deny`, not `forbid`: AppKit and WebKit are called through objc2, whose
+# calls are unsafe. Cargo can't inherit `[lints]` and override one, so they're copied; `tests/lints.rs` in
+# `cooee-ffi` fails when they drift from the workspace's.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -2 }
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+indexing_slicing = "deny"
+as_conversions = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+allow_attributes_without_reason = "deny"
+let_underscore_must_use = "deny"
+undocumented_unsafe_blocks = "deny"

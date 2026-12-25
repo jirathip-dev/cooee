@@ -17,6 +17,7 @@ impl Desk {
         self.portrait = crate::app::portrait::Portrait::default();
         self.birds.reset_header();
         self.chat = ChatPane::default();
+        self.files.open = None;
         self.settings.open = false;
         match Link::new(saved) {
             Ok(mut link) => {
@@ -40,6 +41,7 @@ impl Desk {
         self.portrait = crate::app::portrait::Portrait::default();
         self.birds.reset_header();
         self.chat = ChatPane::default();
+        self.files.open = None;
         self.settings.open = false;
         self.error = None;
     }

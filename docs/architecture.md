@@ -24,6 +24,7 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 | `crates/cooee` | Server/CLI binary (`cooee setup`, `cooee serve`, `cooee pair`, `cooee perf`, `cooee doctor`) with `farrier-service` launchd/systemd integration. |
 | `apple/` | Thin SwiftUI app (`@Observable`) for iPhone and iPad, with Widgets, Live Activities, Share Extension, App Intents, and on-device Voice (`WhisperKit` + `Kokoro` / Apple Speech). |
 | `crates/cooee-desktop` | The Mac app (GPUI), reusing `cooee-proto`, `cooee-ffi`'s client and `cooee-birds` directly in Rust. |
+| `crates/cooee-viewer` | The Mac app's page and file viewer: Apple's web view in a GPUI window. It loads nothing from the internet, and it is the only desktop crate that may use `unsafe`. |
 
 ## Build Graph
 

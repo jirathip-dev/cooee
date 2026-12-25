@@ -96,6 +96,12 @@ paths = ["crates/cooee/**"]
 mods = ["cooee"]
 may_use = ["core", "server"]
 
+[[layer]]
+name = "viewer"
+paths = ["crates/cooee-viewer/**"]
+mods = ["cooee_viewer"]
+may_use = []
+
 # The Mac app: `shared` knows nothing of the window or a feature.
 [[layer]]
 name = "desktop-shared"
@@ -107,7 +113,7 @@ may_use = ["proto", "base", "voice", "birds", "ffi", "auth"]
 name = "desktop"
 paths = ["crates/cooee-desktop/**"]
 mods = ["cooee_desktop", "crate::app", "crate::features"]
-may_use = ["proto", "base", "voice", "birds", "ffi", "auth", "desktop-shared"]
+may_use = ["proto", "base", "voice", "birds", "ffi", "auth", "viewer", "desktop-shared"]
 
 [[ban]]
 pattern = "blocks-cli"

@@ -30,6 +30,7 @@ impl Desk {
             .on_click(cx.listener(|desk, _, _, cx| {
                 if desk.chat.open.is_some() {
                     desk.portrait.profile = !desk.portrait.profile;
+                    desk.files.open = None;
                     cx.notify();
                 }
             }));

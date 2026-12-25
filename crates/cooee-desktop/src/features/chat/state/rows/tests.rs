@@ -9,12 +9,16 @@ const NOW: Clock = Clock {
     offset_min: 0,
 };
 
-fn rows_of(items: &Value, state: &str) -> Vec<Row> {
+fn chat_of(items: &Value, state: &str) -> Chat {
     let slice = json!({ "items": items, "skipped_before": 0, "skipped_after": 0, "queue": [],
         "turn": { "text": "", "state": state, "note": "15:00" }, "cursor": "b.1" });
     let slice = serde_json::from_value(slice).unwrap();
     let bird = BirdLook::new(BirdSpecies::Galah, 0);
-    Chat::new("t1", ("Trip", "Chief"), bird, slice).rows(NOW)
+    Chat::new("t1", ("Trip", "Chief"), bird, slice)
+}
+
+fn rows_of(items: &Value, state: &str) -> Vec<Row> {
+    chat_of(items, state).rows(NOW)
 }
 
 fn card(id: u64, card: &Value, sent: &Value) -> Value {
@@ -66,4 +70,24 @@ fn a_bots_file_follows_its_reply_without_a_new_speaker() {
     let rows = rows_of(&items, "done");
     assert!(matches!(&rows[2], Row::Agent { .. }), "{rows:?}");
     assert!(matches!(&rows[3], Row::File(f) if f.about() == "84 KB"));
+}
+
+#[test]
+fn a_page_sent_again_is_found_by_its_title() {
+    let file = |id: u64, name: &str, title: &str| json!({ "id": id, "at": 0, "seq": id, "kind": "file", "name": name, "title": title, "size": 9 });
+    let items = json!([
+        file(1, "1-0-page.html", "Plan"),
+        file(2, "2-0-page.html", "Plan"),
+        file(3, "3-0-plan.pdf", "Plan"),
+        file(4, "4-0-page.html", "Costs"),
+    ]);
+    let chat = chat_of(&items, "done");
+    let mut first = SentFile::own("1-0-page.html");
+    assert_eq!(
+        chat.newest_file(&first),
+        None,
+        "the owner's own file isn't the bot's"
+    );
+    first.title = "Plan".to_owned();
+    assert_eq!(chat.newest_file(&first).unwrap().name, "2-0-page.html");
 }

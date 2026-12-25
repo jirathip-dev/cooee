@@ -21,6 +21,7 @@ impl Desk {
             link.unwatch();
         }
         self.chat.open = None;
+        self.files.open = None;
         self.chat.loading_older = false;
         self.settings.open = false;
         self.chat.close_menus();
@@ -64,6 +65,9 @@ impl Desk {
                     .is_none()
                     .then(|| chat.take_read_mark())
                     .flatten();
+                if desk.chat.open.as_ref().is_none_or(|c| c.thread != id) {
+                    desk.files.open = None;
+                }
                 desk.chat.open = Some(chat);
                 desk.update_portrait();
                 desk.chat.scroll.scroll_to_bottom();
@@ -173,5 +177,6 @@ impl Desk {
         if at_end {
             self.chat.scroll.scroll_to_bottom();
         }
+        self.follow_file(cx);
     }
 }

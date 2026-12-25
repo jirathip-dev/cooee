@@ -16,6 +16,7 @@ members = [
     "crates/cooee-http",
     "crates/cooee-server",
     "crates/cooee-ffi",
+    "crates/cooee-viewer",
     "crates/cooee-desktop",
     "crates/cooee",
 ]
@@ -42,6 +43,7 @@ cooee-hub = { path = "crates/cooee-hub" }
 cooee-http = { path = "crates/cooee-http" }
 cooee-server = { path = "crates/cooee-server" }
 cooee-ffi = { path = "crates/cooee-ffi" }
+cooee-viewer = { path = "crates/cooee-viewer" }
 # Pairing and connectors (#3): base64url passkey fields, PKCE pairs, Gmail bodies, P-256 ES256 passkey signatures and the pairing link's QR code.
 base64 = "=0.22.1"
 p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
@@ -88,6 +90,13 @@ wgpu = "=31.0.1"
 gpui = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25.1", default-features = false }
+# The Mac app's page and file viewer (`crates/cooee-viewer`): Apple's web view and share menu. Only
+# `objc2-web-kit` is new to the lockfile; GPUI already brings the others.
+block2 = "=0.6.2"
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSResponder", "NSSharingService", "NSView"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSGeometry", "NSString", "NSURL", "NSURLRequest"] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKContentRuleList", "WKContentRuleListStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "WKWebpagePreferences", "WKWebsiteDataStore"] }
 
 [profile.dev]
 debug = "line-tables-only"

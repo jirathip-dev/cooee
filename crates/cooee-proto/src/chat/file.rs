@@ -143,6 +143,8 @@ impl SentFile {
             })
             .collect();
         let plain = plain.trim().trim_start_matches('.');
+        let end = plain.floor_char_boundary(180);
+        let plain = plain.get(..end).unwrap_or(plain);
         let plain = if plain.is_empty() { "File" } else { plain };
         match ending(&self.name) {
             ext if ext.is_empty() || ending(plain) == ext => plain.to_owned(),
@@ -228,6 +230,7 @@ mod tests {
         assert_eq!(as_("1-0-a.pdf", "Plan.PDF"), "Plan.PDF");
         assert_eq!(as_("1-0-a.pdf", "../../etc"), "-..-etc.pdf");
         assert_eq!(as_("1-0-a.pdf", " "), "File.pdf");
+        assert!(as_("1-0-a.pdf", &"ก".repeat(120)).len() < 190);
     }
 
     #[test]

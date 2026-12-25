@@ -28,6 +28,7 @@ reqwest = { workspace = true, features = ["native-tls"] }
 # GPUI's window runs on macOS (the acceptance target); elsewhere the binary says so and the view models still build
 # and test, so Linux CI needs no X11/Wayland libraries.
 [target.'cfg(target_os = "macos")'.dependencies]
+cooee-viewer.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 image.workspace = true

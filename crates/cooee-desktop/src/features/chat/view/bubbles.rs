@@ -1,6 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, Styled, div, px, relative,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, px, relative,
 };
 
 use cooee_proto::SentFile;
@@ -67,7 +68,12 @@ impl Desk {
             .items_end()
             .gap(px(3.))
             .children(bubble)
-            .children(files.iter().map(|file| self.file(file)))
+            .children(
+                files
+                    .iter()
+                    .enumerate()
+                    .map(|(n, file)| self.file(&format!("own-{n}"), file, cx)),
+            )
             .into_any_element()
     }
 
@@ -77,7 +83,9 @@ impl Desk {
         let views = parts.iter().enumerate().map(|(n, part)| {
             let (blocks, streaming, mark) = match part {
                 Part::Said(blocks, streaming, mark) => (blocks, *streaming, *mark),
-                Part::File(file) => return self.file(file).into_any_element(),
+                Part::File(file) => {
+                    return self.file(&format!("{i}-{n}"), file, cx);
+                }
             };
             let body = self.markdown(&format!("{i}-{n}"), blocks, streaming, cx);
             let bubble = div()
@@ -108,9 +116,14 @@ impl Desk {
             .into_any_element()
     }
 
-    fn file(&self, file: &SentFile) -> Div {
+    fn file(&self, id: &str, file: &SentFile, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let about = file.about();
+        let about = if self.files.shows(file) {
+            "Open now".to_owned()
+        } else {
+            file.about()
+        };
+        let opens = file.clone();
         let badge = div()
             .w(px(44.))
             .h(px(52.))
@@ -143,6 +156,13 @@ impl Desk {
                     .child(about)
             }));
         div()
+            .id(format!("file-{id}-{}", file.name))
+            .cursor_pointer()
+            .aria_label(format!("Open {}", file.title))
+            .on_click(cx.listener(move |desk, _, _, cx| {
+                desk.open_file(opens.clone(), cx);
+                cx.notify();
+            }))
             .w(px(340.))
             .max_w_full()
             .flex()
@@ -155,5 +175,6 @@ impl Desk {
             .child(badge)
             .child(words)
             .child(icon("right", 18., p.mute))
+            .into_any_element()
     }
 }

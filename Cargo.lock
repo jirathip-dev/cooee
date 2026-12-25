@@ -982,6 +982,7 @@ dependencies = [
  "cooee-birds",
  "cooee-ffi",
  "cooee-proto",
+ "cooee-viewer",
  "gpui",
  "gpui_platform",
  "image",
@@ -1105,6 +1106,18 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml 1.2.1+spec-1.1.0",
+]
+
+[[package]]
+name = "cooee-viewer"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "gpui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
 ]
 
 [[package]]
@@ -1375,7 +1388,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3916,6 +3929,20 @@ dependencies = [
  "bitflags",
  "block2 0.6.2",
  "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "objc2-web-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f"
+dependencies = [
+ "bitflags",
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
 ]
 
