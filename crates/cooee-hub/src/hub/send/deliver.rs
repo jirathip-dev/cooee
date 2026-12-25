@@ -73,7 +73,7 @@ impl Hub {
     fn kept(&self, l: &mut Live, sent: Result<(), HubError>, u: Unsure) -> Result<Item, HubError> {
         let Err(e) = sent else {
             l.proof.untaken = false;
-            if !l.proof.unsure.is_empty() {
+            if !l.proof.unsure.is_empty() || !l.sending.is_empty() {
                 l.proof.accepted.push(u.prompt);
             }
             return self.store_sent(l, u.q, u.start, &u.handover);

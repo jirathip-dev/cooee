@@ -186,10 +186,13 @@ impl Hub {
             self.save(&l)?;
         }
         drop(l);
-        if given.is_none() {
-            self.close(&member.id)?;
-        }
-        self.failed(room, persona, "The message may not have reached it.")
+        let closed = if given.is_none() {
+            self.close(&member.id)
+        } else {
+            Ok(())
+        };
+        self.failed(room, persona, "The message may not have reached it.")?;
+        closed
     }
 
     pub(in crate::hub) fn seat(

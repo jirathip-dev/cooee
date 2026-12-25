@@ -55,6 +55,7 @@ impl Hub {
                 return Ok(());
             };
             let waited = fallback::leave(&mut l.chat, now()).map(Change::Item);
+            l.was_idle();
             l.chat.turn.report("working", None);
             let turn = Change::State(l.chat.turn.clone());
             l.publish(self, waited.into_iter().chain([turn]).collect())?;

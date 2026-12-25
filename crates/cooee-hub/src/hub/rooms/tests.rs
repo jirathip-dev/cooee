@@ -8,6 +8,16 @@ use serde_json::json;
 use super::super::tests::{ask, event, hub, scratch, state};
 use super::super::*;
 
+fn starting(dir: &std::path::Path) -> std::sync::Arc<Hub> {
+    let hub = hub(dir);
+    hub.set_starter(Box::new(|_, _| {
+        loop {
+            std::thread::park();
+        }
+    }));
+    hub
+}
+
 #[test]
 fn a_rooms_row_names_its_last_speaker() {
     let dir = scratch("speaker");
@@ -145,7 +155,7 @@ fn a_room_says_who_is_replying_and_what_it_does() {
         "terminal": "cooee-s1", "room": "room", "profile": "ada" } });
     fs::write(threads.join("s1.json"), member.to_string()).unwrap();
     fs::write(threads.join("s1.jsonl"), "").unwrap();
-    let hub = hub(&dir);
+    let hub = starting(&dir);
     let taking = || hub.slice("room", None, 50, 0).unwrap().taking.unwrap();
     assert_eq!(taking(), RoomTurn::new("ada".into(), Reason::Round));
     let (_, mut rx) = hub.subscribe("room", "").unwrap();
@@ -191,7 +201,7 @@ fn a_bot_that_fails_says_why_and_the_next_one_goes_on() {
     fs::write(threads.join("s1.json"), member.to_string()).unwrap();
     let asked = json!({ "id": 1, "at": 1, "kind": "you", "text": "hi", "random_id": "r" });
     fs::write(threads.join("s1.jsonl"), format!("{asked}\n")).unwrap();
-    let hub = hub(&dir);
+    let hub = starting(&dir);
     hub.apply(event("s1", 1, state("working", None)));
     hub.apply(event("s1", 2, state("error", Some("the network dropped"))));
     let slice = hub.slice("room", None, 50, 0).unwrap();
@@ -211,7 +221,7 @@ fn taking_out_the_bot_that_has_the_turn_passes_it_on() {
         "members": [{ "persona": "ada" }, { "persona": "bo" }, { "persona": "cy" }], "round": [turn("ada"), turn("bo")], "asked_at": now() } });
     fs::write(threads.join("room.json"), room.to_string()).unwrap();
     fs::write(threads.join("room.jsonl"), "").unwrap();
-    let hub = hub(&dir);
+    let hub = starting(&dir);
     let left = hub.member("room", "ada", true, None).unwrap();
     assert_eq!(left, ["bo", "cy"]);
     let slice = hub.slice("room", None, 50, 0).unwrap();

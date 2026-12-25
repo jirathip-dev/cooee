@@ -193,6 +193,7 @@ fn a_new_chat_whose_first_message_may_not_have_arrived_still_offers_to_retry() {
     let dir = scratch("unsure-new");
     let server = Server::start().unwrap();
     let hub = hub_on(&dir, server.socket().parent().unwrap());
+    until(|| server.seen().iter().any(|(m, _)| *m == Method::Events));
     server.handle(Method::Run, |w, p| {
         let run: RunParams = serde_json::from_value(p).unwrap();
         let name = run.name.clone().unwrap();
@@ -207,12 +208,19 @@ fn a_new_chat_whose_first_message_may_not_have_arrived_still_offers_to_retry() {
     let id = hub.create_later(agent, Path::new(""), first, Recipe::default());
     let id = id.unwrap();
     let shown = || hub.thread(&id).unwrap().1;
-    until(|| shown().state == "unconnected");
-    hub.watch(now() + 6_000);
+    until(|| lock(&hub.live(&id).unwrap()).unproven());
     let name = hub.thread(&id).unwrap().0.terminal;
+    let late = |state: &str| Reported {
+        state: state.to_owned(),
+        ..Reported::default()
+    };
+    server.with(|w| w.report(&name, late("done"))).unwrap();
+    server.with(|w| w.report(&name, late("working"))).unwrap();
     server.with(|w| w.emit(&name, text("mark")));
     until(|| shown().text.contains("mark"));
-    assert!(shown().state == "unconnected" && shown().note.is_some());
+    hub.watch(now() + 6_000);
+    let end = shown();
+    assert!(end.state == "unconnected" && end.note.is_some(), "{end:?}");
 }
 
 fn answering(name: &str, state: &str) -> (Arc<Hub>, Server) {
@@ -257,6 +265,41 @@ fn a_retry_that_may_have_arrived_is_not_offered_again() {
     until(|| queued(&hub).is_empty());
     hub.resend("t", &Recipe::default()).unwrap();
     assert_eq!((turn(&hub).as_str(), sends(&server)), ("working", 1));
+}
+
+#[test]
+fn a_retry_that_never_arrived_leaves_the_chat_free() {
+    let (hub, server) = answering("unsure-retry-lost", "error");
+    server.fail(Method::Send, stuck());
+    hub.resend("t", &Recipe::default()).unwrap();
+    hub.watch(now() + 6_000);
+    server.answer(Method::Send, json!({}));
+    hub.queue("t", "next", "m2", &[], None).unwrap();
+    until(|| said(&hub).contains(&"next".to_owned()));
+    assert_eq!(queued(&hub), ["pay the invoice"]);
+}
+
+#[test]
+fn a_photo_accepted_while_another_is_sent_does_not_prove_the_other() {
+    let dir = scratch("unsure-overlap");
+    let (hub, server) = running(&dir, "working");
+    server.answer(Method::Upload, json!({ "handle": "h", "size": 1 }));
+    server.answer(Method::Send, json!({}));
+    let live = hub.live("t").unwrap();
+    lock(&live).sending.push("p1".into());
+    hub.send("t", "", "p2", &[photo("two.png")], None).unwrap();
+    hub.watch(now());
+    server.with(|w| w.emit("cooee-t", took("")));
+    server.fail(Method::Send, stuck());
+    let first = cooee_core::Queued {
+        random_id: "p1".into(),
+        ..cooee_core::Queued::default()
+    };
+    let first = hub.deliver(&live, first, "");
+    assert!(matches!(first, Err(HubError::Unsure(_))), "{first:?}");
+    server.with(|w| w.emit("cooee-t", text("mark")));
+    until(|| hub.thread("t").unwrap().1.text.contains("mark"));
+    assert!(lock(&live).unproven(), "one arrived, not both");
 }
 
 #[test]
