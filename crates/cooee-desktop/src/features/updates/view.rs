@@ -2,19 +2,19 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
 use tokio::runtime::{Builder, Runtime};
 
 use crate::app::Desk;
-use crate::features::settings::{pill, section};
 use crate::features::updates::updater::{
     AvailableUpdate, BuildInfo, CheckOutcome, InstallStage, NO_UPDATE_CHECK_ENV, UpdateState,
     UpdaterConfig, check_for_update, install_update, running_app_bundle_path,
     should_run_startup_update_check,
 };
-use crate::shared::style::{MONO, color};
+use crate::shared::card::{line, quiet, small};
+use crate::shared::style::color;
 
 #[derive(Debug)]
 enum UpdateEvent {
@@ -192,7 +192,7 @@ impl Desk {
                             .child(format!("Update available · {}", update.tag)),
                     )
                     .child(
-                        pill("Update", true, p)
+                        small("Update", true, p)
                             .id("sidebar-update-install")
                             .on_click(cx.listener(move |desk, _, _, cx| {
                                 desk.install_available_update(pending.clone(), cx);
@@ -224,82 +224,49 @@ impl Desk {
         )
     }
 
-    pub(crate) fn settings_updates(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn update_line(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let build = BuildInfo::current().display_version();
-        let (status_text, status_color) = self.update_status_line();
-        let actions = self.update_action_row(cx);
-        section(p, "Updates")
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_family(MONO)
-                            .text_size(px(13.))
-                            .child(format!("Cooee {build}")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(color(status_color))
-                            .child(status_text),
-                    ),
-            )
-            .child(actions)
+        let state = &self.updater.state;
+        let button = match state {
+            UpdateState::Checking
+            | UpdateState::Installing { .. }
+            | UpdateState::Restarting { .. } => None,
+            UpdateState::Available(update) => {
+                let pending = update.clone();
+                let install = small("Update and restart", true, p).id("settings-update-install");
+                Some(install.on_click(cx.listener(move |desk, _, _, cx| {
+                    desk.install_available_update(pending.clone(), cx);
+                })))
+            }
+            UpdateState::Idle | UpdateState::UpToDate { .. } | UpdateState::Error(_) => {
+                let check = small("Check for updates", false, p).id("settings-update-check");
+                Some(check.on_click(cx.listener(|desk, _, _, cx| {
+                    desk.start_update_check(false);
+                    cx.notify();
+                })))
+            }
+        };
+        line(None, format!("Cooee {build}"), said(state), p).children(button)
     }
 
-    fn update_status_line(&self) -> (String, u32) {
+    pub(crate) fn update_problem(&self) -> Option<Div> {
         let p = self.palette;
         match &self.updater.state {
-            UpdateState::Idle => ("Ready".to_owned(), p.mute),
-            UpdateState::Checking => ("Checking GitHub Releases…".to_owned(), p.mute),
-            UpdateState::UpToDate { latest_tag } => {
-                let msg = latest_tag.as_deref().map_or_else(
-                    || "Up to date".to_owned(),
-                    |tag| format!("Up to date ({tag})"),
-                );
-                (msg, p.green)
-            }
-            UpdateState::Available(u) => (format!("Update available: {}", u.tag), p.lead),
-            UpdateState::Installing { tag, stage } => {
-                (format!("{tag} · {}", stage.label()), p.amber)
-            }
-            UpdateState::Restarting { tag } => (format!("Relaunching {tag}…"), p.green),
-            UpdateState::Error(err) => (err.clone(), p.red),
+            UpdateState::Error(e) => Some(quiet(e.clone(), p).text_color(color(p.red))),
+            _ => None,
         }
     }
+}
 
-    fn update_action_row(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.palette;
-        let mut row = div().flex().items_center().gap(px(8.));
-        if let UpdateState::Available(update) = &self.updater.state {
-            let pending = update.clone();
-            row = row.child(
-                pill("Install & Restart", true, p)
-                    .id("settings-update-install")
-                    .on_click(cx.listener(move |desk, _, _, cx| {
-                        desk.install_available_update(pending.clone(), cx);
-                    })),
-            );
-        }
-        let busy = matches!(
-            self.updater.state,
-            UpdateState::Checking | UpdateState::Installing { .. } | UpdateState::Restarting { .. }
-        );
-        if !busy {
-            row = row.child(
-                pill("Check for updates", false, p)
-                    .id("settings-update-check")
-                    .on_click(cx.listener(|desk, _, _, cx| {
-                        desk.start_update_check(false);
-                        cx.notify();
-                    })),
-            );
-        }
-        row
+fn said(state: &UpdateState) -> String {
+    match state {
+        UpdateState::Idle => String::new(),
+        UpdateState::Checking => "Checking for updates…".to_owned(),
+        UpdateState::UpToDate { .. } => "Up to date".to_owned(),
+        UpdateState::Available(update) => format!("{} is ready", update.tag),
+        UpdateState::Installing { tag, stage } => format!("{tag} · {}", stage.label()),
+        UpdateState::Restarting { tag } => format!("Restarting into {tag}…"),
+        UpdateState::Error(_) => "Couldn’t update".to_owned(),
     }
 }

@@ -4,7 +4,7 @@ use gpui::{AssetSource, SharedString, Styled, Svg, px, svg};
 
 use crate::shared::style::color;
 
-const ICONS: [(&str, &str); 18] = [
+const ICONS: [(&str, &str); 25] = [
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
     (
         "gear",
@@ -31,6 +31,31 @@ const ICONS: [(&str, &str); 18] = [
         r#"<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>"#,
     ),
     ("grip", r#"<path d="M5 7h14M5 12h14M5 17h14"/>"#),
+    ("back", r#"<path d="m15 5-7 7 7 7"/>"#),
+    (
+        "book",
+        r#"<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/>"#,
+    ),
+    (
+        "key",
+        r#"<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M16 6l3 3"/>"#,
+    ),
+    (
+        "phone",
+        r#"<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>"#,
+    ),
+    (
+        "plug",
+        r#"<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>"#,
+    ),
+    (
+        "shield",
+        r#"<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/>"#,
+    ),
+    (
+        "spark",
+        r#"<path d="M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11"/>"#,
+    ),
     ("pen", r#"<path d="m5 19 1-4L16 5l3 3L9 18z"/>"#),
     (
         "hide",

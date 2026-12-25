@@ -139,9 +139,10 @@ impl Desk {
         &self,
         name: &str,
         look: BirdLook,
+        side: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        figure(self, "header", look, 96.)
+        figure(self, "header", look, side)
             .id("pet-bird")
             .cursor_pointer()
             .aria_label(format!("Poke {name} or hold to pet"))

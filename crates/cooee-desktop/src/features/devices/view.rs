@@ -1,138 +1,131 @@
-use cooee_ffi::models::{DeviceInfo, PairAskInfo};
+use cooee_ffi::FfiError;
+use cooee_ffi::client::CooeeClient;
+use cooee_ffi::models::PairAskInfo;
 use gpui::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    Context, Div, InteractiveElement, ParentElement, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, div, px,
 };
+use std::sync::Arc;
 
 use crate::app::Desk;
 use crate::features::chat::approve::{prove_passkey, register_device_passkey};
-use crate::features::settings::{pill, section};
+use crate::shared::card::{boxed, head, line, link, quiet, small};
 
 impl Desk {
-    pub(crate) fn settings_devices(&self, cx: &mut Context<Self>) -> Div {
-        let asks: Vec<_> = self
-            .settings
-            .pair_asks
-            .iter()
-            .enumerate()
-            .map(|(i, a)| self.pair_ask_row(i, a, cx))
-            .collect();
-        let devices = self
-            .settings
-            .devices
-            .iter()
-            .enumerate()
-            .map(|(i, d)| self.device_row(i, d, cx));
-        section(self.palette, "Devices")
-            .children(asks)
-            .children(devices)
+    pub(crate) fn load_devices(&self, cx: &mut Context<Self>) {
+        self.call(
+            cx,
+            async |c| {
+                let paired = c.devices().await?;
+                let asks = c.pair_asks().await?;
+                Ok((paired, asks, c.passkeys().await?))
+            },
+            |desk, (paired, asks, keys), _| {
+                let devices = &mut desk.parts.devices;
+                devices.paired = paired;
+                devices.asks = asks;
+                devices.keys = keys;
+            },
+        );
     }
 
-    fn pair_ask_row(&self, i: usize, ask: &PairAskInfo, cx: &mut Context<Self>) -> Div {
-        let p = self.palette;
-        let (id_yes, id_no) = (ask.id.clone(), ask.id.clone());
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(8.))
-            .child(format!("{} · word {}", ask.label, ask.word))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(6.))
-                    .child(
-                        pill("Approve", true, p)
-                            .id(gpui::SharedString::from(format!("ask-yes-{i}")))
-                            .on_click(cx.listener(move |desk, _, _, cx| {
-                                let id = id_yes.clone();
-                                desk.call(
-                                    cx,
-                                    async move |c| {
-                                        let assertion = prove_passkey(c.clone()).await?;
-                                        c.pair_answer(id, true, Some(assertion)).await
-                                    },
-                                    |desk, (), cx| desk.load_settings(cx),
-                                );
-                            })),
-                    )
-                    .child(
-                        pill("Decline", false, p)
-                            .id(gpui::SharedString::from(format!("ask-no-{i}")))
-                            .on_click(cx.listener(move |desk, _, _, cx| {
-                                let id = id_no.clone();
-                                desk.call(
-                                    cx,
-                                    async move |c| c.pair_answer(id, false, None).await,
-                                    |desk, (), cx| desk.load_settings(cx),
-                                );
-                            })),
-                    ),
-            )
-    }
-
-    fn device_row(&self, i: usize, device: &DeviceInfo, cx: &mut Context<Self>) -> Div {
-        let p = self.palette;
-        let id = device.id.clone();
-        let title = if device.me {
-            format!("{} (this Mac)", device.label)
-        } else {
-            device.label.clone()
-        };
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .text_size(px(14.))
-            .child(title)
-            .children((!device.me).then(|| {
-                pill("Remove", false, p)
-                    .id(gpui::SharedString::from(format!("dev-rm-{i}")))
-                    .on_click(cx.listener(move |desk, _, _, cx| {
-                        let id = id.clone();
-                        desk.call(
-                            cx,
-                            async move |c| c.remove_device(id).await,
-                            |desk, (), cx| desk.load_settings(cx),
-                        );
-                    }))
+    fn device_button(
+        &self,
+        id: String,
+        label: &'static str,
+        strong: bool,
+        cx: &mut Context<Self>,
+        call: impl AsyncFnOnce(Arc<CooeeClient>) -> Result<(), FfiError> + Clone + 'static,
+    ) -> Stateful<Div> {
+        small(label, strong, self.palette)
+            .id(SharedString::from(id))
+            .on_click(cx.listener(move |desk, _, _, cx| {
+                desk.call(cx, call.clone(), |desk, (), cx| desk.load_devices(cx));
             }))
     }
 
-    pub(crate) fn settings_passkeys(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn devices_page(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
-        let rows = self.settings.passkeys.iter().enumerate().map(|(i, k)| {
-            let id = k.id.clone();
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_size(px(14.))
-                .child(if k.mine {
-                    format!("{} (this device)", k.label)
-                } else {
-                    k.label.clone()
-                })
-                .child(
-                    pill("Remove", false, p)
-                        .id(gpui::SharedString::from(format!("key-rm-{i}")))
-                        .on_click(cx.listener(move |desk, _, _, cx| {
-                            let id = id.clone();
-                            desk.call(
-                                cx,
-                                async move |c| c.remove_passkey(id).await,
-                                |desk, (), cx| desk.load_settings(cx),
-                            );
-                        })),
-                )
+        let devices = &self.parts.devices;
+        let asks: Vec<_> = devices.asks.iter().map(|a| self.pair_ask(a, cx)).collect();
+        let paired = devices.paired.iter().map(|d| {
+            let about = if d.me { "This Mac" } else { "" };
+            let id = d.id.clone();
+            let remove = (!d.me).then(|| {
+                let call = async move |c: Arc<CooeeClient>| c.remove_device(id).await;
+                self.device_button(format!("device-{}", d.id), "Remove", false, cx, call)
+            });
+            line(None, d.label.clone(), about, p).children(remove)
         });
-        section(p, "Passkeys").children(rows).child(
-            pill("Register this Mac", true, p)
-                .id("settings-reg-passkey")
-                .on_click(cx.listener(|desk, _, _, cx| {
-                    desk.call(cx, register_device_passkey, |desk, (), cx| {
-                        desk.load_settings(cx);
-                    });
-                })),
-        )
+        let paired: Vec<_> = paired.collect();
+        let keys = devices.keys.iter().map(|k| {
+            let about = if k.mine { "This Mac" } else { "" };
+            let id = k.id.clone();
+            let call = async move |c: Arc<CooeeClient>| c.remove_passkey(id).await;
+            let remove = self.device_button(format!("key-{}", k.id), "Remove", false, cx, call);
+            line(None, k.label.clone(), about, p).child(remove)
+        });
+        let keys: Vec<_> = keys.collect();
+        let pair = link("pair-device", "+ Pair", p).on_click(cx.listener(|desk, _, _, cx| {
+            desk.call(
+                cx,
+                async |c| c.open_pair_code().await,
+                |desk, code, _| desk.parts.devices.code = Some(code),
+            );
+        }));
+        let own =
+            link("add-passkey", "+ Add this Mac", p).on_click(cx.listener(|desk, _, _, cx| {
+                desk.call(cx, register_device_passkey, |desk, (), cx| {
+                    desk.load_devices(cx);
+                });
+            }));
+        let code = devices.code.as_ref();
+        let code = code.map(|c| quiet(format!("Type {} on the new device.", c.code), p));
+        let page = div().flex().flex_col().gap(px(9.));
+        let page = if asks.is_empty() {
+            page
+        } else {
+            page.child(head("Wants to connect", p))
+                .child(boxed(asks, p))
+        };
+        page.child(head("Paired", p).child(pair))
+            .children(code)
+            .child(boxed(paired, p))
+            .child(head("Passkeys", p).child(own))
+            .child(quiet("A passkey lets a device approve asks.", p))
+            .child(boxed(keys, p))
+            .child(head("This Mac", p))
+            .child(boxed([self.server_line(cx), self.update_line(cx)], p))
+            .children(self.update_problem())
+    }
+
+    fn pair_ask(&self, ask: &PairAskInfo, cx: &mut Context<Self>) -> Div {
+        let (yes, no) = (ask.id.clone(), ask.id.clone());
+        let approve = async move |c: Arc<CooeeClient>| {
+            let assertion = prove_passkey(c.clone()).await?;
+            c.pair_answer(yes, true, Some(assertion)).await
+        };
+        let decline = async move |c: Arc<CooeeClient>| c.pair_answer(no, false, None).await;
+        let word = format!("Shows the word {}", ask.word);
+        line(None, ask.label.clone(), word, self.palette)
+            .child(self.device_button(format!("no-{}", ask.id), "Decline", false, cx, decline))
+            .child(self.device_button(format!("yes-{}", ask.id), "Approve", true, cx, approve))
+    }
+
+    fn server_line(&self, cx: &mut Context<Self>) -> Div {
+        let p = self.palette;
+        let url = self.link.as_ref().map(|l| l.client.server().url);
+        let said = if self.offline {
+            "Reconnecting…"
+        } else {
+            "Connected"
+        };
+        let leave = small("Disconnect", false, p)
+            .id("disconnect")
+            .on_click(cx.listener(|desk, _, _, cx| {
+                desk.disconnect();
+                cx.notify();
+            }));
+        line(None, url.unwrap_or_default(), said, p).child(leave)
     }
 }

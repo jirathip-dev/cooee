@@ -98,12 +98,14 @@ impl Palette {
         }
     }
 
-    pub(crate) fn save(self, folder: &std::path::Path) -> std::io::Result<()> {
+    pub(crate) fn prefer(folder: &std::path::Path, dark: Option<bool>) -> std::io::Result<()> {
         std::fs::create_dir_all(folder)?;
-        cooee_base::write_private(
-            &folder.join("appearance"),
-            if self.dark { b"dark" } else { b"light" },
-        )
+        let look: &[u8] = match dark {
+            Some(true) => b"dark",
+            Some(false) => b"light",
+            None => b"system",
+        };
+        cooee_base::write_private(&folder.join("appearance"), look)
     }
 }
 
@@ -124,10 +126,12 @@ mod tests {
     fn the_saved_appearance_is_the_preference() -> std::io::Result<()> {
         let dir = std::env::temp_dir().join(format!("cooee-appearance-{}", std::process::id()));
         assert_eq!(Palette::preference(&dir), None);
-        Palette::DARK.save(&dir)?;
+        Palette::prefer(&dir, Some(true))?;
         assert_eq!(Palette::preference(&dir), Some(true));
-        Palette::LIGHT.save(&dir)?;
+        Palette::prefer(&dir, Some(false))?;
         assert_eq!(Palette::preference(&dir), Some(false));
+        Palette::prefer(&dir, None)?;
+        assert_eq!(Palette::preference(&dir), None);
         std::fs::write(dir.join("appearance"), "sepia")?;
         assert_eq!(Palette::preference(&dir), None);
         std::fs::remove_dir_all(dir)

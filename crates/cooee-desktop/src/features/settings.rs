@@ -1,265 +1,149 @@
-use cooee_ffi::models::{
-    AccountState, DeviceInfo, PairAskInfo, PairCodeInfo, PasskeyInfo, SignInRow,
-};
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::app::Desk;
-use crate::shared::style::{MONO, color};
-use crate::shared::theme::Palette;
+use crate::shared::icons::icon;
+use crate::shared::style::{color, round};
 
 #[derive(Debug, Default)]
 pub struct SettingsState {
     pub open: bool,
-    pub loading: bool,
-    pub signins: Vec<SignInRow>,
-    pub devices: Vec<DeviceInfo>,
-    pub pair_asks: Vec<PairAskInfo>,
-    pub passkeys: Vec<PasskeyInfo>,
-    pub pair_code: Option<PairCodeInfo>,
+    page: Page,
 }
+
+/// A page of Settings, in the order the sidebar lists them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    SignIns,
+    Connectors,
+    Devices,
+    Look,
+}
+
+const PAGES: [(Page, &str, &str); 4] = [
+    (Page::SignIns, "key", "Sign-ins"),
+    (Page::Connectors, "plug", "Connectors"),
+    (Page::Devices, "phone", "Devices"),
+    (Page::Look, "spark", "Look and sound"),
+];
 
 impl Desk {
     pub(crate) fn toggle_settings(&mut self, cx: &mut Context<Self>) {
-        self.dismiss_search(cx);
-        self.settings.open = !self.settings.open;
         if self.settings.open {
-            self.load_settings(cx);
+            self.settings.open = false;
+        } else {
+            self.show_settings(self.settings.page, cx);
         }
         cx.notify();
     }
 
-    pub(crate) fn load_settings(&mut self, cx: &mut Context<Self>) {
-        self.settings.loading = true;
-        self.call(
-            cx,
-            async |c| {
-                let signins = c.signins().await.unwrap_or_default();
-                let devices = c.devices().await.unwrap_or_default();
-                let asks = c.pair_asks().await.unwrap_or_default();
-                let keys = c.passkeys().await.unwrap_or_default();
-                Ok((signins, devices, asks, keys))
-            },
-            |desk, (signins, devices, asks, keys), _| {
-                desk.settings.loading = false;
-                desk.settings.signins = signins;
-                desk.settings.devices = devices;
-                desk.settings.pair_asks = asks;
-                desk.settings.passkeys = keys;
-            },
-        );
+    pub(crate) fn show_settings(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.dismiss_search(cx);
+        self.error = None;
+        self.settings = SettingsState { open: true, page };
+        match page {
+            Page::SignIns => self.load_signins(cx),
+            Page::Connectors => self.load_connectors(cx),
+            Page::Devices => self.load_devices(cx),
+            Page::Look => {}
+        }
+        cx.notify();
     }
 
-    pub(crate) fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let url = self
-            .link
-            .as_ref()
-            .map_or_else(|| "Not connected".into(), |l| l.client.server().url);
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .pt(px(28.))
-            .pb(px(16.))
-            .child(
-                div()
-                    .text_size(px(26.))
-                    .font_weight(FontWeight::BOLD)
-                    .child("Settings"),
-            )
-            .child(
-                pill("Done", false, p)
-                    .id("settings-close")
-                    .on_click(cx.listener(|desk, _, _, cx| {
-                        desk.settings.open = false;
-                        cx.notify();
-                    })),
-            );
-        let body = div()
-            .id("settings-scroll")
-            .flex_1()
-            .flex()
-            .flex_col()
-            .gap(px(18.))
-            .overflow_y_scroll()
-            .child(self.settings_server(&url, cx))
-            .child(self.settings_updates(cx))
-            .child(self.settings_look(cx))
-            .child(self.settings_signins(cx))
-            .child(self.settings_devices(cx))
-            .child(self.settings_passkeys(cx));
-        div()
-            .flex_1()
-            .h_full()
-            .flex()
-            .flex_col()
-            .px(px(36.))
-            .pb(px(24.))
-            .child(header)
-            .children(self.error_line())
-            .child(body)
-            .into_any_element()
-    }
-
-    fn settings_server(&self, url: &str, cx: &mut Context<Self>) -> Div {
-        let p = self.palette;
-        let status = if self.offline {
-            "Reconnecting…"
-        } else {
-            "Live"
-        };
-        section(p, "Server")
-            .child(
-                pill("Refresh chats", false, p)
-                    .id("refresh-home")
-                    .on_click(cx.listener(|desk, _, _, cx| desk.reload_home(cx))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_family(MONO)
-                            .text_size(px(14.))
-                            .child(url.to_owned()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(color(p.mute))
-                            .child(status),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(8.))
-                    .child(pill("Pair a device", true, p).id("settings-pair").on_click(
-                        cx.listener(|desk, _, _, cx| {
-                            desk.call(
-                                cx,
-                                async |c| c.open_pair_code().await,
-                                |desk, code, _| desk.settings.pair_code = Some(code),
-                            );
-                        }),
-                    ))
-                    .child(
-                        pill("Disconnect", false, p)
-                            .id("settings-disconnect")
-                            .on_click(cx.listener(|desk, _, _, cx| {
-                                desk.disconnect();
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .children(self.settings.pair_code.as_ref().map(|c| {
-                div()
-                    .font_family(MONO)
-                    .text_size(px(15.))
-                    .text_color(color(p.lead))
-                    .child(format!("Code: {}  ({})", c.code, c.host))
-            }))
-    }
-
-    fn choose_look(&mut self, dark: bool) {
-        self.preferred_dark = Some(dark);
-        self.palette = Palette::of(dark);
-        if self.palette.save(&crate::shared::server::folder()).is_err() {
-            self.error = Some("Couldn’t save the appearance for next time.".into());
+    fn settings_page(&self, cx: &mut Context<Self>) -> Div {
+        match self.settings.page {
+            Page::SignIns => self.signins_page(cx),
+            Page::Connectors => self.connectors_page(cx),
+            Page::Devices => self.devices_page(cx),
+            Page::Look => self.look_page(cx),
         }
     }
 
-    fn settings_look(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.palette;
-        section(p, "Look").child(
-            div()
-                .flex()
-                .gap(px(8.))
-                .child(
-                    pill("Dark", p.dark, p)
-                        .id("look-dark")
-                        .on_click(cx.listener(|desk, _, _, cx| {
-                            desk.choose_look(true);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    pill("Light", !p.dark, p)
-                        .id("look-light")
-                        .on_click(cx.listener(|desk, _, _, cx| {
-                            desk.choose_look(false);
-                            cx.notify();
-                        })),
-                ),
-        )
+    pub(crate) fn settings_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        if !self.settings.open || event.keystroke.modifiers.platform {
+            return false;
+        }
+        if event.keystroke.key == "escape" {
+            self.toggle_settings(cx);
+        }
+        true
     }
 
-    fn settings_signins(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn settings_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let rows = self.settings.signins.iter().map(|s| {
-            let (label, tone) = match s.state {
-                AccountState::Ready => ("Ready", p.green),
-                AccountState::Limited => ("Limited", p.amber),
-                AccountState::Drifted => ("Needs check", p.amber),
-                AccountState::SignedOut => ("Signed out", p.mute),
-            };
+        let back = round(icon("back", 18., p.foreground), p)
+            .id("settings-back")
+            .aria_label("Back to chats")
+            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_settings(cx)));
+        let top = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_end()
+            .h(px(62.))
+            .pr(px(12.))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+            .child(back);
+        let pages = PAGES.map(|(page, glyph, name)| {
+            let on = page == self.settings.page;
             div()
+                .id(name)
                 .flex()
-                .justify_between()
-                .text_size(px(14.))
-                .child(format!("{} · {}", s.title, s.account))
-                .child(div().text_color(color(tone)).child(label))
+                .items_center()
+                .gap(px(11.))
+                .h(px(41.))
+                .px(px(13.))
+                .rounded(px(11.))
+                .cursor_pointer()
+                .when(on, |d| {
+                    d.bg(color(p.card)).font_weight(FontWeight::SEMIBOLD)
+                })
+                .hover(|d| d.bg(color(p.card)))
+                .child(icon(glyph, 18., p.foreground))
+                .child(name)
+                .on_click(cx.listener(move |desk, _, _, cx| desk.show_settings(page, cx)))
         });
-        section(p, "Sign-ins").children(rows).child(
-            pill("Refresh sign-ins", false, p)
-                .id("settings-refresh-logins")
-                .on_click(cx.listener(|desk, _, _, cx| {
-                    desk.call(
-                        cx,
-                        async |c| c.check_logins().await,
-                        |desk, (), cx| desk.load_settings(cx),
-                    );
-                })),
-        )
+        div()
+            .w(px(230.))
+            .flex_none()
+            .h_full()
+            .bg(color(p.side))
+            .border_r_1()
+            .border_color(color(p.line))
+            .text_size(px(15.))
+            .child(top)
+            .child(div().px(px(10.)).children(pages))
+            .into_any_element()
     }
-}
 
-pub(crate) fn section(p: Palette, title: &str) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(10.))
-        .p(px(16.))
-        .rounded(px(16.))
-        .bg(color(p.card))
-        .border_1()
-        .border_color(color(p.edge))
-        .child(
-            div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color(p.mute))
-                .child(title.to_owned()),
-        )
-}
-
-pub(crate) fn pill(label: &str, lead: bool, p: Palette) -> Div {
-    let d = div()
-        .px(px(12.))
-        .py(px(6.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(color(p.edge))
-        .text_size(px(13.))
-        .child(label.to_owned());
-    if lead {
-        d.bg(color(p.lead)).text_color(color(0xff_ffff))
-    } else {
-        d
+    pub(crate) fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
+        let page = PAGES.iter().find(|(page, ..)| *page == self.settings.page);
+        let name = page.map_or("", |(_, _, name)| *name);
+        let title = div()
+            .text_size(px(22.))
+            .line_height(px(31.))
+            .font_weight(FontWeight::BOLD)
+            .child(name);
+        div()
+            .id("settings-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(px(9.))
+            .px(px(40.))
+            .py(px(26.))
+            .overflow_y_scroll()
+            .text_size(px(15.))
+            .line_height(px(21.))
+            .child(title)
+            .children(self.error_line())
+            .child(self.settings_page(cx))
+            .into_any_element()
     }
 }

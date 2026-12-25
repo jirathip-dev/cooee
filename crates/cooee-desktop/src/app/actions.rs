@@ -2,6 +2,7 @@ use cooee_ffi::models::Server;
 use gpui::Context;
 
 use crate::app::Desk;
+use crate::app::parts::Parts;
 use crate::features::chat::pane::ChatPane;
 use crate::features::groups::Groups;
 use crate::features::home::pane::HomePane;
@@ -9,18 +10,7 @@ use crate::shared::link::Link;
 
 impl Desk {
     pub(crate) fn open_link(&mut self, saved: Server, cx: &mut Context<Self>) {
-        self.reset_search();
-        if let Some(old) = self.link.as_mut() {
-            old.stop();
-        }
-        self.guard.reset();
-        self.home = HomePane::default();
-        self.portrait = crate::app::portrait::Portrait::default();
-        self.birds.reset_header();
-        self.chat = ChatPane::default();
-        self.groups = Groups::default();
-        self.files.open = None;
-        self.settings.open = false;
+        self.forget_server();
         match Link::new(saved) {
             Ok(mut link) => {
                 if let Err(e) = link.watch_home() {
@@ -34,6 +24,11 @@ impl Desk {
     }
 
     pub(crate) fn disconnect(&mut self) {
+        self.forget_server();
+        self.error = None;
+    }
+
+    fn forget_server(&mut self) {
         self.reset_search();
         if let Some(mut link) = self.link.take() {
             link.stop();
@@ -44,9 +39,9 @@ impl Desk {
         self.birds.reset_header();
         self.chat = ChatPane::default();
         self.groups = Groups::default();
+        self.parts = Parts::default();
         self.files.open = None;
         self.settings.open = false;
-        self.error = None;
     }
 
     pub(crate) fn call<T: 'static>(
@@ -77,8 +72,12 @@ impl Desk {
             return;
         };
         cx.spawn(async move |this, cx| {
-            let answer = call(client).await;
+            let answer = call(client.clone()).await;
             this.update(cx, |desk, cx| {
+                let now = desk.link.as_ref();
+                if !now.is_some_and(|l| std::sync::Arc::ptr_eq(&l.client, &client)) {
+                    return;
+                }
                 match answer {
                     Ok(v) => then(desk, v, cx),
                     Err(e) => on_err(desk, e, cx),

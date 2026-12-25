@@ -1,6 +1,7 @@
 mod actions;
 pub(crate) mod jobs;
 mod markdown;
+pub(crate) mod parts;
 pub(crate) mod portrait;
 
 use cooee_proto::Clock;
@@ -69,6 +70,7 @@ pub struct Desk {
     pub(crate) guard: NavGuard,
     pub(crate) chat: ChatPane,
     pub(crate) groups: Groups,
+    pub(crate) parts: parts::Parts,
     pub(crate) files: FilesPane,
     pub(crate) settings: settings::SettingsState,
     pub(crate) updater: update::UpdaterUi,
@@ -101,7 +103,7 @@ impl Desk {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         cx.observe_window_appearance(window, |this, window, cx| {
-            this.palette = Palette::of(this.preferred_dark.unwrap_or(window_dark(window)));
+            this.follow_look(window);
             cx.notify();
         })
         .detach();
@@ -115,6 +117,7 @@ impl Desk {
             guard: NavGuard::default(),
             chat: ChatPane::default(),
             groups: Groups::default(),
+            parts: parts::Parts::default(),
             files: FilesPane::default(),
             settings: settings::SettingsState::default(),
             updater: update::UpdaterUi::default(),
@@ -144,6 +147,10 @@ impl Desk {
         .detach();
         Self::keep_time(cx);
         desk
+    }
+
+    pub(crate) fn follow_look(&mut self, window: &Window) {
+        self.palette = Palette::of(self.preferred_dark.unwrap_or(window_dark(window)));
     }
 
     fn keep_time(cx: &mut Context<Self>) {
@@ -186,6 +193,7 @@ impl Desk {
             self.hear(h, cx);
         }
         changed |= self.poll_search(cx);
+        self.follow_panel(cx);
         for link in self.files.clicked() {
             cx.open_url(&link);
         }
@@ -241,8 +249,13 @@ impl Render for Desk {
         let file = chatting
             .then(|| self.files_view(wide, window, cx))
             .flatten();
+        let sidebar = if self.settings.open {
+            self.settings_sidebar(cx)
+        } else {
+            self.sidebar_view(cx)
+        };
         root.relative()
-            .child(self.sidebar_view(cx))
+            .child(sidebar)
             .child(main)
             .children(shown.then(|| self.profile_view(wide, cx)))
             .children(file)

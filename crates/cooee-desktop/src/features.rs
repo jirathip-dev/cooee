@@ -1,6 +1,8 @@
 #[cfg(target_os = "macos")]
-mod bot;
+pub(crate) mod bot;
 pub mod chat;
+#[cfg(target_os = "macos")]
+pub(crate) mod connectors;
 #[cfg(target_os = "macos")]
 pub(crate) mod devices;
 #[cfg(any(target_os = "macos", test))]
@@ -9,7 +11,19 @@ pub(crate) mod files;
 pub(crate) mod groups;
 pub mod home;
 #[cfg(target_os = "macos")]
+mod look;
+#[cfg(target_os = "macos")]
+mod memory;
+#[cfg(target_os = "macos")]
+mod routines;
+#[cfg(target_os = "macos")]
+mod rules;
+#[cfg(target_os = "macos")]
 pub(crate) mod search;
 #[cfg(target_os = "macos")]
 pub(crate) mod settings;
+#[cfg(target_os = "macos")]
+pub(crate) mod signins;
+#[cfg(target_os = "macos")]
+mod skills;
 pub mod updates;

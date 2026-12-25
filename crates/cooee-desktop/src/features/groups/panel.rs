@@ -13,6 +13,7 @@ use super::order::{LINE, SeatOrder};
 use crate::app::{Desk, now_ms};
 use crate::features::chat::fields::Field;
 use crate::features::home::state::Row;
+use crate::shared::card::{head, link, quiet};
 use crate::shared::icons::icon;
 use crate::shared::style::{color, round, switch};
 
@@ -179,51 +180,33 @@ impl Desk {
 
     pub(crate) fn group_panel(&self, row: &Row, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let quiet = |text: &'static str| {
-            div()
-                .px(px(4.))
-                .text_size(px(13.))
-                .line_height(px(18.))
-                .text_color(color(p.mute))
-                .child(text)
-        };
         let add = (!self.others(&row.members).is_empty()).then(|| {
-            div()
-                .id("add-bot")
-                .cursor_pointer()
-                .text_color(color(p.link))
-                .child("+ Add")
-                .on_click(cx.listener(|desk, e: &gpui::ClickEvent, _, cx| {
+            link("add-bot", "+ Add", p).on_click(cx.listener(
+                |desk, e: &gpui::ClickEvent, _, cx| {
                     desk.groups.menu = Some(GroupMenu::add(e.position()));
                     cx.notify();
-                }))
+                },
+            ))
         });
-        let bots = div()
-            .flex()
-            .justify_between()
-            .px(px(4.))
-            .pt(px(8.))
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(div().text_color(color(p.mute)).child("Bots"))
-            .children(add);
         self.inspector(320., wide)
             .gap(px(7.))
             .text_size(px(15.))
             .line_height(px(21.))
             .child(self.group_header(row, cx))
-            .child(bots)
+            .child(head("Bots", p).children(add))
             .child(self.seats(row, cx))
-            .child(quiet("They answer in this order. Drag to change it."))
+            .child(quiet("They answer in this order. Drag to change it.", p))
             .child(self.mute_line(row, cx))
-            .child(quiet("Each bot keeps its own memory, rules and sign-ins."))
-            .children(self.groups.problem.clone().map(|said| {
-                div()
-                    .px(px(4.))
-                    .text_size(px(13.))
-                    .text_color(color(p.red))
-                    .child(said)
-            }))
+            .child(quiet(
+                "Each bot keeps its own memory, rules and sign-ins.",
+                p,
+            ))
+            .children(
+                self.groups
+                    .problem
+                    .clone()
+                    .map(|said| quiet(said, p).text_color(color(p.red))),
+            )
             .into_any_element()
     }
 

@@ -203,6 +203,9 @@ impl Desk {
         if let Some(field) = self.chat.fields.active.clone() {
             return self.field_key(&field, event, cx);
         }
+        if self.settings_key(event, cx) {
+            return;
+        }
         if self.search_key(event, cx) || self.naming_key(event, cx) {
             return;
         }
