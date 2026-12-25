@@ -12,7 +12,9 @@ fn steps(p: &str, sep: Option<char>) -> Vec<Step> {
     let mut at_part = true;
     while let Some(c) = chars.next() {
         let starts = std::mem::replace(&mut at_part, Some(c) == sep);
-        if c != '*' {
+        if c == '\\' && chars.next_if_eq(&'*').is_some() {
+            out.push(Step::Char('*'));
+        } else if c != '*' {
             out.push(Step::Char(c));
         } else if chars.next_if_eq(&'*').is_none() {
             out.push(Step::Star);

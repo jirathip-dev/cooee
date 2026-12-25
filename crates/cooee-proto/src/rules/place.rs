@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use super::{
     Rule,
-    reach::{reached, spaced},
-    rule::settled,
+    reach::reached,
+    rule::{exactly, settled},
 };
 use crate::action::{Action, Kind};
 
@@ -54,7 +54,7 @@ impl Place {
     #[must_use]
     pub fn narrowed(&self, a: &Action, rule: Rule) -> Rule {
         if self.loose && a.kind == Kind::Run {
-            let pattern = spaced(&a.subject);
+            let pattern = exactly(&a.subject);
             return Rule { pattern, ..rule };
         }
         if !self.loose || !matches!(a.kind, Kind::Read | Kind::Edit | Kind::Search) {

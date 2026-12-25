@@ -1,4 +1,4 @@
-use super::{Asks, Effect, Place, Request, Rules, Verdict, spaced, strays};
+use super::{Asks, Effect, Place, Request, Rules, Verdict, exactly, spaced, strays};
 use crate::{
     Providers,
     action::{Action, Kind},
@@ -10,7 +10,8 @@ const ASK: Verdict = Verdict {
 };
 
 fn loosely(v: &Verdict, a: &Action, place: &Place) -> bool {
-    let exact = |line: &str| spaced(line) == spaced(&a.subject);
+    let line = (spaced(&a.subject), exactly(&a.subject));
+    let exact = |pattern: &str| pattern == line.0 || pattern == line.1;
     let rule = v.rule.as_ref();
     a.kind == Kind::Run
         && rule.is_some_and(|r| !exact(&r.pattern))

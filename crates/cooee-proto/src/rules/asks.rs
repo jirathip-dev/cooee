@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Effect,
-    programs::{Acts, base, fills_in},
+    fills::fills_in,
+    programs::{Acts, base},
     reach::{hides, parts, reached_in},
     rule::outside,
     script::{Script, script},
@@ -118,7 +119,7 @@ fn risky(a: &Action, folder: &Path) -> bool {
             let away = a.folder.as_deref().is_some_and(|f| outside(f, folder));
             let here = folder.to_string_lossy();
             let line = a.subject.replace("${PWD}", &here).replace("$PWD", &here);
-            let Script { text, runs } = script(&line);
+            let Script { text, runs, .. } = script(&line);
             let acts = Acts {
                 reaches: &REACHES_OUT,
                 verbs: &VERBS,
@@ -140,15 +141,18 @@ fn risky(a: &Action, folder: &Path) -> bool {
 }
 
 fn command(line: &str, folder: &Path) -> bool {
-    let risky = |w: &str| {
+    let edge = |c: char| " ><&;|(){}=".contains(c);
+    let named = |w: &str| {
         let program = base(w);
-        let named = program == ROOT || NETWORK.contains(&program) || DELETE.contains(&program);
+        program == ROOT || NETWORK.contains(&program) || DELETE.contains(&program)
+    };
+    let away = |w: &str| {
         let away = (w.starts_with('/') && w != "/dev/null") || w.contains("..");
         let unseen = w.contains('$') && w.contains("/..");
-        named || unseen || (away && outside(w, folder))
+        unseen || (away && outside(w, folder))
     };
-    line.split([' ', ':', '>', '<', '&', ';', '|', '(', ')', '{', '}', '='])
-        .any(risky)
+    let mut words = line.split(edge);
+    words.any(|w| named(w) || w.split(':').any(away))
 }
 
 fn tilde(line: &str) -> bool {

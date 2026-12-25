@@ -10,7 +10,7 @@ use super::{
     glob::{glob, tails},
     host,
     place::at_home,
-    reach::{commands, redirects, spaced},
+    reach::{commands, given_text, redirects, spaced},
 };
 use crate::action::{Action, Kind};
 
@@ -19,6 +19,12 @@ pub(super) fn outside(path: &str, folder: &Path) -> bool {
     folder.as_os_str().is_empty()
         || path.starts_with('~')
         || !settled(&folder.join(path)).starts_with(folder)
+}
+
+/// The pattern of exactly the command `line`: its own `*` stand for themselves.
+#[must_use]
+pub fn exactly(line: &str) -> String {
+    spaced(line).replace('*', "\\*")
 }
 
 /// Whether command `line`, run in `folder`, redirects to or from a file outside it.
@@ -43,6 +49,18 @@ pub(super) fn settled(path: &Path) -> PathBuf {
         }
     }
     at
+}
+
+impl Action {
+    /// Where it happens for one in `folder`: the folder a command names, else `folder`.
+    #[must_use]
+    pub fn place(&self, folder: &Path) -> PathBuf {
+        let named = self.folder.as_ref().filter(|_| self.kind == Kind::Run);
+        named.map_or_else(
+            || folder.to_path_buf(),
+            |f| settled(&folder.join(at_home(f))),
+        )
+    }
 }
 
 impl Rule {
@@ -82,8 +100,13 @@ impl Rule {
         let pattern = match a.kind {
             Kind::Read | Kind::Edit | Kind::Search => "**".to_owned(),
             Kind::Fetch => host(&a.subject),
-            Kind::Run if commands(&a.subject).len() > 1 || strays(&a.subject, folder) => {
-                spaced(&a.subject)
+            Kind::Run
+                if a.subject.contains('*')
+                    || given_text(&a.subject)
+                    || commands(&a.subject).len() > 1
+                    || strays(&a.subject, folder) =>
+            {
+                exactly(&a.subject)
             }
             Kind::Run => {
                 let first = commands(&a.subject).into_iter().next().unwrap_or_default();
@@ -102,7 +125,7 @@ impl Rule {
             effect: Effect::Allow,
             kind: a.kind,
             pattern,
-            folder: Some(folder.to_path_buf()),
+            folder: Some(a.place(folder)),
             by: String::new(),
             at: 0,
         }
@@ -135,7 +158,8 @@ impl Rule {
             (Kind::Read | Kind::Edit | Kind::Search, "**") => "any file".to_owned(),
             (Kind::Run, p) => p
                 .strip_suffix(" *")
-                .map_or_else(|| p.to_owned(), |p| format!("{p} …")),
+                .map_or_else(|| p.to_owned(), |p| format!("{p} …"))
+                .replace("\\*", "*"),
             (_, p) => p.to_owned(),
         };
         let place = self.folder.as_ref().map(|f| format!(" in {}", f.display()));

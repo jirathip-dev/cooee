@@ -102,11 +102,17 @@ impl Rules {
         } else {
             vec![a.subject.clone()]
         };
+        let named = a.place(folder);
         let rules = |effect: Effect| {
+            let at = if effect == Effect::Allow {
+                named.as_path()
+            } else {
+                folder
+            };
             self.rule.iter().filter(move |r| {
                 r.effect == effect
                     && r.kind == a.kind
-                    && r.folder.as_ref().is_none_or(|f| folder.starts_with(f))
+                    && r.folder.as_ref().is_none_or(|f| at.starts_with(f))
             })
         };
         let reached = if a.kind == Kind::Run {
@@ -127,8 +133,9 @@ impl Rules {
             }
         }
         let hidden = hidden(&a.subject);
-        let line = (parts.len() > 1).then(|| spaced(&a.subject));
-        let whole = rules(Effect::Allow).find(|r| line.as_ref() == Some(&r.pattern));
+        let line = (spaced(&a.subject), exactly(&a.subject));
+        let exact = |r: &Rule| r.pattern == line.0 || r.pattern == line.1;
+        let whole = rules(Effect::Allow).find(|r| a.kind == Kind::Run && exact(r));
         let allowed: Option<Vec<&Rule>> = whole.map_or_else(
             || {
                 let allows = |p: &String| rules(Effect::Allow).find(|r| r.matches(p, folder));
@@ -136,7 +143,6 @@ impl Rules {
             },
             |r| Some(vec![r]),
         );
-        let exact = |r: &Rule| spaced(&r.pattern) == spaced(&a.subject);
         let beyond = |r: &Rule| strays(&a.subject, folder) && !exact(r);
         match allowed.as_deref() {
             Some([first, ..]) if a.kind != Kind::Run || !(hidden || beyond(first)) => Verdict {

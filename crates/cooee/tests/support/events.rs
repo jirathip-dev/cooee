@@ -66,6 +66,9 @@ pub fn is_item(e: &Sse) -> bool {
 impl super::Cooee {
     /// Opens the typed event stream at `path` below the API, with `extra` header lines.
     pub fn events(&self, path: &str, extra: &str) -> Events {
-        Events(self.sse(path, extra))
+        let stream = self.sse(path, extra);
+        let most = std::time::Duration::from_secs(60);
+        stream.get_ref().set_read_timeout(Some(most)).unwrap();
+        Events(stream)
     }
 }

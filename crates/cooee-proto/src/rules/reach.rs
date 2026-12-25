@@ -10,6 +10,10 @@ pub fn commands(line: &str) -> Vec<String> {
     parts(&script(line).text)
 }
 
+pub(super) fn given_text(line: &str) -> bool {
+    script(line).given
+}
+
 pub(super) fn parts(line: &str) -> Vec<String> {
     let mut escaped = false;
     let arrow = |c| {
@@ -112,13 +116,32 @@ pub(super) fn reached_in(line: &str) -> Vec<String> {
     readings.into_iter().flatten().collect()
 }
 
+fn words(piece: &[Marked]) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let mut arrow = false;
+    for &(c, held) in piece {
+        let arrows = !held && matches!(c, '>' | '<');
+        let ends = !held && c.is_whitespace();
+        if ends || arrows && !arrow {
+            words.push(String::new());
+        }
+        arrow = arrows;
+        if let Some(word) = words.last_mut().filter(|_| !ends) {
+            word.push(c);
+        }
+    }
+    words.retain(|w| !w.is_empty());
+    words
+}
+
 pub(super) fn said(line: &str) -> Vec<Vec<String>> {
-    let words = |piece: Vec<Marked>| {
-        let words = piece.split(|&(c, held)| !held && c.is_whitespace());
-        let words = words.filter(|w| !w.is_empty());
-        words.map(|w| w.iter().map(|&(c, _)| c).collect()).collect()
-    };
-    pieces(&unquoted(line)).into_iter().map(words).collect()
+    let mut chars = unquoted(line);
+    for c in &mut chars {
+        if matches!(c, ('(' | ')', false)) {
+            c.0 = ';';
+        }
+    }
+    pieces(&chars).into_iter().map(|p| words(&p)).collect()
 }
 
 /// Whether a command `line` hides a command inside it (`$(..)`, backticks, `<(..)`, `>(..)`): no allow rule answers one.

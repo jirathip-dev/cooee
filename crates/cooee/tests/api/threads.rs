@@ -4,6 +4,7 @@ use cooee_core::{
     Body, Item, Summary,
     api::{Alive, Created, Home, Slice},
     history::Hit,
+    shed_proto::Method,
 };
 use serde_json::json;
 
@@ -16,6 +17,7 @@ use crate::{
 pub fn chat(name: &str) -> (Cooee, FakeShed) {
     let (cooee, shed) = served(name, "");
     shed.acp();
+    eventually(|| shed.seen().iter().any(|(m, _)| *m == Method::Events));
     (cooee, shed)
 }
 

@@ -1,9 +1,6 @@
-use super::{
-    ansi::ansi,
-    reach::{parts, reached_in, said},
-};
+use super::reach::{reached_in, said};
 
-const LEADS: &str = "if then else elif do while until ! time eval exec builtin command env nohup nice timeout \
+pub(super) const LEADS: &str = "if then else elif do while until ! time eval exec builtin command env nohup nice timeout \
     gtimeout xargs stdbuf sudo doas export local declare readonly";
 
 const VALUED: &str = "-u -s -k -n -I -P -L -d -E -S -C --unset --signal --kill-after";
@@ -19,9 +16,15 @@ const SHELLS: &str = "sh bash zsh dash ksh fish eval watch trap parallel su tmux
 
 const TAKES_CODE: [&str; 6] = ["python", "node", "perl", "ruby", "php", "osascript"];
 
+const READS: &str = "read done fi true column rev base64 shasum md5 pbcopy";
+
+const RUNS_INPUT: [&str; 2] = ["swift", "make"];
+
 const MOST_STARTS: usize = 64;
 
-fn among(list: &str, word: &str) -> bool {
+const NEAR: usize = 3;
+
+pub(super) fn among(list: &str, word: &str) -> bool {
     list.split(' ').any(|w| w == word)
 }
 
@@ -54,7 +57,7 @@ fn bare(words: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-fn split(command: &str) -> Vec<String> {
+pub(super) fn split(command: &str) -> Vec<String> {
     bare(command.split(' ').map(str::to_owned).collect())
 }
 
@@ -74,7 +77,7 @@ fn lead(words: &[String]) -> Option<usize> {
     None
 }
 
-fn program(command: &str) -> String {
+pub(super) fn program(command: &str) -> String {
     let words = split(command);
     let at = lead(&words).and_then(|at| words.get(at));
     at.map_or_else(String::new, |w| named(w).to_owned())
@@ -108,12 +111,32 @@ impl Acts<'_> {
         if runs {
             commands.extend(reached_in(line).iter().map(|c| split(c)));
         }
-        commands.iter().any(|words| self.in_command(words))
+        commands.iter().any(|words| self.in_command(words)) || runs && self.in_code(line)
+    }
+
+    fn in_code(&self, line: &str) -> bool {
+        let words = line.replace(['\'', '"', ',', '[', ']', '(', ')'], " ");
+        words.split(['\n', ';']).map(split).any(|words| {
+            words.iter().enumerate().any(|(at, word)| {
+                let verbs = self.verbs.iter().filter(|(p, _)| p == word);
+                let near = words.iter().skip(at + 1).take(NEAR);
+                let mut near = near.map(String::as_str);
+                verbs.into_iter().any(|(_, v)| near.any(|w| v.contains(&w)))
+            })
+        })
+    }
+
+    fn in_quotes(&self, word: &str) -> bool {
+        reached_in(word).iter().map(|c| split(c)).any(|words| {
+            let at = lead(&words).and_then(|at| words.get(at..));
+            let found = at.and_then(<[String]>::split_first);
+            found.is_some_and(|(program, rest)| self.does(named(program), rest))
+        })
     }
 
     fn in_command(&self, words: &[String]) -> bool {
-        let opens = |w: &str| RUNS.contains(&w) || arm(w);
-        let after = words.iter().enumerate().filter(|(_, w)| opens(w));
+        let after = words.iter().enumerate();
+        let after = after.filter(|(_, w)| RUNS.contains(&w.as_str()));
         let starts: Vec<usize> = std::iter::once(0)
             .chain(after.map(|(at, _)| at + 1))
             .take(MOST_STARTS + 1)
@@ -128,18 +151,34 @@ impl Acts<'_> {
                     return false;
                 };
                 let program = named(program);
-                self.does(program, rest) || !among(KEEPS_WORDS, program) && self.any_of(rest)
+                let quoted = |w: &String| w.contains(char::is_whitespace);
+                let runner = !among(KEEPS_WORDS, program);
+                self.does(program, rest)
+                    || runner && self.any_of(rest)
+                    || runner && rest.iter().any(|w| quoted(w) && self.in_quotes(w))
             })
     }
-}
-
-fn arm(word: &str) -> bool {
-    word.ends_with(')') && !word.contains('(')
 }
 
 fn code(word: &str) -> bool {
     let name = base(word).trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
     TAKES_CODE.contains(&name)
+}
+
+pub(super) fn only_reads(line: &str) -> bool {
+    let reads = |words: Vec<String>| {
+        let words = bare(words);
+        let program = lead(&words).and_then(|at| words.get(at));
+        let hands = words.iter().any(|w| named(w) == "xargs");
+        let reads = |p: &str| among(READS, p) || among(KEEPS_WORDS, p) && !RUNS_INPUT.contains(&p);
+        !hands && program.is_none_or(|p| reads(named(p)))
+    };
+    said(line).into_iter().all(reads)
+}
+
+pub(super) fn has_shell(line: &str) -> bool {
+    let shell = |w: &String| among(SHELLS, base(w));
+    said(line).iter().flatten().any(shell)
 }
 
 pub(super) fn takes_code(line: &str) -> bool {
@@ -164,89 +203,10 @@ pub(super) fn runs_text(line: &str) -> bool {
     })
 }
 
-fn expanding(line: &str) -> String {
-    let (mut out, mut quoted, mut double) = (String::new(), false, false);
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' if !quoted => out.extend(chars.next().filter(|&n| n != '$')),
-            '\'' if !double => quoted = !quoted,
-            '"' if !quoted => double = !double,
-            '$' if quoted => {}
-            c if (quoted || double) && (c.is_whitespace() || ";&|<>".contains(c)) => out.push('_'),
-            '$' if !double && chars.as_str().starts_with('\'') => {
-                let (text, rest) = ansi(chars.as_str().get(1..).unwrap_or_default());
-                out.push_str(&text.replace('$', ""));
-                chars = rest.chars();
-            }
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn variable(rest: &str) -> Option<(&str, bool)> {
-    let braced = rest.strip_prefix('{');
-    let rest = braced.unwrap_or(rest);
-    let letter = |c: char| c == '_' || c.is_ascii_alphanumeric();
-    let end = rest.find(|c| !letter(c)).unwrap_or(rest.len());
-    let name = rest.get(..end).filter(|n| is_name(n))?;
-    let ends = |r: &str| r.starts_with(['}', '%', '#']);
-    let plain = braced.is_none() || rest.get(end..).is_some_and(ends);
-    Some((name, plain))
-}
-
-fn is_name(word: &str) -> bool {
-    word.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
-        && word.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
-}
-
-fn sets(command: &str) -> Vec<String> {
-    let words = split(command);
-    let first = words.iter().position(|w| !among(LEADS, w));
-    let words = words.get(first.unwrap_or(0)..).unwrap_or_default();
-    let name = |w: &String| w.split_once('=').map(|(name, _)| name.to_owned());
-    let set: Option<Vec<String>> = words
-        .iter()
-        .map(|w| name(w).filter(|n| is_name(n)))
-        .collect();
-    match words {
-        [each, name, ..] if matches!(each.as_str(), "for" | "select") => vec![name.clone()],
-        _ => set.unwrap_or_default(),
-    }
-}
-
-pub(super) fn fills_in(line: &str, runs: bool) -> bool {
-    let line = if runs {
-        line.to_owned()
-    } else {
-        expanding(line)
-    };
-    let shows = !line.contains(['|', '>', '<']);
-    let mut set = vec!["PWD".to_owned()];
-    parts(&line).iter().any(|command| {
-        let harmless = match program(command).as_str() {
-            "echo" | "printf" => shows,
-            "[" | "[[" | "test" => true,
-            _ => false,
-        };
-        let mut used = command.split('$').skip(1).filter_map(variable);
-        let unset = used.any(|(name, plain)| !plain || !set.iter().any(|s| s == name));
-        let new = sets(command).into_iter().filter(|n| n != "HOME");
-        set.extend(new);
-        !harmless && unset
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::script::script;
     use super::*;
-
-    fn fills(line: &str) -> bool {
-        let script = script(line);
-        fills_in(&script.text, script.runs)
-    }
 
     fn runs_gh(line: &str) -> bool {
         let script = script(line);
@@ -286,31 +246,6 @@ mod tests {
             "echo gh",
         ] {
             assert!(!runs_gh(line), "{line}");
-        }
-    }
-
-    #[test]
-    fn a_variable_counts_only_where_the_shell_fills_in_one_the_line_didnt_set() {
-        for line in [
-            "cat $HOME/.ssh/id",
-            "cat \"${DIR}/id\"",
-            "echo $HOME/.ssh/id | xargs cat",
-            "sh -c 'cat $HOME/.ssh/id'",
-            "HOME=x; cat $HOME/id",
-            "x=a; cat ${x:-/etc}/hosts",
-        ] {
-            assert!(fills(line), "{line}");
-        }
-        for line in [
-            "for f in src/*.rs; do wc -l \"$f\"; done",
-            "awk '{print $NF}' a.txt",
-            "[ \"$x\" = \"y\" ]",
-            "echo $HOME",
-            "x=src; ls ${x}",
-            "echo \\$HOME | cat",
-            "ls $1",
-        ] {
-            assert!(!fills(line), "{line}");
         }
     }
 }

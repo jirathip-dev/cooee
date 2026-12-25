@@ -7,6 +7,7 @@ use crate::action::Kind;
 mod ansi;
 mod approve;
 mod asks;
+mod fills;
 mod glob;
 mod place;
 mod programs;
@@ -18,7 +19,7 @@ pub use approve::{Request, approval, harness_option};
 pub use asks::Asks;
 pub use place::Place;
 pub use reach::{commands, hidden, reached, spaced};
-pub use rule::strays;
+pub use rule::{exactly, strays};
 
 /// What a rule answers; the strictest matching one wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

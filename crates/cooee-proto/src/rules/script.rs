@@ -1,20 +1,26 @@
 use super::{
-    programs::{runs_text, takes_code},
+    programs::{has_shell, only_reads, runs_text, takes_code},
     reach::hides,
 };
+
+const DEPTH: usize = 3;
+
+const MOST: usize = 16;
 
 pub(super) struct Script {
     pub(super) text: String,
     pub(super) runs: bool,
+    pub(super) given: bool,
 }
 
 struct Here<'a> {
     ends: String,
     expands: bool,
+    at: usize,
     body: Vec<&'a str>,
 }
 
-fn delimiter(rest: &str) -> (Here<'_>, &str) {
+fn delimiter(rest: &str, at: usize) -> (Here<'_>, &str) {
     let rest = rest.strip_prefix('-').unwrap_or(rest);
     let rest = rest.trim_start_matches([' ', '\t']);
     let over = |c: char| c.is_whitespace() || ";&|<>()".contains(c);
@@ -22,6 +28,7 @@ fn delimiter(rest: &str) -> (Here<'_>, &str) {
     let here = Here {
         ends: word.replace(['\'', '"', '\\'], ""),
         expands: !word.contains(['\'', '"', '\\']),
+        at,
         body: Vec::new(),
     };
     (here, rest)
@@ -39,11 +46,83 @@ fn fill<'a>(here: &mut Here<'a>, mut rest: &'a str) -> &'a str {
     rest
 }
 
+fn printed(rest: &str, at: usize) -> Option<(Here<'_>, &str)> {
+    let rest = rest.strip_prefix("$(cat <<")?;
+    let (mut here, rest) = delimiter(rest, at);
+    let rest = rest.strip_prefix('\n').filter(|_| !here.expands)?;
+    let rest = fill(&mut here, rest).trim_start().strip_prefix(')')?;
+    Some((here, rest))
+}
+
+impl Here<'_> {
+    fn head<'t>(&self, text: &'t str) -> &'t str {
+        let before = text.get(..self.at).and_then(|t| t.rfind('\n'));
+        let line = text.get(before.map_or(0, |n| n + 1)..).unwrap_or_default();
+        line.split_once('\n').map_or(line, |(line, _)| line)
+    }
+
+    fn patched(&self) -> String {
+        let names = self.body.iter().filter(|l| l.starts_with("*** "));
+        let names = names.filter_map(|l| l.split_once(": "));
+        names.map(|(_, path)| path).collect::<Vec<_>>().join("\n")
+    }
+
+    fn told(&self, text: &str, runs: bool, depth: usize) -> (String, bool) {
+        let (head, body) = (self.head(text), self.body.join("\n"));
+        if head.trim_start().starts_with("apply_patch") {
+            (self.patched(), false)
+        } else if takes_code(head) || !only_reads(head) && !has_shell(head) {
+            (body, true)
+        } else if runs || takes_code(text) || !only_reads(head) {
+            (read(&body, depth).text, true)
+        } else if self.expands && hides(&body) {
+            (read(&body, depth).text, false)
+        } else {
+            (String::new(), false)
+        }
+    }
+}
+
 pub(super) fn script(line: &str) -> Script {
+    read(line, DEPTH)
+}
+
+fn read(line: &str, depth: usize) -> Script {
+    let Some(depth) = depth.checked_sub(1) else {
+        return Script {
+            text: line.to_owned(),
+            runs: true,
+            given: true,
+        };
+    };
+    let (mut text, heres) = apart(line);
+    let mut runs = runs_text(&text);
+    let few = heres.len() <= MOST;
+    let told = heres.iter().map(|h| {
+        if few {
+            h.told(&text, runs, depth)
+        } else {
+            (h.body.join("\n"), true)
+        }
+    });
+    let told: Vec<(String, bool)> = told.collect();
+    for (body, run) in told.into_iter().filter(|(body, _)| !body.is_empty()) {
+        text.push('\n');
+        text.push_str(&body);
+        runs |= run;
+    }
+    Script {
+        text,
+        runs,
+        given: !heres.is_empty(),
+    }
+}
+
+fn apart(line: &str) -> (String, Vec<Here<'_>>) {
     let (mut text, mut rest) = (String::new(), line);
     let (mut quote, mut starts) = (None, true);
     let mut heres: Vec<Here<'_>> = Vec::new();
-    let mut filled = 0;
+    let mut waiting = Vec::new();
     while let Some(c) = rest.chars().next() {
         let after = rest.get(c.len_utf8()..).unwrap_or_default();
         let began = std::mem::replace(&mut starts, c.is_whitespace() || ";&|(".contains(c));
@@ -59,19 +138,23 @@ pub(super) fn script(line: &str) -> Script {
                 continue;
             }
             (None, '<') if after.starts_with('<') => {
-                let (here, left) = delimiter(after.get(1..).unwrap_or_default());
+                let (here, left) = delimiter(after.get(1..).unwrap_or_default(), text.len());
+                waiting.push(here);
+                rest = left;
+                continue;
+            }
+            (None | Some('"'), '$') if let Some((here, left)) = printed(rest, text.len()) => {
+                text.push('_');
                 heres.push(here);
                 rest = left;
                 continue;
             }
             (None, '\n') => {
                 rest = after;
-                for here in heres.iter_mut().skip(filled) {
+                for here in &mut waiting {
                     rest = fill(here, rest);
                 }
-                filled = heres.len();
-                text.push('\n');
-                continue;
+                heres.append(&mut waiting);
             }
             (None | Some('"' | '$'), '\\') => {
                 text.push(c);
@@ -87,19 +170,12 @@ pub(super) fn script(line: &str) -> Script {
             _ => {}
         }
         text.push(c);
-        rest = after;
-    }
-    let mut runs = runs_text(&text);
-    let run = !heres.is_empty() && (runs || takes_code(&text));
-    for here in heres {
-        let body = here.body.join("\n");
-        if run || here.expands && hides(&body) {
-            text.push('\n');
-            text.push_str(&script(&body).text);
+        if (quote, c) != (None, '\n') {
+            rest = after;
         }
     }
-    runs |= run;
-    Script { text, runs }
+    heres.append(&mut waiting);
+    (text, heres)
 }
 
 #[cfg(test)]
