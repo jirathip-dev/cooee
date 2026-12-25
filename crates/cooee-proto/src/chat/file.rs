@@ -167,6 +167,18 @@ pub fn sealed_page(html: &str) -> String {
     format!("{SEAL}{html}")
 }
 
+/// A text file as a page an app shows: its own characters, in lines that wrap.
+#[must_use]
+pub fn text_page(text: &str) -> String {
+    let safe = text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    sealed_page(&format!(
+        "<style>body{{margin:24px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}}</style>{safe}"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

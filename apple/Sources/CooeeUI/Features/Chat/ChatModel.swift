@@ -34,6 +34,8 @@ public final class ChatModel: Identifiable {
     public var draft = ""
     /// Files picked to go with the next message.
     public var attached: [Attachment] = []
+    /// The file shown over the chat.
+    var opened: OpenFile?
     public internal(set) var workingSince: Date?
     /// The owner stopped the turn.
     var stopped = false

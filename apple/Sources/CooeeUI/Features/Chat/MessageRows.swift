@@ -21,7 +21,7 @@ internal struct KeptBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            YouBubble(text: text, files: files).opacity(0.6)
+            YouBubble(text: text, files: files).opacity(0.6).environment(\.openFile, nil)
             Button(action: retry) {
                 Label("Not sent · tap to retry", systemImage: "exclamationmark.circle")
                     .ui(13, .medium, look).foregroundStyle(look.palette.red)

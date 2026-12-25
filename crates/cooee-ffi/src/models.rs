@@ -18,7 +18,7 @@ pub use events::{
     ChatItem, ContextUse, QueuedMessage, Reaction, RoomAskEvent, StreamEvent, TurnState,
 };
 pub use failure::{ChatFailure, chat_failure};
-pub use file::{ChatFile, own_file, sealed_page};
+pub use file::{ChatFile, file_from, own_file, sealed_page, text_page};
 pub use home::{ChatAbout, PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
 pub use page::ThreadPage;
 pub use panel::{

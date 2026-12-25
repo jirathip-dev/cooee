@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use cooee_proto::{FileKind, SentFile, sealed_page};
+use cooee_proto::{FileKind, SentFile, sealed_page, text_page};
 use cooee_viewer::Content;
 
 const TICK: Duration = Duration::from_millis(50);
@@ -19,16 +19,6 @@ pub(crate) struct Ready {
 #[cfg(target_os = "macos")]
 pub(crate) fn folder() -> PathBuf {
     std::env::temp_dir().join("cooee-files")
-}
-
-fn text_page(text: &str) -> String {
-    let safe = text
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
-    sealed_page(&format!(
-        "<style>body{{margin:24px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}}</style>{safe}"
-    ))
 }
 
 fn converted(file: &Path, into: &Path) -> io::Result<Option<Content>> {

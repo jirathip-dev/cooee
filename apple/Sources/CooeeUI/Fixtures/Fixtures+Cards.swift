@@ -46,6 +46,25 @@ extension Fixtures {
         text: "", state: "limited", note: "Friday 9:00", context: nil, capabilities: nil, effort: nil, policy: nil)
 }
 
+extension Fixtures {
+    static var plannerItems: [ChatItem] {
+        let page = ChatFile(
+            name: "1-0-friday.html", title: "Friday plan", kind: .page, badge: "Page", about: "2 KB", saveAs: "Friday plan.html")
+        return [
+            item(1, .you(text: "Put Friday on one page", files: [], voice: false)),
+            item(2, .agent(text: "Here it is. The ferry leaves at **9:20**.")),
+            item(3, .file(file: page)),
+        ]
+    }
+
+    static let page = """
+        <style>body{font:17px/1.4 -apple-system;margin:28px;color:#1c2733}h1{font:700 27px Georgia}
+        p{border-top:1px solid #ddd;padding:12px 0;margin:0}</style><h1>Friday at Island Bay</h1>
+        <p><b>9:20</b> Fast ferry, City Pier</p><p><b>10:15</b> Breakfast by the jetty</p>
+        <p><a href="https://example.com">Lighthouse walk</a></p>
+        """
+}
+
 /// Answers from the fixtures: Sessions and the two chats are fixed; Wave 7 panel and settings changes are kept in memory.
 public final class FixtureService: ChatService, @unchecked Sendable {
     internal let store = FixtureStore()
@@ -57,7 +76,13 @@ public final class FixtureService: ChatService, @unchecked Sendable {
 
     public func page(thread: String, around: UInt64?, before: UInt32) async throws -> ThreadPage {
         let working = thread == "t-analyst"
-        let items = working ? Fixtures.analystItems : thread == "t-researcher" ? Fixtures.researcherItems : []
+        let items: [ChatItem] =
+            switch thread {
+            case "t-analyst": Fixtures.analystItems
+            case "t-researcher": Fixtures.researcherItems
+            case "t-planner": Fixtures.plannerItems
+            default: []
+            }
         return ThreadPage(
             items: items, skippedBefore: 0, turn: working ? Fixtures.analystTurn : thread == "t-researcher" ? Fixtures.researcherTurn : .idle,
             queue: working ? Fixtures.queued : [], pending: nil, cursor: "")
@@ -73,7 +98,7 @@ public final class FixtureService: ChatService, @unchecked Sendable {
 
     public func say(thread: String, text: String, randomId: String, queue: Bool) async throws {}
 
-    public func file(thread: String, name: String) async throws -> Data { Data() }
+    public func file(thread: String, name: String) async throws -> Data { Data(Fixtures.page.utf8) }
 
     public func speechCatalog() async throws -> SpeechCatalog {
         SpeechCatalog(

@@ -27,7 +27,7 @@ pub use birds::{BirdMood, BirdSpecies, PersonaBird};
 pub use chat::{
     Answer, Asked, Body, Card, CardKind, Chart, ChartKind, ChatCard, Choice, ChoiceOption, Clock,
     Detail, Ending, FILE_MAX, Failure, Field, FileKind, Folded, Form, Input, Item, Persona, Ran,
-    Reach, Reacted, SentFile, Series, Summary, Table, Turn, Via, sealed_page,
+    Reach, Reacted, SentFile, Series, Summary, Table, Turn, Via, sealed_page, text_page,
 };
 pub use devices::{Asking, Peek};
 pub use env::env_var;

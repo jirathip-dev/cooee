@@ -41,3 +41,17 @@ pub fn own_file(name: &str) -> ChatFile {
 pub fn sealed_page(html: &str) -> String {
     cooee_proto::sealed_page(html)
 }
+
+/// The line under an open file's title: `Page from Writer`.
+#[uniffi::export]
+#[must_use]
+pub fn file_from(file: &ChatFile, sender: &str) -> String {
+    SentFile::own(&file.name).from(sender)
+}
+
+/// A text file as the app shows it: its own characters, in lines that wrap.
+#[uniffi::export]
+#[must_use]
+pub fn text_page(text: &str) -> String {
+    cooee_proto::text_page(text)
+}

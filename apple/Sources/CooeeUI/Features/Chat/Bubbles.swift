@@ -79,9 +79,19 @@ struct ReplyBubbles: View {
 
 struct FileCard: View {
     @Environment(\.look) private var look
+    @Environment(\.openFile) private var openFile
     let file: ChatFile
 
     var body: some View {
+        if let openFile {
+            Button { openFile.open(file) } label: { card }.buttonStyle(.plain)
+                .matchedTransitionSource(id: file.name, in: openFile.zoom)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         HStack(spacing: 12) {
             Text(file.badge).ui(10, .bold, look).foregroundStyle(look.palette.mute)
                 .frame(width: 44, height: 52)
@@ -93,11 +103,14 @@ struct FileCard: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").ui(13, .semibold, look).foregroundStyle(look.palette.mute)
+            if openFile != nil {
+                Image(systemName: "chevron.right").ui(13, .semibold, look).foregroundStyle(look.palette.mute)
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: 340)
         .background(look.palette.card, in: .rect(cornerRadius: 16))
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }

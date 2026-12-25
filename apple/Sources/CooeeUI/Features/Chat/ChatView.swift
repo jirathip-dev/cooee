@@ -79,6 +79,7 @@ public struct ChatView: View {
             footer
         }
         .background(Backdrop())
+        .opensFiles(of: chat)
         .modifier(CallCoverModifier(call: chat.call, persona: chat.persona, title: chat.title))
         .task(id: attempt) {
             opening = true

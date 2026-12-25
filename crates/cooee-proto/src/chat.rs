@@ -10,6 +10,6 @@ pub use card::*;
 pub use cards::*;
 pub use clock::Clock;
 pub use failure::Failure;
-pub use file::{FILE_MAX, FileKind, SentFile, sealed_page};
+pub use file::{FILE_MAX, FileKind, SentFile, sealed_page, text_page};
 pub use item::*;
 pub use summary::*;
