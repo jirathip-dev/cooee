@@ -2,12 +2,10 @@ use std::{path::PathBuf, sync::Mutex};
 
 use cooee_core::{
     Body, Calls as _, Card, Change, Item, Thread,
-    action::{Action, Call},
     agents::{self, Agent, Home},
-    rules::{Asked, Effect, Rule, Rules},
-    shed_proto::{ApprovalOption, EventKind},
+    rules::{Asked, Place, Request, Rules, approval},
+    shed_proto::EventKind,
 };
-use serde_json::Value;
 
 use super::{Hub, HubError, live::Live, lock, now};
 
@@ -23,56 +21,43 @@ impl Hub {
         else {
             return Vec::new();
         };
-        let call = call.unwrap_or_default();
-        let field = |k: &str| call.get(k).and_then(Value::as_str);
-        let at: Vec<PathBuf> = (call.get("locations").and_then(Value::as_array))
-            .into_iter()
-            .flatten()
-            .filter_map(|l| l.get("path").and_then(Value::as_str).map(PathBuf::from))
-            .collect();
-        let read = Call {
-            title: field("title").unwrap_or(&tool),
-            kind: field("kind"),
-            locations: &at,
-            raw_input: call.get("rawInput"),
-            execute: None,
-        };
-        let action = self.providers.action(&live.meta.agent, &read);
+        let request = Request::of(&tool, call.as_ref());
+        let action = self.providers.action(&live.meta.agent, &request.call());
         let persona = self.persona(&live.meta.profile);
-        let folder = live.meta.folder.clone().unwrap_or_default();
+        let place = self.place_of(&persona, &live.meta);
+        let who = (live.meta.agent.as_str(), persona.policy.as_deref());
         let rules = self.rules_of(&persona);
-        let asks = rules.asks(persona.policy.as_deref());
-        let asks = self.providers.asks(&live.meta.agent, asks);
-        let unmatched = match persona.policy.as_deref() {
-            Some("deny") => Effect::Deny,
-            _ => asks.unmatched(&action, &folder, field("kind") == Some("delete")),
-        };
-        let verdict = rules.decide(&action, &folder, unmatched);
-        let asked = Asked {
-            id,
-            allow: once(&options, "allow_once", "allow"),
-            deny: once(&options, "reject_once", "reject"),
-            rule: Rule::proposed(&action, &folder),
-        };
-        if verdict.effect != Effect::Ask {
-            let option = match verdict.effect {
-                Effect::Allow => &asked.allow,
-                _ => &asked.deny,
-            };
+        let verdict = rules.judge(&self.providers, who, (&action, &request), &place);
+        let asked = Asked::of(id, &options, &action, &place.folder);
+        if let Some(option) = asked.ruled(&verdict) {
             match self
                 .shed
                 .approve(&live.meta.terminal, option, Some(&asked.id))
             {
                 Ok(()) => {
-                    let row = field("toolCallId").zip(verdict.rule);
+                    let row = request.tool_call.as_deref().zip(verdict.rule);
                     let row = row.and_then(|(c, r)| live.chat.ruled(c, r.words()));
                     return row.map(Change::Item).into_iter().collect();
                 }
                 Err(e) => cooee_core::note!("cooee: {}: a rule's answer: {e}", live.meta.id),
             }
         }
-        let body = approval(action, asked, &live.meta, (&at, field("toolCallId")));
+        let body = approval(action, asked, live.meta.folder.as_deref(), &request);
         vec![Change::Item(live.chat.push(now(), seq, body))]
+    }
+
+    fn place_of(&self, persona: &Agent, thread: &Thread) -> Place {
+        let folder = thread.folder.clone();
+        let folder = folder.unwrap_or_else(|| self.scratch.join(&thread.id));
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let ours = self.config_dir().into_iter().chain([self.data.as_path()]);
+        let ours = ours.flat_map(|p| [Some(p.to_path_buf()), p.canonicalize().ok()]);
+        Place {
+            loose: persona.work_folder().is_none() && home.is_some_and(|h| h.starts_with(&folder)),
+            private: ours.flatten().collect(),
+            own: self.rules_home(persona).map(|h| h.path().to_path_buf()),
+            folder,
+        }
     }
 
     pub(super) fn rules_home(&self, persona: &Agent) -> Option<Home> {
@@ -144,88 +129,16 @@ impl Hub {
         a: &Asked,
         option: &str,
     ) -> Result<(), HubError> {
-        let harness = match option {
-            "allow" | "always" => &a.allow,
-            "deny" => &a.deny,
-            o => {
-                return Err(HubError::Refused(format!(
-                    "no option {o}: allow, always or deny"
-                )));
-            }
-        };
+        let harness = a.harness(option).map_err(HubError::Refused)?;
         if option == "always" {
             let persona = self.persona(profile);
             let home = self.rules_home(&persona).ok_or_else(|| {
                 HubError::Refused("this persona has no space to keep rules in".to_owned())
             })?;
-            let rule = Rule {
-                by: "card".to_owned(),
-                at: now(),
-                ..a.rule.clone()
-            };
-            Rules::add(&home, persona.work_folder().as_deref(), rule)
+            Rules::add(&home, persona.work_folder().as_deref(), a.always(now()))
                 .map_err(|e| HubError::Refused(format!("the rule wasn't saved: {e}")))?;
         }
         Ok(self.shed.approve(terminal, harness, Some(&a.id))?)
-    }
-
-    pub(super) fn denied_tool(
-        &self,
-        persona: &Agent,
-        folder: &std::path::Path,
-        (server, tool): (&str, &str),
-    ) -> Result<(), HubError> {
-        let action = Action::tool(server, tool);
-        let verdict = self.rules_of(persona).decide(&action, folder, Effect::Ask);
-        match verdict.rule.filter(|_| verdict.effect == Effect::Deny) {
-            Some(r) => Err(HubError::Refused(format!("{server}/{tool}: {}", r.words()))),
-            None => Ok(()),
-        }
-    }
-}
-
-fn once(options: &[ApprovalOption], kind: &str, prefix: &str) -> String {
-    let o = options.iter().find(|o| o.kind == kind);
-    let o = o.or_else(|| options.iter().find(|o| o.kind.starts_with(prefix)));
-    let o = o.or_else(|| options.iter().find(|o| o.id.starts_with(prefix)));
-    o.map_or_else(String::new, |o| o.id.clone())
-}
-
-fn approval(
-    action: Action,
-    asked: Asked,
-    thread: &Thread,
-    (paths, call): (&[PathBuf], Option<&str>),
-) -> Body {
-    let option = |id: &str, name: String, kind: &str| ApprovalOption {
-        id: id.to_owned(),
-        name,
-        kind: kind.to_owned(),
-    };
-    let options = vec![
-        option("allow", "Allow".to_owned(), "allow_once"),
-        option(
-            "always",
-            format!("Always allow {}", asked.rule.what()),
-            "allow_always",
-        ),
-        option("deny", "Deny".to_owned(), "reject_once"),
-    ];
-    let mut card = Card {
-        action: Some(action.kind),
-        folder: thread.folder.as_ref().map(|f| f.display().to_string()),
-        why: action.why,
-        request: Some(Box::new(asked)),
-        ..Card::default()
-    };
-    card.reach.paths = paths.iter().map(|p| p.display().to_string()).collect();
-    card.reach.call = call.map(str::to_owned);
-    Body::Approval {
-        tool: action.subject,
-        options,
-        tapped: None,
-        chosen: None,
-        card,
     }
 }
 

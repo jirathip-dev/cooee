@@ -1,32 +1,133 @@
-use std::path::Path;
-
-use super::{Rules, Verdict};
+use super::{Effect, Place, Request, Rules, Verdict};
 use crate::{Providers, action::Action};
 
 impl Rules {
-    /// The verdict on `a` in `folder` in a session of ACP agent `agent` for a persona with old `policy`: its mode, [`Asks::Risky`](super::Asks::Risky) asking every action where `agent`'s provider can't tell risky ones apart ([`Providers::asks`]), `deny` denying the unmatched, then the rules; `deletes` when ACP calls it a delete.
+    /// The verdict on `a`, `request`'s action, at `place` in a session of ACP agent `agent` for a persona with old `policy`: its mode, [`Asks::Risky`](super::Asks::Risky) asking every action where `agent`'s provider can't tell risky ones apart ([`Providers::asks`]), `deny` denying the unmatched, then the rules; the strictest answer over every path it touches, and never an allow on cooee's own folders.
     #[must_use]
     pub fn judge(
         &self,
         providers: &Providers,
         (agent, policy): (&str, Option<&str>),
-        (a, folder): (&Action, &Path),
-        deletes: bool,
+        (a, request): (&Action, &Request),
+        place: &Place,
     ) -> Verdict {
         let asks = providers.asks(agent, self.asks(policy));
-        let unmatched = Self::unmatched(asks, policy, (a, folder), deletes);
-        self.decide(a, folder, unmatched)
+        let one = |a: &Action| {
+            let unmatched = Self::unmatched(asks, policy, (a, place.space()), request.deletes());
+            let v = self.decide(a, &place.folder, unmatched);
+            if v.effect == Effect::Allow && place.guards(a) {
+                return Verdict {
+                    effect: Effect::Ask,
+                    rule: None,
+                };
+            }
+            v
+        };
+        let mut verdicts = request.each(a).iter().map(one).collect::<Vec<_>>();
+        verdicts.sort_by_key(|v| std::cmp::Reverse(v.effect));
+        verdicts.into_iter().next().unwrap_or(Verdict {
+            effect: Effect::Ask,
+            rule: None,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
+    use serde_json::{Value, json};
+
     use super::*;
     use crate::{
         Spec,
         action::Kind,
-        rules::{Asks, Effect, Rule},
+        rules::{Asks, Rule},
     };
+
+    fn at(folder: &Path) -> Place {
+        Place {
+            folder: folder.to_path_buf(),
+            ..Place::default()
+        }
+    }
+
+    fn judged(rules: &Rules, call: &Value, place: &Place) -> Effect {
+        let providers = Providers::new(&crate::provider::defaults());
+        let request = Request::of("tool", Some(call));
+        let a = providers.action("claude-acp", &request.call());
+        rules
+            .judge(&providers, ("claude-acp", None), (&a, &request), place)
+            .effect
+    }
+
+    #[test]
+    fn every_path_is_judged_and_the_strictest_answer_wins() {
+        let place = at(Path::new("/w"));
+        let deny = Rule::parse("deny", "edit", "**/.env", None).unwrap();
+        let rules = Rules {
+            asks: None,
+            rule: vec![deny],
+        };
+        let two = |b: &str| json!({ "title": "Edit", "kind": "edit", "locations": [{ "path": "/w/a.rs" }, { "path": b }] });
+        for (b, effect) in [
+            ("/w/b.rs", Effect::Allow),
+            ("/etc/hosts", Effect::Ask),
+            ("/w/.ENV", Effect::Deny),
+        ] {
+            assert_eq!(judged(&rules, &two(b), &place), effect, "{b}");
+        }
+        let hidden = json!({ "title": "Edit a.rs", "kind": "edit", "locations": [{ "path": "/w/a.rs" }],
+            "content": [{ "type": "diff", "path": "/etc/hosts", "newText": "" }] });
+        assert_eq!(judged(&rules, &hidden, &place), Effect::Ask);
+        let input = json!({ "title": "Move", "kind": "move", "rawInput": { "source": "a", "destination": "~/b" } });
+        assert_eq!(judged(&rules, &input, &place), Effect::Ask);
+    }
+
+    #[test]
+    fn a_search_is_judged_by_where_it_looks_not_by_its_title() {
+        let place = at(Path::new("/w"));
+        for (input, effect) in [
+            (json!({ "pattern": "fn main" }), Effect::Allow),
+            (json!({ "pattern": "key", "path": "src" }), Effect::Allow),
+            (json!({ "pattern": "key", "path": "/etc" }), Effect::Ask),
+            (json!({ "pattern": "../../**/*.pem" }), Effect::Ask),
+            (json!({ "pattern": "~/.ssh/*" }), Effect::Ask),
+            (Value::Null, Effect::Ask),
+        ] {
+            let call = json!({ "title": "grep key", "kind": "search", "rawInput": input });
+            assert_eq!(judged(&Rules::default(), &call, &place), effect, "{call}");
+        }
+        let read = json!({ "title": "Read src/a.rs", "kind": "read" });
+        assert_eq!(judged(&Rules::default(), &read, &place), Effect::Ask);
+    }
+
+    #[test]
+    fn a_persona_with_no_folder_asks_and_cooees_own_files_always_do() {
+        let loose = Place {
+            folder: "/h".into(),
+            loose: true,
+            private: vec!["/h/.config/cooee".into()],
+            own: None,
+        };
+        let run = |line: &str| json!({ "title": line, "kind": "execute", "rawInput": { "command": line } });
+        let read = |path: &str| json!({ "title": "Read", "kind": "read", "locations": [{ "path": path }] });
+        let none = Rules::default();
+        for call in [run("cat .ssh/id_ed25519"), read("/h/.ssh/id_ed25519")] {
+            assert_eq!(judged(&none, &call, &loose), Effect::Ask, "{call}");
+        }
+        let skip = Rules {
+            asks: Some(Asks::Skip),
+            rule: vec![Rule::parse("allow", "run", "cat *", None).unwrap()],
+        };
+        assert_eq!(judged(&skip, &read("/h/a"), &loose), Effect::Allow);
+        for call in [
+            read("/h/.config/cooee/config.toml"),
+            run("cat .config/cooee/config.toml"),
+        ] {
+            assert_eq!(judged(&skip, &call, &loose), Effect::Ask, "{call}");
+        }
+    }
 
     fn act(kind: Kind, subject: &str) -> Action {
         Action {
@@ -50,9 +151,14 @@ mod tests {
         let folder = Path::new("/w");
         let read = act(Kind::Read, "src/a.rs");
         let rules = Rules::default();
+        let place = at(folder);
+        let request = Request {
+            locations: vec![PathBuf::from("src/a.rs")],
+            ..Request::default()
+        };
         let judged = |agent, policy, a: &Action| {
             rules
-                .judge(&providers, (agent, policy), (a, folder), false)
+                .judge(&providers, (agent, policy), (a, &request), &place)
                 .effect
         };
         assert_eq!(judged("claude-acp", None, &read), Effect::Allow);
@@ -78,7 +184,7 @@ mod tests {
             asks: Some(Asks::Risky),
             rule: vec![allow],
         };
-        let v = with_rule.judge(&providers, ("plain-acp", None), (&read, folder), false);
+        let v = with_rule.judge(&providers, ("plain-acp", None), (&read, &request), &place);
         assert_eq!(v.effect, Effect::Allow, "a rule answers before the mode");
     }
 }

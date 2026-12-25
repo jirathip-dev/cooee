@@ -89,7 +89,9 @@ impl Hub {
             )));
         }
         let folder = self.token_of(id, token)?.folder.unwrap_or_default();
-        self.denied_tool(&persona, &folder, (server, tool))?;
-        Ok(())
+        let rules = self.rules_of(&persona);
+        rules
+            .denied_tool(&folder, (server, tool))
+            .map_err(HubError::Refused)
     }
 }

@@ -7,7 +7,7 @@ use crate::{
 };
 
 impl<H: Host> Runner<H> {
-    /// Ends each routine whose end time passed by `now`, then runs each whose due time passed, once, and records it; a paused or ended one only moves on (no burst when it resumes).
+    /// Runs each routine whose due time passed by `now` and came before its end, once, and records it, then ends each whose end time passed; a paused or ended one only moves on (no burst when it resumes).
     pub fn tick(self: &Arc<Self>, now: u64) {
         let offset = self.offset(now);
         self.consolidate(now, offset);
@@ -42,8 +42,8 @@ impl<H: Host> Runner<H> {
             let Some(r) = book.routines.get_mut(at) else {
                 continue;
             };
-            let ended = r.end(now);
-            let due = r.due(now, offset);
+            let last = r.ends_at.map_or(now, |end| end.saturating_sub(1));
+            let due = r.due(now.min(last), offset);
             if let Some(due) = due {
                 if r.paused.is_none() && self.admit_due(r, now).is_ok() && !self.unread(r) {
                     let outcome = self.run(r, &r.text(&Fields::Due(due, offset)), &r.key(due));
@@ -52,6 +52,7 @@ impl<H: Host> Runner<H> {
                 }
                 r.last_due = due;
             }
+            let ended = r.end(now);
             if (ended || due.is_some())
                 && let Err(e) = self.file.save(&book)
             {

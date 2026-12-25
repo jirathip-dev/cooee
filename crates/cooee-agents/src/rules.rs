@@ -136,8 +136,10 @@ impl Rules {
             },
             |r| Some(vec![r]),
         );
+        let exact = |r: &Rule| spaced(&r.pattern) == spaced(&a.subject);
+        let beyond = |r: &Rule| strays(&a.subject, folder) && !exact(r);
         match allowed.as_deref() {
-            Some([first, ..]) if !(hidden && a.kind == Kind::Run) => Verdict {
+            Some([first, ..]) if a.kind != Kind::Run || !(hidden || beyond(first)) => Verdict {
                 effect: Effect::Allow,
                 rule: Some((*first).clone()),
             },

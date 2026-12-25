@@ -100,10 +100,34 @@ pub fn reached(line: &str) -> Vec<String> {
     readings.into_iter().flatten().collect()
 }
 
-/// Whether a command `line` hides a command inside it (`$(..)`, backticks, `<(..)`): no allow rule answers one.
+/// Whether a command `line` hides a command inside it (`$(..)`, backticks, `<(..)`, `>(..)`): no allow rule answers one.
 #[must_use]
 pub fn hidden(line: &str) -> bool {
-    ["$(", "`", "<("].iter().any(|s| line.contains(s))
+    ["$(", "`", "<(", ">("].iter().any(|s| line.contains(s))
+}
+
+#[must_use]
+pub(crate) fn redirects(line: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut chars = unquoted(line).into_iter().peekable();
+    while let Some(c) = chars.next() {
+        if !matches!(c, ('>' | '<', false)) {
+            continue;
+        }
+        let edge = |&(c, held): &(char, bool)| {
+            !held && (c.is_whitespace() || matches!(c, '>' | '<' | '&' | '|' | '-'))
+        };
+        while chars.next_if(edge).is_some() {}
+        let ends = |&(c, held): &(char, bool)| {
+            !held && (c.is_whitespace() || matches!(c, '>' | '<' | '&' | '|' | ';' | ')'))
+        };
+        let mut file = String::new();
+        while let Some((c, _)) = chars.next_if(|c| !ends(c)) {
+            file.push(c);
+        }
+        found.push(file);
+    }
+    found
 }
 
 /// `line` with one space between its words.
@@ -114,7 +138,7 @@ pub fn spaced(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{commands, reached};
+    use super::{commands, reached, redirects};
 
     #[test]
     fn the_commands_read_from_a_line_grow_with_it_not_with_its_square() {
@@ -129,6 +153,19 @@ mod tests {
         ] {
             let read: usize = reached(&line).iter().map(String::len).sum();
             assert!(read <= most * line.len(), "{read} for {}", line.len());
+        }
+    }
+
+    #[test]
+    fn a_redirects_file_is_read_as_the_shell_unquotes_it() {
+        for (line, files) in [
+            ("cargo test > out.txt 2>&1", vec!["out.txt", "1"]),
+            ("a >>'/tmp/my log' <in", vec!["/tmp/my log", "in"]),
+            ("a 2>|/tmp/x;b", vec!["/tmp/x"]),
+            ("a &>/tmp/x", vec!["/tmp/x"]),
+            ("echo '>' \\> x", vec![]),
+        ] {
+            assert_eq!(redirects(line), files, "{line}");
         }
     }
 

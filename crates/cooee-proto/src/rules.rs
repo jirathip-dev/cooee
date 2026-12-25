@@ -8,12 +8,15 @@ mod ansi;
 mod approve;
 mod asks;
 mod glob;
+mod place;
 mod reach;
 mod rule;
 
 pub use approve::{Request, approval, harness_option};
 pub use asks::Asks;
+pub use place::Place;
 pub use reach::{commands, hidden, reached, spaced};
+pub use rule::strays;
 
 /// What a rule answers; the strictest matching one wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

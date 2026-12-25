@@ -1,6 +1,7 @@
 mod alerts;
 mod beats;
 mod events;
+mod once;
 
 use std::{
     collections::HashMap,

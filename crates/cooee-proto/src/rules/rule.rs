@@ -9,18 +9,24 @@ use super::{
     Effect, Rule,
     glob::{glob, tails},
     host,
-    reach::{commands, spaced},
+    place::at_home,
+    reach::{commands, redirects, spaced},
 };
 use crate::action::{Action, Kind};
 
-fn expand_home(folder: &Path) -> PathBuf {
-    let home = crate::env_var("HOME")
-        .map(PathBuf::from)
-        .filter(|h| h.is_absolute());
-    match (folder.strip_prefix("~"), home) {
-        (Ok(rest), Some(home)) => home.join(rest),
-        _ => folder.to_path_buf(),
-    }
+#[must_use]
+pub(super) fn outside(path: &str, folder: &Path) -> bool {
+    folder.as_os_str().is_empty()
+        || path.starts_with('~')
+        || path.contains('$')
+        || !settled(&folder.join(path)).starts_with(folder)
+}
+
+/// Whether command `line`, run in `folder`, redirects to or from a file outside it.
+#[must_use]
+pub fn strays(line: &str, folder: &Path) -> bool {
+    let away = |f: &String| f != "/dev/null" && outside(f, folder);
+    redirects(line).iter().any(away)
 }
 
 pub(super) fn settled(path: &Path) -> PathBuf {
@@ -53,7 +59,7 @@ impl Rule {
         if pattern.is_empty() || pattern.contains('\n') {
             return Err("a rule needs a one-line pattern".to_owned());
         }
-        let folder = folder.map(expand_home);
+        let folder = folder.map(|f| at_home(&f.to_string_lossy()));
         if folder.as_deref().is_some_and(Path::is_relative) {
             return Err("a rule's folder is an absolute path".to_owned());
         }
@@ -74,7 +80,9 @@ impl Rule {
         let pattern = match a.kind {
             Kind::Read | Kind::Edit | Kind::Search => "**".to_owned(),
             Kind::Fetch => host(&a.subject),
-            Kind::Run if commands(&a.subject).len() > 1 => spaced(&a.subject),
+            Kind::Run if commands(&a.subject).len() > 1 || strays(&a.subject, folder) => {
+                spaced(&a.subject)
+            }
             Kind::Run => {
                 let first = commands(&a.subject).into_iter().next().unwrap_or_default();
                 let plain = |w: &&str| !w.starts_with('-') && !w.contains(['/', '.']);
@@ -134,7 +142,7 @@ impl Rule {
             .to_owned()
     }
 
-    /// Whether it is about `subject`, an action's in space `folder`.
+    /// Whether it is about `subject`, an action's in space `folder`; a deny or ask rule on a file ignores case, as the Mac's disk does.
     #[must_use]
     pub fn matches(&self, subject: &str, folder: &Path) -> bool {
         match self.kind {
@@ -149,7 +157,8 @@ impl Rule {
                     return !path.components().any(|c| c == Component::ParentDir)
                         && is(&pattern, &path);
                 }
-                let (pattern, path) = (settled(&pattern), settled(&path));
+                let lower = |p: &Path| PathBuf::from(settled(p).to_string_lossy().to_lowercase());
+                let (pattern, path) = (lower(&pattern), lower(&path));
                 let dir = matches!(subject.rsplit('/').next(), Some("" | "." | ".."));
                 is(&pattern, &path) || dir && is(&pattern, &path.join(""))
             }
@@ -166,7 +175,8 @@ impl Rule {
     /// Whether it is about the command `line` read from any of its words on, so a wrapper's (`env ..`, `sudo ..`) counts as the wrapped one's.
     #[must_use]
     pub fn reaches(&self, line: &str) -> bool {
-        let p = spaced(&self.pattern);
+        let p = spaced(&self.pattern).to_lowercase();
+        let line = &line.to_lowercase();
         let bare = p.strip_suffix(" *").and_then(|p| line.strip_suffix(p));
         let starts = once(' ').chain(line.chars());
         bare.is_some_and(|before| before.is_empty() || before.ends_with(' '))

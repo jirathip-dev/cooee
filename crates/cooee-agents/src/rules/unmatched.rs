@@ -4,9 +4,8 @@ use super::{Asks, Effect, Rules};
 use crate::action::Action;
 
 impl Rules {
-    /// What an action no rule matches gets: denied under the old `deny` policy, else the mode's answer.
     #[must_use]
-    pub fn unmatched(
+    pub(crate) fn unmatched(
         asks: Asks,
         policy: Option<&str>,
         (a, folder): (&Action, &Path),
