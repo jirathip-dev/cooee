@@ -12,6 +12,7 @@ mod place;
 mod programs;
 mod reach;
 mod rule;
+mod script;
 
 pub use approve::{Request, approval, harness_option};
 pub use asks::Asks;

@@ -3,10 +3,11 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Effect, commands, hidden,
-    programs::{base, fills_in, programs},
-    reached,
+    Effect,
+    programs::{Acts, base, fills_in},
+    reach::{hides, parts, reached_in},
     rule::outside,
+    script::{Script, script},
     strays,
 };
 use crate::action::{Action, Kind};
@@ -22,9 +23,9 @@ pub enum Asks {
     Skip,
 }
 
-const NETWORK: [&str; 14] = [
-    "curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "telnet", "ftp", "ping", "dig",
-    "nslookup", "http",
+const NETWORK: [&str; 18] = [
+    "https", "xh", "aria2c", "socat", "curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat",
+    "telnet", "ftp", "ping", "dig", "nslookup", "http",
 ];
 
 const DELETE: [&str; 5] = ["rm", "rmdir", "unlink", "shred", "trash"];
@@ -42,6 +43,7 @@ const VERBS: [(&str, &[&str]); 13] = [
             "ls-remote",
             "clean",
             "--hard",
+            "--global",
         ],
     ),
     ("find", &["-delete"]),
@@ -58,7 +60,7 @@ const VERBS: [(&str, &[&str]); 13] = [
     ("tofu", &["apply", "destroy"]),
 ];
 
-const REACHES_OUT: [&str; 18] = [
+const REACHES_OUT: [&str; 25] = [
     "gh",
     "glab",
     "twine",
@@ -70,6 +72,13 @@ const REACHES_OUT: [&str; 18] = [
     "wrangler",
     "heroku",
     "flyctl",
+    "fly",
+    "railway",
+    "supabase",
+    "helm",
+    "pulumi",
+    "cdk",
+    "eas",
     "firebase",
     "crontab",
     "cooee",
@@ -107,16 +116,22 @@ fn risky(a: &Action, folder: &Path) -> bool {
         Kind::Fetch => true,
         Kind::Run => {
             let away = a.folder.as_deref().is_some_and(|f| outside(f, folder));
-            let unseen = hidden(&a.subject) || tilde(&a.subject) || fills_in(&a.subject);
+            let here = folder.to_string_lossy();
+            let line = a.subject.replace("${PWD}", &here).replace("$PWD", &here);
+            let Script { text, runs } = script(&line);
+            let acts = Acts {
+                reaches: &REACHES_OUT,
+                verbs: &VERBS,
+            };
             folder.as_os_str().is_empty()
                 || away
-                || unseen
-                || strays(&a.subject, folder)
-                || commands(&a.subject).iter().any(|c| goes_home(c))
-                || programs(&a.subject)
-                    .iter()
-                    .any(|p| REACHES_OUT.contains(&p.as_str()))
-                || reached(&a.subject)
+                || hides(&text)
+                || tilde(&text)
+                || fills_in(&text, runs)
+                || strays(&line, folder)
+                || parts(&text).iter().any(|c| goes_home(c))
+                || acts.in_line(&text, runs)
+                || reached_in(&text)
                     .iter()
                     .any(|c| c.contains("://") || command(c, folder))
         }
@@ -125,18 +140,14 @@ fn risky(a: &Action, folder: &Path) -> bool {
 }
 
 fn command(line: &str, folder: &Path) -> bool {
-    let mut verbs: &[&str] = &[];
     let risky = |w: &str| {
         let program = base(w);
         let named = program == ROOT || NETWORK.contains(&program) || DELETE.contains(&program);
-        let acts = verbs.contains(&w);
-        if let Some((_, does)) = VERBS.iter().find(|(p, _)| *p == program) {
-            verbs = does;
-        }
         let away = (w.starts_with('/') && w != "/dev/null") || w.contains("..");
-        named || acts || (away && outside(w, folder))
+        let unseen = w.contains('$') && w.contains("/..");
+        named || unseen || (away && outside(w, folder))
     };
-    line.split([' ', '>', '<', '&', ';', '|', '(', ')', '{', '}', '='])
+    line.split([' ', ':', '>', '<', '&', ';', '|', '(', ')', '{', '}', '='])
         .any(risky)
 }
 

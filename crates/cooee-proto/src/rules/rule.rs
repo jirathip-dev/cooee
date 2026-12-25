@@ -25,8 +25,9 @@ pub(super) fn outside(path: &str, folder: &Path) -> bool {
 #[must_use]
 pub fn strays(line: &str, folder: &Path) -> bool {
     let copies = |f: &str| f.chars().all(|c| c.is_ascii_digit());
-    let away =
-        |f: &String| f != "/dev/null" && !copies(f) && (f.contains('$') || outside(f, folder));
+    let away = |f: &String| {
+        f != "/dev/null" && !copies(f) && (f.contains(['$', '{']) || outside(f, folder))
+    };
     redirects(line).iter().any(away)
 }
 

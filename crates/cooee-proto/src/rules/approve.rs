@@ -163,6 +163,8 @@ impl Request {
         let title = self.title.to_lowercase();
         let says = |word: &&str| title.contains(word);
         WIDER.iter().any(given)
+            || title.contains("network access to")
+            || kind == Kind::Run && given(&"url")
             || kind == Kind::Other && (given(&"url") || WIDER_WORDS.iter().any(says))
     }
 

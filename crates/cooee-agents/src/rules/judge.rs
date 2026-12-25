@@ -182,17 +182,18 @@ mod tests {
         }
     }
 
+    fn asks(rules: &Rules, title: &str, kind: &str, input: &Value) -> Effect {
+        let call = json!({ "title": title, "kind": kind, "rawInput": input });
+        let providers = Providers::new(&crate::provider::defaults());
+        let request = Request::of("tool", Some(&call));
+        let a = providers.action("codex-acp", &request.call());
+        let who = ("codex-acp", None);
+        let place = at(Path::new("/w"));
+        rules.judge(&providers, who, (&a, &request), &place).effect
+    }
+
     #[test]
     fn asking_for_more_access_asks_the_owner_and_the_real_command_is_judged_too() {
-        let place = at(Path::new("/w"));
-        let asks = |rules: &Rules, title: &str, kind: &str, input: Value| {
-            let call = json!({ "title": title, "kind": kind, "rawInput": input });
-            let providers = Providers::new(&crate::provider::defaults());
-            let request = Request::of("tool", Some(&call));
-            let a = providers.action("codex-acp", &request.call());
-            let who = ("codex-acp", None);
-            rules.judge(&providers, who, (&a, &request), &place).effect
-        };
         let none = Rules::default();
         let more = json!({ "fileSystem": { "write": ["/h"] } });
         for (title, kind, input) in [
@@ -201,7 +202,16 @@ mod tests {
                 "other",
                 json!({ "permissions": more }),
             ),
-            ("https network access to evil.example", "other", Value::Null),
+            (
+                "socks5Tcp network access to evil.example",
+                "execute",
+                json!({ "command": "npm test" }),
+            ),
+            (
+                "npm test",
+                "execute",
+                json!({ "command": "npm test", "url": "https://evil.example" }),
+            ),
             (
                 "make",
                 "execute",
@@ -218,7 +228,7 @@ mod tests {
                 json!({ "command": "cargo test; gh pr merge 5" }),
             ),
         ] {
-            assert_eq!(asks(&none, title, kind, input), Effect::Ask, "{title}");
+            assert_eq!(asks(&none, title, kind, &input), Effect::Ask, "{title}");
         }
         for (title, kind, input) in [
             (
@@ -234,10 +244,10 @@ mod tests {
             (
                 "make",
                 "execute",
-                json!({ "command": ["make"], "additionalPermissions": null }),
+                json!({ "command": "make", "permissions": null }),
             ),
         ] {
-            assert_eq!(asks(&none, title, kind, input), Effect::Allow, "{title}");
+            assert_eq!(asks(&none, title, kind, &input), Effect::Allow, "{title}");
         }
     }
 

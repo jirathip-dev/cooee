@@ -1,6 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use super::{Rule, reach::reached, rule::settled};
+use super::{
+    Rule,
+    reach::{reached, spaced},
+    rule::settled,
+};
 use crate::action::{Action, Kind};
 
 /// Where a persona works, as its rules and its permission mode see it.
@@ -49,6 +53,10 @@ impl Place {
     /// `rule`, which Always allow would save for `a`; with no folder of its own, about the file's folder and not all of home, and the file alone in a hidden one.
     #[must_use]
     pub fn narrowed(&self, a: &Action, rule: Rule) -> Rule {
+        if self.loose && a.kind == Kind::Run {
+            let pattern = spaced(&a.subject);
+            return Rule { pattern, ..rule };
+        }
         if !self.loose || !matches!(a.kind, Kind::Read | Kind::Edit | Kind::Search) {
             return rule;
         }
@@ -132,6 +140,9 @@ mod tests {
             assert_eq!(rule.pattern, pattern, "{path}");
             assert!(rule.matches(path, &place.folder), "{path}");
         }
+        let a = act(Kind::Run, "cat  .ssh/config");
+        let run = place.narrowed(&a, Rule::proposed(&a, &place.folder));
+        assert_eq!(run.pattern, "cat .ssh/config");
         assert!(!rule("/h/Documents/a.md").matches("/h/.ssh/id", &place.folder));
     }
 

@@ -1,12 +1,16 @@
 use std::iter::once;
 
-use super::ansi::ansi;
+use super::{ansi::ansi, script::script};
 
 const DEPTH: usize = 3;
 
 /// The commands of `line`, split at `;`, `&`, `|`, `&&`, `||` and newlines; the `&` of a redirect (`2>&1`, `&>`, not `\>&`) isn't one.
 #[must_use]
 pub fn commands(line: &str) -> Vec<String> {
+    parts(&script(line).text)
+}
+
+pub(super) fn parts(line: &str) -> Vec<String> {
     let mut escaped = false;
     let arrow = |c| {
         let held = escaped && matches!(c, '>' | '<');
@@ -16,30 +20,34 @@ pub fn commands(line: &str) -> Vec<String> {
     split(&line.chars().map(arrow).collect::<Vec<_>>())
 }
 
-fn split(chars: &[(char, bool)]) -> Vec<String> {
+type Marked = (char, bool);
+
+fn split(chars: &[Marked]) -> Vec<String> {
+    let text = |piece: Vec<Marked>| piece.iter().map(|&(c, _)| c).collect::<String>();
+    let parts = pieces(chars).into_iter().map(|p| spaced(&text(p)));
+    parts.filter(|p| !p.is_empty()).collect()
+}
+
+fn pieces(chars: &[Marked]) -> Vec<Vec<Marked>> {
     let open = |&(c, held): &(char, bool)| (!held).then_some(c);
     let befores = once(None).chain(chars.iter().map(open));
     let afters = chars.iter().skip(1).map(open).chain(once(None));
-    let mut parts = vec![String::new()];
+    let mut parts = vec![Vec::new()];
     for ((&(c, held), before), after) in chars.iter().zip(befores).zip(afters) {
         let redirect = c == '&'
             && before != Some('&')
             && after != Some('&')
             && (matches!(before, Some('>' | '<')) || after == Some('>'));
         if !held && !redirect && matches!(c, ';' | '&' | '|' | '\n') {
-            parts.push(String::new());
+            parts.push(Vec::new());
         } else if let Some(part) = parts.last_mut() {
-            part.push(c);
+            part.push((c, held));
         }
     }
     parts
-        .iter()
-        .map(|p| spaced(p))
-        .filter(|p| !p.is_empty())
-        .collect()
 }
 
-fn unquoted(line: &str) -> Vec<(char, bool)> {
+fn unquoted(line: &str) -> Vec<Marked> {
     let mut out = Vec::new();
     let mut quote = None;
     let mut chars = line.chars();
@@ -75,9 +83,13 @@ fn unquoted(line: &str) -> Vec<(char, bool)> {
 /// The commands `line` could run, for a deny or ask rule to catch: its quotes and brackets read as edges, its quotes as nothing, and its words as the shell unquotes them (`$'..'` decoded), then as a shell given those would, up to three deep. It expands no variable, glob or brace list.
 #[must_use]
 pub fn reached(line: &str) -> Vec<String> {
+    reached_in(&script(line).text)
+}
+
+pub(super) fn reached_in(line: &str) -> Vec<String> {
     let opened = |line: &str| {
         let line = line.replace("$(", " ; ");
-        commands(&line.replace(['(', ')', '`', '\'', '"', '{', '}'], ";"))
+        parts(&line.replace(['(', ')', '`', '\'', '"', '{', '}'], ";"))
     };
     let bare = |line: &str| opened(&line.replace("\\\n", "").replace(['\'', '"', '\\'], ""));
     let mut found = vec![opened(line), bare(line)];
@@ -100,18 +112,36 @@ pub fn reached(line: &str) -> Vec<String> {
     readings.into_iter().flatten().collect()
 }
 
-pub(super) fn said(line: &str) -> Vec<String> {
-    split(&unquoted(line))
+pub(super) fn said(line: &str) -> Vec<Vec<String>> {
+    let words = |piece: Vec<Marked>| {
+        let words = piece.split(|&(c, held)| !held && c.is_whitespace());
+        let words = words.filter(|w| !w.is_empty());
+        words.map(|w| w.iter().map(|&(c, _)| c).collect()).collect()
+    };
+    pieces(&unquoted(line)).into_iter().map(words).collect()
 }
 
 /// Whether a command `line` hides a command inside it (`$(..)`, backticks, `<(..)`, `>(..)`): no allow rule answers one.
 #[must_use]
 pub fn hidden(line: &str) -> bool {
+    hides(&script(line).text)
+}
+
+pub(super) fn hides(line: &str) -> bool {
     ["$(", "`", "<(", ">("].iter().any(|s| line.contains(s))
 }
 
 #[must_use]
 pub(crate) fn redirects(line: &str) -> Vec<String> {
+    let script = script(line);
+    let mut found = files(&script.text);
+    if script.runs {
+        found.extend(reached_in(&script.text).iter().flat_map(|c| files(c)));
+    }
+    found
+}
+
+fn files(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut chars = unquoted(line).into_iter().peekable();
     while let Some(c) = chars.next() {
