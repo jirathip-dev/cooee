@@ -35,17 +35,9 @@ pub struct Mark {
 
 impl Mark {
     fn of(item: &Item) -> Self {
-        let mut emojis: Vec<(String, bool)> = Vec::new();
-        for r in &item.reactions {
-            let own = r.by == Item::OWNER;
-            match emojis.iter_mut().find(|(e, _)| *e == r.emoji) {
-                Some((_, mine)) => *mine |= own,
-                None => emojis.push((r.emoji.clone(), own)),
-            }
-        }
         Self {
             item: item.id,
-            emojis,
+            emojis: item.given(),
         }
     }
 }

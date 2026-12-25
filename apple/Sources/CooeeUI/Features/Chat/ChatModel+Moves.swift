@@ -117,6 +117,11 @@ extension ChatModel {
         await attempt { try await $0.retry(thread: self.id) }
     }
 
+    /// Gives `emoji` to item `item`, or takes it back.
+    public func react(_ item: UInt64, _ emoji: String, on: Bool) async {
+        await attempt { try await $0.react(thread: self.id, item: item, emoji: emoji, on: on) }
+    }
+
     /// Answers a bot's own card.
     public func act(_ item: UInt64, _ answer: CardAnswer) async {
         await attempt { try await $0.act(thread: self.id, item: item, answer: answer) }

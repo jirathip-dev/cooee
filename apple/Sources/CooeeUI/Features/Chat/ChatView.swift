@@ -115,6 +115,7 @@ public struct ChatView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .environment(\.bubble, chat.bubble(look))
+        .environment(\.react) { item, emoji, on in Task { await chat.react(item, emoji, on: on) } }
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
     }

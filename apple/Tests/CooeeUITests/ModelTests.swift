@@ -12,7 +12,7 @@ import UIKit
 
 /// The reply row that says `text` in one bubble.
 private func said(_ id: String, _ text: String) -> ChatRow {
-    .reply(id: id, [ReplyPart(id: "\(id)-0", blocks: [.paragraph(text)])])
+    .reply(id: id, [ReplyPart(id: "\(id)-0", blocks: [.paragraph(text)], mark: id == "a9" ? Mark(item: 9, given: []) : nil)])
 }
 
 @Test func stepsFoldIntoOneLineAndTheOneStillRunningStaysOut() {
@@ -34,6 +34,7 @@ private func said(_ id: String, _ text: String) -> ChatRow {
         return
     }
     #expect(parts.map(\.blocks.count) == [2, 1, 1])
+    #expect(parts.map { $0.mark?.item } == [nil, 2, 3], "a message's last bubble takes its reactions")
 }
 
 @Test func theClockSaysRowTimes() {
@@ -67,6 +68,8 @@ final class FakeService: ChatService, @unchecked Sendable {
     var answered: [String] = []
     var acts: [CardAnswer] = []
     var retries = 0
+    var reacted: [String] = []
+    var moved: [String] = []
     var read: [(thread: String, item: UInt64)] = []
     var eventsCalls = 0
     var subscribe: ((String) -> Subscription)?
@@ -146,6 +149,11 @@ final class FakeService: ChatService, @unchecked Sendable {
         answered.append("\(item):\(option):\(value ?? ""):\(passkey != nil)")
     }
     func act(thread: String, item: UInt64, answer: CardAnswer) async throws { acts.append(answer) }
+    func react(thread: String, item: UInt64, emoji: String, on: Bool) async throws { reacted.append("\(item) \(emoji) \(on)") }
+    func moveChat(thread: String, bot: String?, what: ChatMove) async throws {
+        if fails { throw Down() }
+        moved.append("\(thread) \(bot ?? "") \(what)")
+    }
     func retry(thread: String) async throws { retries += 1 }
     func markRead(thread: String, item: UInt64) async throws {
         read.append((thread, item))
@@ -196,7 +204,7 @@ final class FakeService: ChatService, @unchecked Sendable {
     chat.draft = "  thanks \n"
     await chat.submit()
     #expect(service.sent == ["thanks"])
-    #expect(chat.rows.last == .you(id: 50, text: "thanks", files: []))
+    #expect(chat.rows.last == .you(Mark(item: 50, given: []), text: "thanks", files: []))
 }
 
 @MainActor @Test func aFailedSendKeepsItsAttachmentsAndKeyOnResend() async {
@@ -290,6 +298,24 @@ final class FakeService: ChatService, @unchecked Sendable {
     #expect(service.retries == 1 && service.acts == [.choice(value: "9:20 fast")])
     chat.apply(.state(turn: Fixtures.analystTurn))
     #expect(chat.failure == nil)
+}
+
+@MainActor @Test func aReactionAndAMenuMoveReachTheServerAndHidingLeavesTheChat() async throws {
+    let service = FakeService()
+    let app = AppModel(service: service)
+    await app.refresh()
+    let row = try #require(app.sessions.rows.first)
+    app.open(row)
+    await app.chat?.react(5, "🎉", on: true)
+    #expect(service.reacted == ["5 🎉 true"])
+    await app.move(row, .mute(on: true))
+    #expect(app.chat != nil)
+    await app.move(row, .hide)
+    #expect(app.chat == nil && service.moved.count == 2)
+    #expect(service.moved.last?.hasPrefix("t-analyst analyst") == true)
+    service.fails = true
+    await app.move(row, .unread)
+    #expect(app.problem != nil)
 }
 
 @MainActor @Test func sessionsOpenARowsChatAndNewChatRejectsEmptyAndKeepsSheetOnFailure() async {

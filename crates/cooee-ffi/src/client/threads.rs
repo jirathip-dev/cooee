@@ -81,7 +81,9 @@ impl CooeeClient {
         let conn = self.conn.clone();
         runtime::run(async move {
             let home: Home = conn.get("/home").await?.ok()?.decode()?;
-            Ok(Sessions::new(&home))
+            let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+            let now = u64::try_from(now.as_millis()).unwrap_or(u64::MAX);
+            Ok(Sessions::new(&home, now))
         })
         .await
     }

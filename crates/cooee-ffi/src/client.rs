@@ -1,5 +1,6 @@
 mod conn;
 mod connectors;
+mod moves;
 mod personas;
 mod rules;
 pub mod search;
@@ -9,6 +10,7 @@ mod threads;
 mod typed;
 mod voice;
 
+pub use moves::ChatMove;
 pub use threads::Attachment;
 
 pub(crate) use conn::{Conn, Reply, success};

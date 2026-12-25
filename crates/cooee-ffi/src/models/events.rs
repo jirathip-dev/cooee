@@ -115,12 +115,9 @@ impl ChatItem {
             kind,
             text,
             reactions: item
-                .reactions
-                .iter()
-                .map(|r| Reaction {
-                    by: r.by.clone(),
-                    emoji: r.emoji.clone(),
-                })
+                .given()
+                .into_iter()
+                .map(|(emoji, own)| Reaction { emoji, own })
                 .collect(),
             body: super::ItemBody::new(item),
             encoded,
@@ -128,11 +125,11 @@ impl ChatItem {
     }
 }
 
-/// An emoji on an item: `by` is `owner` or a persona id.
+/// An emoji on an item, once, and whether the owner gave it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Reaction {
-    pub by: String,
     pub emoji: String,
+    pub own: bool,
 }
 
 /// The turn in progress (`cooee_proto::Turn`).
@@ -253,6 +250,7 @@ mod tests {
         assert_eq!((item.id, item.kind.as_str()), (3, "agent"));
         assert_eq!(item.text.as_deref(), Some("hello"));
         assert_eq!(item.reactions[0].emoji, "🐦");
+        assert!(item.reactions[0].own);
         assert!(item.encoded.contains(r#""stop_reason":"end_turn""#));
     }
 

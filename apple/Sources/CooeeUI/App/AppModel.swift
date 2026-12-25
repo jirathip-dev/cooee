@@ -239,6 +239,21 @@ public final class AppModel {
         }
     }
 
+    /// Makes `what` from `row`'s menu, then shows Home as it is now.
+    public func move(_ row: SessionRow, _ what: ChatMove) async {
+        guard let service else { return }
+        do {
+            try await service.moveChat(thread: row.id, bot: row.about.bot, what: what)
+            if what == .hide, chat?.id == row.id {
+                chat?.close()
+                chat = nil
+            }
+            await refresh()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
     /// Opens `row`'s chat.
     public func open(_ row: SessionRow) {
         chat?.close()

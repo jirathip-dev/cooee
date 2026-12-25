@@ -97,6 +97,37 @@ pub struct SessionRow {
     pub unseen: u32,
     /// A room's members, by name.
     pub members: Vec<String>,
+    pub about: ChatAbout,
+}
+
+/// What a chat's menu reads: how the chat stands now.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatAbout {
+    pub unread: bool,
+    pub muted: bool,
+    /// Whether its bot is pinned; none for Chief, who always is, and for a chat with no bot.
+    pub pinned: Option<bool>,
+    /// Its bot.
+    pub bot: Option<String>,
+}
+
+impl ChatAbout {
+    /// How chat `thread` of `home` stands at `now` (Unix milliseconds); none when it's gone.
+    #[must_use]
+    pub fn of(home: &Home, thread: &str, now: u64) -> Option<Self> {
+        let chat = home.threads.iter().find(|t| t.id == thread)?;
+        let bot = home.personas.iter().find(|p| p.persona.id == chat.persona);
+        Some(Self::new(chat, bot.map(|b| &b.persona), now))
+    }
+
+    fn new(t: &Summary, bot: Option<&Agent>, now: u64) -> Self {
+        Self {
+            unread: t.unread,
+            muted: t.muted > now,
+            pinned: bot.filter(|b| b.role != Role::Chief).map(|b| b.pinned),
+            bot: bot.map(|b| b.id.clone()),
+        }
+    }
 }
 
 /// The Sessions screen.
@@ -115,9 +146,9 @@ fn count(n: usize) -> u32 {
 }
 
 impl Sessions {
-    /// The screen `home` holds; archived chats stay off it.
+    /// The screen `home` holds at `now` (Unix milliseconds); archived chats stay off it.
     #[must_use]
-    pub fn new(home: &Home) -> Self {
+    pub fn new(home: &Home, now: u64) -> Self {
         let agents: Vec<&Agent> = home.personas.iter().map(|p| &p.persona).collect();
         let open: Vec<&Summary> = home.threads.iter().filter(|t| !t.archived).collect();
         let personas: Vec<PersonaCard> = agents.iter().map(|p| PersonaCard::new(p)).collect();
@@ -138,7 +169,7 @@ impl Sessions {
             })
             .collect();
         pinned.sort_by_key(|p| !p.persona.chief);
-        let rows = open.iter().map(|t| row(t, &agents)).collect();
+        let rows = open.iter().map(|t| row(t, &agents, now)).collect();
         Self {
             pinned,
             rows,
@@ -147,7 +178,7 @@ impl Sessions {
     }
 }
 
-fn row(t: &Summary, agents: &[&Agent]) -> SessionRow {
+fn row(t: &Summary, agents: &[&Agent], now: u64) -> SessionRow {
     let bot = agents.iter().find(|p| p.id == t.persona);
     let named = |id: &String| {
         agents
@@ -167,6 +198,7 @@ fn row(t: &Summary, agents: &[&Agent]) -> SessionRow {
         at: t.at,
         unseen: count(t.unseen),
         members: t.members.iter().map(named).collect(),
+        about: ChatAbout::new(t, bot.copied(), now),
     }
 }
 
@@ -188,7 +220,7 @@ mod tests {
         let mut home: Home = codec::decode(HOME.as_bytes()).unwrap();
         home.personas.reverse();
         home.personas[0].persona.pinned = true;
-        let s = Sessions::new(&home);
+        let s = Sessions::new(&home, 0);
         assert_eq!(s.pinned.len(), 2);
         assert!(s.pinned[0].persona.chief);
         assert_eq!(s.pinned[1].persona.name, "Analyst");
@@ -197,7 +229,7 @@ mod tests {
     #[test]
     fn sessions_tone_rows_pin_every_persona_and_drop_the_archived() {
         let home: Home = codec::decode(HOME.as_bytes()).unwrap();
-        let s = Sessions::new(&home);
+        let s = Sessions::new(&home, 0);
         let ids: Vec<&str> = s.rows.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["t1", "t3"]);
         assert_eq!(

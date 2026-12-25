@@ -17,7 +17,7 @@ pub use events::{
     ChatItem, ContextUse, QueuedMessage, Reaction, RoomAskEvent, StreamEvent, TurnState,
 };
 pub use failure::{ChatFailure, chat_failure};
-pub use home::{PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
+pub use home::{ChatAbout, PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
 pub use page::ThreadPage;
 pub use panel::{
     AgentGap, AgentOption, ConnectorPick, MemoryNote, ModelEntry, ModelOffer, PersonaDetail,

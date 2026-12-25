@@ -164,6 +164,20 @@ impl Item {
     /// Who a reaction is by when the owner reacts (#1271).
     pub const OWNER: &str = "owner";
 
+    /// Each emoji on it once, and whether the owner gave it.
+    #[must_use]
+    pub fn given(&self) -> Vec<(String, bool)> {
+        let mut given: Vec<(String, bool)> = Vec::new();
+        for r in &self.reactions {
+            let own = r.by == Self::OWNER;
+            match given.iter_mut().find(|(e, _)| *e == r.emoji) {
+                Some((_, mine)) => *mine |= own,
+                None => given.push((r.emoji.clone(), own)),
+            }
+        }
+        given
+    }
+
     /// The answer that denies an approval with the owner's text as its value (#351).
     pub const SAY: &str = "say";
 

@@ -114,6 +114,8 @@ public final class FixtureService: ChatService, @unchecked Sendable {
     public func registerPasskey(passkey: NewPasskey) async throws {}
     public func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {}
     public func act(thread: String, item: UInt64, answer: CardAnswer) async throws {}
+    public func react(thread: String, item: UInt64, emoji: String, on: Bool) async throws {}
+    public func moveChat(thread: String, bot: String?, what: ChatMove) async throws {}
     public func retry(thread: String) async throws {}
     public func markRead(thread: String, item: UInt64) async throws {}
     public func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {

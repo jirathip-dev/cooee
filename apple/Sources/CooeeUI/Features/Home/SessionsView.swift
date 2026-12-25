@@ -76,9 +76,9 @@ public struct SessionsView: View {
                             SessionRowView(row: row, selected: !compact && app.chat?.id == row.id)
                         }
                         .buttonStyle(.plain)
+                        .chatMenu(row, app: app, look: look)
                     }
                 }
-
             }
         }
     }
@@ -187,7 +187,7 @@ internal struct PinnedStrip: View {
 
     private func cell(_ bird: PinnedBird) -> some View {
         VStack(spacing: 6) {
-            PortraitView(bird: bird.persona.bird, mood: bird.mood, height: width == .compact ? 76 : 64)
+            PortraitView(bird: bird.persona.bird, mood: bird.mood, height: width == .compact ? 54 : 48)
                 .overlay(alignment: .bottomTrailing) { badge(bird) }
             Text(bird.persona.name)
                 .ui(13, .medium, look)
@@ -215,30 +215,28 @@ internal struct SessionRowView: View {
     var selected = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            PortraitView(bird: row.bird, mood: row.mood, height: 40, still: row.mood == .idle)
+        HStack(spacing: 16) {
+            PortraitView(bird: row.bird, mood: row.mood, height: 32, still: row.mood == .idle)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(row.title).ui(16, .medium, look).foregroundStyle(look.palette.foreground).lineLimit(1)
+                    Text(row.title).ui(16, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(Clock.since(row.at)).ui(12, .regular, look)
-                        .foregroundStyle(look.palette.mute).fixedSize()
+                    Text(row.time).ui(13, .regular, look).foregroundStyle(look.palette.mute).fixedSize()
                 }
                 HStack {
-                    Text(row.last).ui(14, .regular, look)
+                    Text(row.last).ui(15, .regular, look)
                         .foregroundStyle(row.tone == .fail ? look.palette.red : look.palette.mute)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    if row.unseen > 0 {
-                        Circle().fill(look.palette.foreground).frame(width: 7, height: 7)
-                            .accessibilityLabel("Unread")
+                    if row.about.unread {
+                        Circle().fill(look.palette.lead).frame(width: 9, height: 9).accessibilityLabel("Unread")
                     }
                 }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 10)
+        .padding(.horizontal, 14).padding(.vertical, 13)
         .background(selected ? look.palette.card : .clear, in: .rect(cornerRadius: 15))
         .contentShape(.rect)
-        .padding(.horizontal, 9).padding(.vertical, 1)
+        .padding(.horizontal, 6)
     }
 }

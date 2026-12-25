@@ -29,7 +29,8 @@ public enum Fixtures {
     {
         SessionRow(
             id: "t-\(p.id)", title: p.name, last: last, tone: tone, mood: mood, bird: p.bird, persona: p.id,
-            at: ago(minutes), unseen: unseen, members: [])
+            at: ago(minutes), unseen: unseen, members: [],
+            about: ChatAbout(unread: unseen > 0, muted: false, pinned: p.chief ? nil : p.pinned, bot: p.id))
     }
 
     public static var sessions: Sessions {

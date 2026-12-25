@@ -11,16 +11,23 @@ public struct ToolLine: Equatable, Sendable, Identifiable {
     public var status: ToolStatus
 }
 
-/// One bubble of a reply.
+/// A message to react to, and what it was given.
+public struct Mark: Equatable, Sendable {
+    public var item: UInt64
+    public var given: [Reaction]
+}
+
+/// One bubble of a reply. The message's last bubble carries its mark.
 public struct ReplyPart: Equatable, Sendable, Identifiable {
     public var id: String
     public var blocks: [MarkBlock]
+    public var mark: Mark?
 }
 
 /// One row of the chat.
 public enum ChatRow: Equatable, Sendable, Identifiable {
     case day(id: UInt64, text: String)
-    case you(id: UInt64, text: String, files: [String])
+    case you(Mark, text: String, files: [String])
     case reply(id: String, [ReplyPart])
     case tools(id: UInt64, [ToolLine])
     case card(id: UInt64, CardView)
@@ -31,7 +38,7 @@ public enum ChatRow: Equatable, Sendable, Identifiable {
     public var id: String {
         switch self {
         case .day(let id, _): "d\(id)"
-        case .you(let id, _, _): "y\(id)"
+        case .you(let mark, _, _): "y\(mark.item)"
         case .reply(let id, _): id
         case .tools(let id, _): "t\(id)"
         case .card(let id, _), .folded(let id, _): "c\(id)"
@@ -55,18 +62,20 @@ public enum Timeline {
             before = item.at
             add(item, to: &rows)
         }
-        if let streaming, !streaming.isEmpty { say(streaming + "▍", as: "streaming", in: &rows) }
+        if let streaming, !streaming.isEmpty { reply(Markdown.blocks(streaming + "▍"), as: "streaming", nil, in: &rows) }
         if let failure { rows.append(.failed(failure)) }
         return rows
     }
 
     private static func add(_ item: ChatItem, to rows: inout [ChatRow]) {
+        let mark = Mark(item: item.id, given: item.reactions)
+        let id = "a\(item.id)"
         switch item.body {
-        case .you(let text, let files, _): rows.append(.you(id: item.id, text: text, files: files))
-        case .agent(let text), .card(.prose(let text), nil): say(text, as: "a\(item.id)", in: &rows)
+        case .you(let text, let files, _): rows.append(.you(mark, text: text, files: files))
+        case .agent(let text), .card(.prose(let text), nil): reply(Markdown.blocks(text), as: id, mark, in: &rows)
         case .card(.table(let title, let columns, let cells), nil):
             let table = MarkBlock.table(MarkTable(header: columns, trailing: [], rows: cells))
-            reply(Markdown.blocks(title) + [table], as: "a\(item.id)", in: &rows)
+            reply(Markdown.blocks(title) + [table], as: id, mark, in: &rows)
         case .card(_, let folded?): rows.append(.folded(id: item.id, folded))
         case .card(let card, nil): rows.append(.card(id: item.id, card))
         case .note(let text): if !text.isEmpty { rows.append(.note(id: item.id, text: text)) }
@@ -81,13 +90,10 @@ public enum Timeline {
         }
     }
 
-    private static func say(_ text: String, as id: String, in rows: inout [ChatRow]) {
-        reply(Markdown.blocks(text), as: id, in: &rows)
-    }
-
-    private static func reply(_ blocks: [MarkBlock], as id: String, in rows: inout [ChatRow]) {
-        let parts = Markdown.bubbles(blocks).enumerated().map { ReplyPart(id: "\(id)-\($0)", blocks: $1) }
+    private static func reply(_ blocks: [MarkBlock], as id: String, _ mark: Mark?, in rows: inout [ChatRow]) {
+        var parts = Markdown.bubbles(blocks).enumerated().map { ReplyPart(id: "\(id)-\($0)", blocks: $1) }
         guard !parts.isEmpty else { return }
+        parts[parts.count - 1].mark = mark
         if case .reply(let first, let said) = rows.last {
             rows[rows.count - 1] = .reply(id: first, said + parts)
         } else {

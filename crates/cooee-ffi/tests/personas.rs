@@ -5,6 +5,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Router, extract::State};
+use cooee_ffi::client::ChatMove;
 use cooee_ffi::models::ConnectorPick;
 use cooee_proto::agents::{Agent, Style, route::WhoCanMessage};
 use cooee_proto::api::codec;
@@ -98,4 +99,23 @@ async fn connector_picks_keep_their_tool_limits() {
     let sent = held.lock().unwrap().mcp.clone();
     assert_eq!(sent[0], ada().mcp[0]);
     assert_eq!(sent[1].tools, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_with_a_bot_pins_and_renames_the_bot_and_keeps_the_rest() {
+    let (url, held) = fake().await;
+    let c = client(&url, Some("tok"));
+    let bot = || Some("ada".to_owned());
+    let pin = ChatMove::Pin { on: true };
+    c.move_chat("t1".into(), bot(), pin).await.unwrap();
+    let name = "Countess".to_owned();
+    c.move_chat("t1".into(), bot(), ChatMove::Rename { name })
+        .await
+        .unwrap();
+    let want = Agent {
+        name: "Countess".into(),
+        pinned: true,
+        ..ada()
+    };
+    assert_eq!(*held.lock().unwrap(), want);
 }

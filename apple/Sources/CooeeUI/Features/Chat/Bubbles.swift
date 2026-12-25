@@ -25,6 +25,7 @@ struct YouBubble: View {
     @Environment(\.look) private var look
     let text: String
     let files: [String]
+    var mark: Mark? = nil
     var voiceNote: VoiceNoteModel? = nil
     var threadId: String = ""
     var service: ChatService? = nil
@@ -47,6 +48,7 @@ struct YouBubble: View {
                 Text(text).ui(16, .regular, look).foregroundStyle(look.palette.onBubble)
                     .textSelection(.enabled)
                     .bubble(bubble ?? look.palette.raised)
+                    .reactable(mark, mine: true)
             }
             ForEach(files.filter { $0 != voice?.0 }, id: \.self) { FileCard(name: $0) }
         }
@@ -64,6 +66,7 @@ struct ReplyBubbles: View {
             ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
                 MarkdownBlocks(blocks: part.blocks)
                     .bubble(look.palette.card, joined: index > 0, index < parts.count - 1)
+                    .reactable(part.mark)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

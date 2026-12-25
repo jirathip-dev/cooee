@@ -9,9 +9,10 @@ struct ChatRowView: View {
     var body: some View {
         switch row {
         case .day(_, let text), .note(_, let text): NoteRow(text: text)
-        case .you(_, let text, let files):
+        case .you(let mark, let text, let files):
             YouBubble(
-                text: text, files: files, voiceNote: chat.voiceNote, threadId: chat.id, service: chat.service)
+                text: text, files: files, mark: mark, voiceNote: chat.voiceNote, threadId: chat.id,
+                service: chat.service)
         case .reply(_, let parts): ReplyBubbles(parts: parts)
         case .tools(_, let lines): ToolGroupView(lines: lines)
         case .card(let id, let card): cardView(id, card)
