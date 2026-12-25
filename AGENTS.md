@@ -30,6 +30,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+GitHub also checks on Linux, where the Mac-only screens are left out, so what only they use counts as unused. On a Mac,
+run this after a change to `crates/cooee-desktop`, and put `#[cfg(target_os = "macos")]` on what it names:
+
+```bash
+RUSTC_WRAPPER= cargo-zigbuild clippy --workspace --all-targets --locked --target-dir target/linux --target x86_64-unknown-linux-gnu -- -D warnings
+```
+
 iPhone and iPad, on a Mac. The Gatekeeper check has no Swift gate, so run these yourself for a change under `apple/` or
 `crates/cooee-ffi`:
 

@@ -1,4 +1,4 @@
-use cooee_ffi::models::{LoginScreen, SignInRow, login_opening};
+use cooee_ffi::models::{LoginScreen, login_opening};
 use cooee_proto::logins::SignInStep;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub(super) struct Card {
     pub(super) problem: Option<String>,
     pub(super) lost: Option<String>,
     pub(super) busy: bool,
+    #[cfg(target_os = "macos")]
     pub(super) copied: bool,
     turn: u64,
 }
@@ -40,7 +41,8 @@ impl Card {
 
 #[derive(Debug, Default)]
 pub(crate) struct SignIns {
-    pub(super) rows: Vec<SignInRow>,
+    #[cfg(target_os = "macos")]
+    pub(super) rows: Vec<cooee_ffi::models::SignInRow>,
     pub(super) card: Option<Card>,
     #[cfg(target_os = "macos")]
     pub(super) menu: Option<super::page::AccountMenu>,
@@ -70,6 +72,7 @@ impl SignIns {
             problem: None,
             lost: None,
             busy: false,
+            #[cfg(target_os = "macos")]
             copied: false,
             turn: self.turns,
         });
@@ -80,6 +83,7 @@ impl SignIns {
         self.card.as_mut().filter(|c| c.turn == turn)
     }
 
+    #[cfg(target_os = "macos")]
     pub(super) fn turn(&self) -> Option<u64> {
         self.card.as_ref().map(|c| c.turn)
     }
