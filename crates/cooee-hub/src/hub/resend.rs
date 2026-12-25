@@ -39,8 +39,7 @@ fn last_said(items: &[Item]) -> Option<Queued> {
 }
 
 impl Hub {
-    /// Sends thread `id`'s last message again after its turn failed, its agent started again as `recipe` says when it stopped. The chat keeps its one bubble; nothing failed: nothing.
-    pub fn resend(&self, id: &str, recipe: &Recipe) -> Result<(), HubError> {
+    pub(crate) fn resend(&self, id: &str, recipe: &Recipe) -> Result<(), HubError> {
         let live = self.live(id)?;
         let q = {
             let mut l = lock(&live);
