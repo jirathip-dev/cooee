@@ -61,8 +61,11 @@ impl Hub {
                  them the next turn. Reply exactly {PASS} when you have nothing to add.\n\n{}",
                 b.me, b.others, b.prompt
             );
-            self.seat(&b.persona, (&intro, &random_id, &b.files), |r| {
-                room.clone_into(&mut r.room);
+            let first = (intro.as_str(), random_id.as_str(), b.files.as_slice());
+            let seated = self.seat(&b.persona, first, |r| room.clone_into(&mut r.room));
+            seated.map_err(|e| match e {
+                HubError::Unsure(_) => HubError::Refused(e.to_string()),
+                e => e,
             })
         };
         let started = if b.session.is_empty() {

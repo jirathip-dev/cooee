@@ -61,7 +61,7 @@ impl Hub {
                         break;
                     }
                 }
-                Streamed::Quiet => {}
+                Streamed::Quiet => h.settle_unsure(now()),
                 Streamed::Skipped(line) => {
                     cooee_core::note!("cooee: dropped a shed event: {line}");
                 }
@@ -184,6 +184,10 @@ impl Hub {
     fn apply_event(&self, live: &mut Live, event: Event) -> Vec<Change> {
         let read = |c: &cooee_core::action::Call| self.providers.action(&live.meta.agent, c);
         match event.kind {
+            shed_proto::EventKind::Turn { prompt, .. } => {
+                self.taken(live, &prompt);
+                Vec::new()
+            }
             k if !live.meta.profile.is_empty()
                 && matches!(&k, shed_proto::EventKind::ApprovalRequest { id, .. } if !id.is_empty()) =>
             {
@@ -230,6 +234,7 @@ impl Hub {
     pub fn watch(&self, now: u64) {
         self.deadlines(now);
         self.expire(now);
+        self.settle_unsure(now);
         self.send_waiting(now);
         for live in self.all() {
             let mut live = lock(&live);

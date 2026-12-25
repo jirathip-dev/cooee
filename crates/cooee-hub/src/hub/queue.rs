@@ -136,14 +136,12 @@ impl Hub {
         let what = next.as_ref().map_or_else(String::new, |q| opening(&q.text));
         let sent = self.send_next(live, next);
         let why = match &sent {
-            Err(HubError::Unsure(_)) => "may not have reached the bot".to_owned(),
             Err(HubError::Refused(why)) => {
                 format!("couldn’t be sent: {}", why.trim_end_matches('.'))
             }
             _ => return sent,
         };
-        let text = format!("“{what}” {why}. It waits in the queue: send it again or remove it.");
-        lock(live).note(self, text)?;
+        lock(live).waits(self, &what, &why)?;
         sent
     }
 
@@ -196,7 +194,10 @@ fn waits_until(live: &Live, q: &Queued) -> u64 {
 
 fn between(live: &Live) -> bool {
     let busy = ["working", "blocked", "ended", "connecting", "unconnected"];
-    !busy.contains(&live.chat.turn.state.as_str()) && !live.meta.closed && live.sending.is_empty()
+    !busy.contains(&live.chat.turn.state.as_str())
+        && !live.meta.closed
+        && live.sending.is_empty()
+        && !live.unproven()
 }
 
 fn next_up(live: &Live, now: u64) -> Option<&Queued> {
@@ -206,7 +207,7 @@ fn next_up(live: &Live, now: u64) -> Option<&Queued> {
 }
 
 pub(super) fn on_its_way(live: &Live, random_id: &str) -> Result<(), HubError> {
-    if live.sending.iter().any(|r| r == random_id) {
+    if live.sending.iter().any(|r| r == random_id) || live.unproven_id(random_id) {
         let why = "that message is still on its way".to_owned();
         return Err(HubError::Stale(why));
     }

@@ -81,14 +81,24 @@ impl Hub {
 
     pub(crate) fn summarize(&self, id: &str) -> Result<String, HubError> {
         let live = self.live(id)?;
-        let (terminal, was) = {
-            let l = lock(&live);
-            (l.meta.terminal.clone(), l.chat.turn.state.clone())
+        let (terminal, was, from_idle) = {
+            let mut l = lock(&live);
+            let from_idle = l.was_idle();
+            (
+                l.meta.terminal.clone(),
+                l.chat.turn.state.clone(),
+                from_idle,
+            )
         };
         let (tx, rx) = mpsc::channel();
         lock(&self.areas.ask.asks).insert(key(id), super::ask::Waiter::Waiting(tx));
         let got = self
-            .prompt(&terminal, &was, (ASK, std::iter::empty()))
+            .prompt(&terminal, (&was, from_idle), (ASK, std::iter::empty()))
+            .inspect_err(|e| {
+                if from_idle && matches!(e, HubError::Unsure(_)) {
+                    self.idle_again(&terminal);
+                }
+            })
             .and_then(|()| {
                 rx.recv_timeout(SUMMARY_WAIT)
                     .map_err(|_| HubError::Refused("no summary in time".to_owned()))

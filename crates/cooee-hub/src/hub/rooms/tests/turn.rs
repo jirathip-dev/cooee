@@ -223,3 +223,39 @@ fn a_group_message_that_may_have_arrived_is_not_given_again_by_itself() {
     let said = format!("{:?}", room.items);
     assert!(said.contains("may not have reached"), "{said}");
 }
+
+#[test]
+fn a_bot_whose_first_group_message_may_not_have_arrived_hears_it_next_time() {
+    let dir = scratch("room-first");
+    let you = json!({ "id": 1, "at": 1, "speaker": "owner", "kind": "you", "text": "book the red hotel", "random_id": "r" });
+    let turn = json!([{ "member": "ada", "reason": "round" }]);
+    let room = json!({ "kind": "room", "asked_at": now(), "members": [{ "persona": "ada" }], "round": turn });
+    stored(&dir, "room", &room, &[you]);
+    let server = shed_client::fake::Server::start().unwrap();
+    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    hub.set_starter(Box::new(|_, p| {
+        let recipe = Recipe {
+            profile: p.to_owned(),
+            ..Recipe::default()
+        };
+        Ok(("x".to_owned(), std::path::PathBuf::new(), recipe))
+    }));
+    server.handle(Method::Run, |w, p| {
+        let run: cooee_core::shed_proto::RunParams = serde_json::from_value(p).unwrap();
+        let name = run.name.clone().unwrap();
+        w.run(run)?;
+        let session = json!({ "id": "s" });
+        w.terminal(&name)?.session = serde_json::from_value(session).unwrap();
+        w.write(&name, "shed: ACP session ready (s)");
+        Ok(json!(w.terminal(&name)?))
+    });
+    server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "stuck"));
+    hub.take_turn("room").unwrap();
+    let tried = server.seen();
+    assert!(
+        tried.iter().any(|(m, _)| *m == Method::Send),
+        "it was tried"
+    );
+    let ada = hub.thread("room").unwrap().0.members[0].clone();
+    assert_eq!((ada.heard, ada.session.as_str()), (0, ""));
+}

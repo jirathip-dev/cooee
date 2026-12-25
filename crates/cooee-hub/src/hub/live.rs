@@ -12,7 +12,7 @@ use cooee_core::{
 use tokio::sync::broadcast;
 
 use super::glance::{Glance, glance};
-use super::{Hub, HubError, Out, now, queue::Again, rooms};
+use super::{Hub, HubError, Out, now, queue::Again, rooms, send::Proof};
 use crate::push::note;
 
 pub(super) static REV: AtomicU64 = AtomicU64::new(0);
@@ -44,6 +44,7 @@ pub(super) struct Live {
     pub(super) unloaded: Option<Glance>,
     pub(super) sending: Vec<String>,
     pub(super) again: HashMap<String, Again>,
+    pub(super) proof: Proof,
     pub(super) held: Vec<Event>,
     pub(super) doing: String,
 }
@@ -79,6 +80,7 @@ impl Live {
             unloaded: None,
             sending: Vec::new(),
             again: HashMap::new(),
+            proof: Proof::default(),
             held: Vec::new(),
             doing: String::new(),
         }
@@ -137,6 +139,7 @@ impl Live {
             || self.sent.is_some()
             || self.stopped_starting
             || !self.sending.is_empty()
+            || self.unproven()
             || !self.held.is_empty()
             || self.tx.as_ref().is_some_and(|t| t.receiver_count() > 0);
         if self.unloaded.is_some() || busy || now < self.used + IDLE {

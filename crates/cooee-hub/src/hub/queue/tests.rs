@@ -1,12 +1,12 @@
 use std::fs;
 
 use cooee_core::{
-    Body, Item,
+    Body,
     shed_proto::{ErrorCode, Method, RpcError},
 };
 use serde_json::json;
 
-use super::super::tests::{ask, event, followed, scratch, seed, state};
+use super::super::tests::{event, followed, scratch, seed, state};
 use super::super::*;
 
 fn said(hub: &Hub) -> Vec<String> {
@@ -163,6 +163,8 @@ fn a_held_message_holds_only_itself_until_the_owner_acts_on_it() {
     server.answer(Method::Send, json!({}));
     hub.unqueue("t", "q2", false).unwrap();
     hub.watch(now() + 1_000);
+    assert_eq!(sends(&server), 1, "the bot may be answering the first one");
+    hub.watch(now() + 6_000);
     assert_eq!(
         (said(&hub), queued(&hub)),
         (vec!["next".into()], vec!["pay".into()])
@@ -184,11 +186,11 @@ fn sending_a_later_message_now_leaves_the_earlier_ones_moving() {
     hub.queue("t", "second", "q2", &[], None).unwrap();
     server.fail(Method::Send, stuck());
     assert!(hub.unqueue("t", "q2", true).is_err());
-    let notes = format!("{:?}", hub.slice("t", None, 50, 0).unwrap().items);
-    assert!(notes.contains("“second” may not have reached"), "{notes}");
     server.answer(Method::Send, json!({}));
     hub.apply(event("t", 2, state("error", None)));
-    hub.watch(now() + 1_000);
+    hub.watch(now() + 6_000);
+    let notes = format!("{:?}", hub.slice("t", None, 50, 0).unwrap().items);
+    assert!(notes.contains("“second” may not have reached"), "{notes}");
     assert_eq!(
         (said(&hub), queued(&hub)),
         (vec!["first".into()], vec!["second".into()])
@@ -218,23 +220,4 @@ fn a_message_on_its_way_is_refused_a_second_time_and_never_listed() {
     assert_eq!(listed, 0, "a failed first send never looks queued");
 }
 
-#[test]
-fn an_agent_that_answers_an_unsure_send_did_get_it_and_keeps_its_question() {
-    let dir = scratch("queue-answered");
-    seed(&dir, "t", "");
-    let (hub, server) = followed("cooee-t", &dir);
-    server.fail(Method::Send, stuck());
-    let live = hub.live("t").unwrap();
-    lock(&live).held.push(event(
-        "t",
-        1,
-        ask("a1".into(), "Pay?".into(), Vec::new(), None),
-    ));
-    hub.send("t", "pay", "q1", &[], None).unwrap();
-    assert_eq!(said(&hub), ["pay"]);
-    let items = hub.slice("t", None, 50, 0).unwrap().items;
-    assert!(items.iter().any(Item::waits), "{items:?}");
-    let told = server.seen();
-    let told = told.iter().rfind(|(m, _)| *m == Method::State);
-    assert_ne!(told.unwrap().1["state"], "done");
-}
+mod unsure;

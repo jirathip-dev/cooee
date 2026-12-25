@@ -2,10 +2,15 @@ use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
 use cooee_core::{
     Body, Calls as _, Change, Item, Queued, ShedError,
-    shed_proto::{ErrorCode, EventKind, Reported},
+    shed_proto::{ErrorCode, Reported},
 };
 
-use crate::hub::{Hub, HubError, live::Live, lock, now, refused};
+use super::unsure::Unsure;
+use crate::hub::{
+    Hub, HubError,
+    live::{After, Live},
+    lock, now, refused,
+};
 
 impl Hub {
     pub(in crate::hub) fn deliver(
@@ -28,67 +33,79 @@ impl Hub {
             } else {
                 crate::hub::ask::OWNER_NOTE
             };
-            let prompt = self.compose(&l, &q, before);
+            let prompt = self.compose(&l, &q, before).trim().to_owned();
+            let from_idle = l.was_idle();
+            l.proof.unsure.retain(|u| u.q.random_id != q.random_id);
             (
                 l.meta.terminal.clone(),
-                l.chat.turn.state.clone(),
+                (l.chat.turn.state.clone(), from_idle),
                 handover,
                 prompt,
                 self.files.join(&l.meta.id),
             )
         };
         let files = q.files.iter().map(|f| dir.join(f));
-        let sent = self.prompt(&terminal, &was, (prompt.trim(), files));
-        let idle = !matches!(was.as_str(), "working" | "blocked");
+        let sent = self.prompt(&terminal, (&was.0, was.1), (&prompt, files));
         let mut l = lock(live);
-        let sent = self.judged(&mut l, &q.random_id, sent, idle);
-        let settle = idle && sent.is_err();
-        let stored = sent.and_then(|()| self.store_sent(&mut l, q, start, &handover));
+        self.judged(&mut l, &q.random_id, &sent);
+        let id = q.random_id.clone();
+        let stored = match sent {
+            Ok(()) => {
+                l.proof.untaken = false;
+                self.store_sent(&mut l, q, start, &handover)
+            }
+            Err(e) => {
+                if matches!(e, HubError::Unsure(_)) {
+                    l.proof.unsure.push(Unsure {
+                        q,
+                        prompt,
+                        handover,
+                        start,
+                        at: now(),
+                        told: false,
+                    });
+                }
+                Err(e)
+            }
+        };
+        let after = self.let_go(&mut l);
+        let proven = Self::sent(&l, &id);
+        drop(l);
+        for a in after {
+            self.after(live, a);
+        }
+        match proven {
+            Some(item) if matches!(stored, Err(HubError::Unsure(_))) => Ok(item),
+            _ => stored,
+        }
+    }
+
+    fn let_go(&self, l: &mut Live) -> Vec<Option<After>> {
         let held = if l.sending.is_empty() {
             std::mem::take(&mut l.held)
         } else {
             Vec::new()
         };
-        let after: Vec<_> = held.into_iter().map(|e| self.applied(&mut l, e)).collect();
-        drop(l);
-        for a in after {
-            self.after(live, a);
-        }
-        if settle {
-            self.idle_again(&terminal);
-        }
-        stored
+        held.into_iter().map(|e| self.applied(l, e)).collect()
     }
 
-    fn judged(
-        &self,
-        l: &mut Live,
-        random_id: &str,
-        sent: Result<(), HubError>,
-        idle: bool,
-    ) -> Result<(), HubError> {
+    fn judged(&self, l: &mut Live, random_id: &str, sent: &Result<(), HubError>) {
         l.sending.retain(|r| r != random_id);
-        let answered = idle && l.held.iter().any(|e| from_agent(&e.kind));
-        let sent = match sent {
-            Err(HubError::Unsure(_)) if answered => Ok(()),
-            sent => sent,
-        };
-        let mismatch = match &sent {
+        let mismatch = match sent {
             Ok(()) => self.shed_seen(None),
             Err(HubError::Shed(e) | HubError::Unsure(e)) => self.shed_seen(Some(e)),
             Err(_) => false,
         };
-        if let (true, Err(e)) = (mismatch, &sent)
+        if let (true, Err(e)) = (mismatch, sent)
             && let Err(e) = l.note(self, e.to_string())
         {
             cooee_core::note!("cooee: {e}");
         }
         let queued = l.meta.queue.iter().any(|q| q.random_id == random_id);
-        if let (true, Err(e)) = (queued, &sent) {
+        if let (true, Err(e)) = (queued, sent) {
             let again = l.again.entry(random_id.to_owned()).or_default();
             again.failed(now(), e);
         }
-        sent
     }
 
     pub(in crate::hub) fn store_sent(
@@ -130,7 +147,7 @@ impl Hub {
     pub(in crate::hub) fn prompt(
         &self,
         terminal: &str,
-        was: &str,
+        (was, from_idle): (&str, bool),
         (prompt, files): (&str, impl Iterator<Item = PathBuf>),
     ) -> Result<(), HubError> {
         let got = (was == "ended").then(|| self.shed.get(terminal));
@@ -163,27 +180,20 @@ impl Hub {
         }
         let working = self.shed.working(terminal).map_err(HubError::from);
         let given = || self.shed.give(terminal, prompt, attachments);
-        working.and_then(|()| given().map_err(unsure))
+        let given = working.and_then(|()| given().map_err(unsure));
+        if from_idle && matches!(given, Err(HubError::Shed(_))) {
+            self.idle_again(terminal);
+        }
+        given
     }
 
-    fn idle_again(&self, terminal: &str) {
+    pub(in crate::hub) fn idle_again(&self, terminal: &str) {
         let idle = Reported {
             state: "done".to_owned(),
             ..Reported::default()
         };
         self.shed.state(terminal, &idle).ok();
     }
-}
-
-fn from_agent(kind: &EventKind) -> bool {
-    matches!(
-        kind,
-        EventKind::Text { .. }
-            | EventKind::ToolCall { .. }
-            | EventKind::Plan { .. }
-            | EventKind::ApprovalRequest { .. }
-            | EventKind::Reply { .. }
-    )
 }
 
 fn unsure(e: ShedError) -> HubError {

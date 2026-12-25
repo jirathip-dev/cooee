@@ -121,8 +121,17 @@ impl Chat {
             .map(|i| i.id)
     }
 
+    fn lane<'a>(&self, state: &'a str) -> &'a str {
+        let over = matches!(self.items.last().map(|i| &i.body), Some(Body::Agent { .. }));
+        if state == "running" && over {
+            "done"
+        } else {
+            state
+        }
+    }
+
     pub(super) fn state(&mut self, state: &str, note: Option<String>) -> Change {
-        self.turn.report(state, note);
+        self.turn.report(self.lane(state), note);
         Change::State(self.turn.clone())
     }
 
@@ -162,6 +171,7 @@ impl Chat {
 
     /// Takes the state shed says the agent is in, and closes its questions when its turn is over.
     pub fn reported(&mut self, state: &str, note: Option<String>) -> Vec<Change> {
+        let state = self.lane(state);
         self.turn.report(state, note);
         if matches!(state, "done" | "error") {
             self.moved_on(0)
@@ -237,5 +247,23 @@ mod tests {
         };
         let chat = Chat::from_versions((0..5).map(|i| you(&format!("v{i}"))).collect());
         assert_eq!(chat.items, [you("v4")]);
+    }
+
+    #[test]
+    fn a_tool_call_keeps_the_turn_going_and_a_program_left_behind_does_not() {
+        let mut chat = Chat::default();
+        let mut lane = |s: &str| {
+            chat.reported(s, None);
+            chat.turn.state.clone()
+        };
+        let shown = ["running", "waiting-approval", "rate-limited", "hibernated"].map(&mut lane);
+        assert_eq!(shown, ["working", "blocked", "limited", "done"]);
+        let reply = Body::Agent {
+            text: "the server is up".to_owned(),
+            stop_reason: "end_turn".to_owned(),
+        };
+        chat.push(1, 1, reply);
+        chat.reported("running", None);
+        assert_eq!(chat.turn.state, "done");
     }
 }

@@ -5,6 +5,9 @@ use cooee_core::{Body, Item, Kind, Queued, Via, agents};
 use super::{Hub, HubError, live::Live, lock, now, refused};
 
 mod deliver;
+mod unsure;
+
+pub(super) use unsure::Proof;
 
 /// A file sent with a message: its name on the phone and its bytes.
 pub struct Upload {

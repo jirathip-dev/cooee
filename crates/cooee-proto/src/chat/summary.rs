@@ -30,12 +30,14 @@ pub struct Turn {
 }
 
 impl Turn {
-    /// Takes shed's reported `state` and its `note`, shed's `rate-limited` as the neutral `limited`.
+    /// Takes shed's reported `state` and its `note`, with a session's own states as the neutral ones.
     pub fn report(&mut self, state: &str, note: Option<String>) {
-        let state = if state == "rate-limited" {
-            "limited"
-        } else {
-            state
+        let (state, note) = match state {
+            "rate-limited" => ("limited", note),
+            "waiting-approval" => ("blocked", note),
+            "running" => ("working", None),
+            "hibernated" => ("done", None),
+            state => (state, note),
         };
         state.clone_into(&mut self.state);
         self.note = note;
