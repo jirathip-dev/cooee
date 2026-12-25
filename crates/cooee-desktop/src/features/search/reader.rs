@@ -49,7 +49,7 @@ impl Desk {
     pub(crate) fn leave_hit(&mut self, cx: &mut Context<Self>) {
         self.search.visit = None;
         self.search.revision = self.search.revision.wrapping_add(1);
-        self.resume_live(cx);
+        self.read_open(cx);
         cx.notify();
     }
 

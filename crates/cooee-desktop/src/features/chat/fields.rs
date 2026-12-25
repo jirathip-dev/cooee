@@ -12,6 +12,11 @@ use serde_json::{Map, Value};
 use crate::app::Desk;
 use crate::shared::link::segment;
 use crate::shared::style::{MONO, color};
+use crate::shared::typing::dots;
+
+const RENAME: &str = "rename";
+const TITLE: &str = "title";
+const PAUSE_MS: u64 = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Field {
@@ -30,11 +35,11 @@ impl Field {
     }
 
     pub(crate) fn rename(thread: &str) -> Self {
-        Self::of(thread, 0, "rename")
+        Self::of(thread, 0, RENAME)
     }
 
     pub(crate) fn title(thread: &str) -> Self {
-        Self::of(thread, 0, "title")
+        Self::of(thread, 0, TITLE)
     }
 }
 
@@ -42,6 +47,7 @@ impl Field {
 pub(crate) struct Fields {
     pub(crate) typed: HashMap<Field, String>,
     pub(crate) active: Option<Field>,
+    lost: Option<u64>,
 }
 
 impl Fields {
@@ -55,6 +61,24 @@ impl Fields {
         if self.active.as_ref().is_some_and(of) {
             self.active = None;
         }
+    }
+
+    pub(crate) fn leave_title(&mut self) {
+        self.active = self.active.take().filter(|f| f.name != TITLE);
+    }
+
+    pub(super) fn settle(&mut self, now_ms: u64, waits: impl FnOnce(&Field) -> bool) {
+        let gone = |f: &Field| ![RENAME, TITLE].contains(&f.name.as_str()) && !waits(f);
+        if self.active.as_ref().is_some_and(gone) {
+            self.active = None;
+            self.lost = Some(now_ms);
+        }
+    }
+
+    pub(super) fn still_typing(&mut self, now_ms: u64) -> bool {
+        let typing = |at: &u64| now_ms.saturating_sub(*at) < PAUSE_MS;
+        self.lost = self.lost.filter(typing).map(|_| now_ms);
+        self.lost.is_some()
     }
 
     pub(super) fn values(&self, thread: &str, item: u64, form: &Form) -> Answer {
@@ -84,7 +108,7 @@ impl Desk {
         let focused = self.chat.fields.active.as_ref() == Some(&field);
         let typed = self.chat.fields.typed(&field);
         let shown = if secret {
-            "•".repeat(typed.chars().count())
+            dots(typed)
         } else {
             typed.to_owned()
         };
@@ -211,6 +235,27 @@ mod tests {
             Value::Object(values),
             json!({ "when": "9am", "bag": false })
         );
+    }
+
+    #[test]
+    fn a_card_answered_elsewhere_stops_taking_keys_and_none_reach_the_message() {
+        let card = Field::of("t", 4, "");
+        let mut fields = Fields {
+            active: Some(card.clone()),
+            ..Fields::default()
+        };
+        fields.settle(0, |_| true);
+        assert!(fields.active.is_some() && !fields.still_typing(1));
+        fields.settle(0, |_| false);
+        assert!(fields.active.is_none() && fields.still_typing(1900) && fields.still_typing(3800));
+        assert!(!fields.still_typing(5800) && !fields.still_typing(5801));
+        fields.active = Some(Field::rename("t"));
+        fields.settle(0, |_| false);
+        fields.leave_title();
+        assert!(fields.active.take().is_some());
+        fields.active = Some(Field::title("t"));
+        fields.leave_title();
+        assert_eq!(fields.active, None);
     }
 
     #[test]

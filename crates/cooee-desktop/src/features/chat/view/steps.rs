@@ -8,18 +8,22 @@ use crate::features::chat::state::{Row, ToolStatus};
 use crate::shared::icons::icon;
 use crate::shared::style::color;
 
+fn numbers(group: &[Row]) -> impl Iterator<Item = u64> {
+    group.iter().filter_map(|r| match r {
+        Row::Tool { item, .. } => Some(*item),
+        _ => None,
+    })
+}
+
+const fn failed(row: &Row) -> bool {
+    matches!(row, Row::Tool { status, .. } if matches!(status, ToolStatus::Failed))
+}
+
 impl Desk {
     pub(super) fn steps(&self, i: usize, group: &[Row], cx: &mut Context<Self>) -> AnyElement {
-        let open = self.portrait.tools == Some(i);
-        let failed = group.iter().any(|r| {
-            matches!(
-                r,
-                Row::Tool {
-                    status: ToolStatus::Failed,
-                    ..
-                }
-            )
-        });
+        let first = numbers(group).next();
+        let open = numbers(group).any(|id| self.portrait.tools == Some(id));
+        let failed = group.iter().any(failed);
         let title = format!(
             "{} step{}{}",
             group.len(),
@@ -52,7 +56,7 @@ impl Desk {
             ))
             .child(title)
             .on_click(cx.listener(move |desk, _, _, cx| {
-                desk.portrait.tools = (!open).then_some(i);
+                desk.portrait.tools = first.filter(|_| !open);
                 cx.notify();
             }));
         div()
@@ -66,6 +70,7 @@ impl Desk {
                     verb,
                     subject,
                     status,
+                    ..
                 } => Some(self.tool(verb, subject, *status)),
                 _ => None,
             }))
@@ -143,5 +148,25 @@ impl Desk {
             .child(div().min_w_0().flex_1().truncate().child(text.to_owned()))
             .child(actions.flex_none())
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_open_group_of_steps_is_found_by_any_of_its_steps() {
+        let step = |item| Row::Tool {
+            item,
+            verb: "run".into(),
+            subject: String::new(),
+            status: ToolStatus::Failed,
+        };
+        let opened = numbers(&[step(4), step(5)]).next();
+        let longer = [step(2), step(3), step(4), step(5), step(6)];
+        assert!(numbers(&longer).any(|id| Some(id) == opened));
+        assert!(!numbers(&[step(7)]).any(|id| Some(id) == opened));
+        assert!(failed(&step(1)) && !failed(&Row::Note(String::new())));
     }
 }

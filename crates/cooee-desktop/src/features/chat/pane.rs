@@ -11,10 +11,19 @@ pub(crate) struct ChatPane {
     pub(crate) open: Option<Chat>,
     pub(crate) new: Option<String>,
     pub(crate) loading_older: bool,
+    pub(crate) reload: Reload,
     pub(crate) scroll: ScrollHandle,
     pub(crate) composer: ComposerPane,
     pub(crate) fields: Fields,
     pub(crate) reacting: Reacting,
+}
+
+#[derive(Default, PartialEq, Eq)]
+pub(crate) enum Reload {
+    #[default]
+    Settled,
+    Asked,
+    Failed(String),
 }
 
 #[derive(Default)]

@@ -49,6 +49,7 @@ impl Desk {
 
     pub(crate) fn show_settings(&mut self, page: &'static Page, cx: &mut Context<Self>) {
         self.dismiss_search(cx);
+        self.chat.close_menus();
         self.error = None;
         self.settings = SettingsState { open: true, page };
         (page.load)(self, cx);
@@ -56,10 +57,12 @@ impl Desk {
     }
 
     pub(crate) fn settings_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
-        if !self.settings.open || event.keystroke.modifiers.platform {
+        let k = &event.keystroke;
+        let search = k.modifiers.platform && matches!(k.key.as_str(), "k" | "f");
+        if !self.settings.open || search {
             return false;
         }
-        if event.keystroke.key == "escape" {
+        if k.key == "escape" {
             self.toggle_settings(cx);
         }
         true

@@ -96,6 +96,17 @@ impl Chat {
         }
     }
 
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn waits_on(&self, at: (&str, u64), clock: Clock) -> bool {
+        self.rows(clock).iter().any(|row| {
+            let Row::Card { thread, item, card } = row else {
+                return false;
+            };
+            let asked = card.ask().map_or(*item, |ask| ask.item);
+            thread == at.0 && (*item == at.1 || asked == at.1)
+        })
+    }
+
     #[cfg(target_os = "macos")]
     pub(crate) fn last_reply(&self) -> Option<u64> {
         self.items.iter().rev().find_map(|item| match &item.body {
@@ -189,6 +200,32 @@ impl Chat {
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn retry_read_mark(&mut self) {
         self.read_sent = self.read_confirmed;
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn newest(&self) -> Option<u64> {
+        self.items.last().map(|i| i.id)
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn refresh(&mut self, slice: Slice) {
+        let names = (self.title.as_str(), self.name.as_str());
+        let fresh = Self::new(&self.thread, names, self.bird, slice);
+        let old = std::mem::replace(self, fresh);
+        self.read_sent = old.read_sent;
+        self.read_confirmed = old.read_confirmed;
+        self.unsent = old.unsent;
+        self.unsent.retain(|(id, _)| {
+            let arrived =
+                |i: &Item| matches!(&i.body, Body::You { random_id, .. } if random_id == id);
+            !self.items.iter().any(arrived) && !self.queue.iter().any(|q| &q.random_id == id)
+        });
+        let ends = old.items.last().map(|i| i.id).zip(self.oldest_id());
+        if let Some((_, first)) = ends.filter(|(last, first)| last >= first) {
+            self.skipped_before = old.skipped_before;
+            let older = old.items.into_iter().take_while(|i| i.id < first);
+            self.items.splice(0..0, older);
+        }
     }
 
     /// How the header bird acts: speaking while the reply streams, working while a tool runs, thinking otherwise while the turn works, asking while it needs you.

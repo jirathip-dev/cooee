@@ -237,7 +237,7 @@ impl Desk {
             .id("group-close")
             .aria_label("Close panel")
             .on_click(cx.listener(|desk, _, _, cx| {
-                desk.portrait.profile = false;
+                desk.close_panel();
                 cx.notify();
             }));
         let name = if self.chat.fields.active.as_ref() == Some(&title) {

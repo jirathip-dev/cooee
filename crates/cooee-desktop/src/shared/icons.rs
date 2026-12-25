@@ -4,7 +4,7 @@ use gpui::{AssetSource, SharedString, Styled, Svg, px, svg};
 
 use crate::shared::style::color;
 
-const ICONS: [(&str, &str); 25] = [
+static ICONS: &[(&str, &str)] = &[
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
     (
         "gear",

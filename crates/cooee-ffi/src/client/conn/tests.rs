@@ -105,6 +105,10 @@ async fn an_answer_past_the_cap_is_refused_with_or_without_a_length_and_a_refusa
             }),
         )
         .route(
+            "/api/v1/long-message",
+            axum::routing::get(|| async { vec![b'x'; 3 << 20] }),
+        )
+        .route(
             "/api/v1/fits",
             axum::routing::get(|| async { vec![b'x'; 1024] }),
         )
@@ -122,6 +126,7 @@ async fn an_answer_past_the_cap_is_refused_with_or_without_a_length_and_a_refusa
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
     let mut conn = Conn::new(&Server { url, token: None }, "Mac".into(), 0).unwrap();
+    assert_eq!(conn.get("/long-message").await.unwrap().body.len(), 3 << 20);
     conn.max_body = 1024;
     for path in ["/sized", "/chunked"] {
         assert!(

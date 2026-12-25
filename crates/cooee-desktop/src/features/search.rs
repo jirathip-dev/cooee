@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::app::Desk;
-use crate::features::chat::draft::Composer;
+use crate::features::chat::draft::{AttachedFile, Composer};
 use crate::features::chat::view::found::Found;
 use crate::features::home::state::Row;
 use cooee_ffi::client::search::{HistoryLine, MessageHit, chat_name_matches};
@@ -32,7 +32,7 @@ enum Mode {
 }
 
 #[derive(Default, PartialEq, Eq, Hash)]
-enum Draft {
+pub(crate) enum Draft {
     #[default]
     Unassigned,
     New(String),
@@ -49,7 +49,6 @@ pub(crate) struct Search {
     changed: Option<Instant>,
     hits: Vec<MessageHit>,
     pub(crate) visit: Option<Visit>,
-    pub(crate) reload: bool,
     index: usize,
     drafts: HashMap<Draft, Composer>,
     draft_owner: Draft,
@@ -151,6 +150,20 @@ impl Search {
             self.drafts.insert(from, previous);
         }
     }
+
+    fn give_back(
+        &mut self,
+        editor: &mut Composer,
+        to: Draft,
+        text: &str,
+        files: Vec<AttachedFile>,
+    ) {
+        if self.draft_owner == to {
+            editor.give_back(text, files);
+        } else {
+            self.drafts.entry(to).or_default().give_back(text, files);
+        }
+    }
 }
 
 impl Desk {
@@ -183,7 +196,11 @@ impl Desk {
 
     pub(crate) fn leave_search(&mut self) {
         self.search.close();
-        self.search.reload = false;
+    }
+
+    pub(crate) fn give_back(&mut self, to: Draft, text: &str, files: Vec<AttachedFile>) {
+        let editor = &mut self.chat.composer.draft;
+        self.search.give_back(editor, to, text, files);
     }
 
     pub(crate) fn compose_new(&mut self, persona: Option<&str>) {
@@ -215,15 +232,7 @@ impl Desk {
 
     pub(crate) fn dismiss_search(&mut self, cx: &mut Context<Self>) {
         self.search.close();
-        self.resume_live(cx);
-    }
-
-    fn resume_live(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.search.reload)
-            && let Some(chat) = &self.chat.open
-        {
-            self.open(chat.thread.clone(), cx);
-        }
+        self.read_open(cx);
     }
 
     fn reveal_search(&mut self, scope: Option<String>, cx: &mut Context<Self>) {

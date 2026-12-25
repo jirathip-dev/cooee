@@ -15,7 +15,7 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 
 pub(crate) const MIN_RETRY: Duration = Duration::from_millis(100);
 
-pub(crate) const MAX_BODY: usize = 1 << 20;
+pub(crate) const MAX_BODY: usize = 32 << 20;
 
 const TYPED_REFUSALS: [u16; 3] = [403, 410, 429];
 

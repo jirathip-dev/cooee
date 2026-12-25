@@ -1,5 +1,5 @@
 use cooee_ffi::models::PersonaPanelData;
-use gpui::Div;
+use gpui::{Context, Div};
 
 use crate::app::Desk;
 use crate::shared::card::line;
@@ -13,7 +13,7 @@ fn count(notes: usize) -> String {
 }
 
 impl Desk {
-    pub(crate) fn memory_line(&self, panel: &PersonaPanelData) -> Div {
+    pub(crate) fn memory_line(&self, panel: &PersonaPanelData, _: &mut Context<Self>) -> Div {
         line(
             Some("book"),
             "Memory",

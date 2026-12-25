@@ -4,6 +4,7 @@ use serde::de::IgnoredAny;
 
 use crate::app::Desk;
 use crate::features::chat::draft::AttachedFile;
+use crate::features::search::Draft;
 use crate::shared::link::{random_id, segment};
 
 impl Desk {
@@ -22,6 +23,7 @@ impl Desk {
             .collect();
         chat.sending(&rid, &text);
         let thread = chat.thread.clone();
+        let (failed, unsent) = (thread.clone(), (rid.clone(), text.clone()));
         let route = if chat.queues() && !group {
             "queue"
         } else {
@@ -35,7 +37,7 @@ impl Desk {
             via: None,
         };
         self.chat.scroll.scroll_to_bottom();
-        self.call(
+        self.call_handled(
             cx,
             async move |c| c.post_typed::<_, IgnoredAny>(&path, message).await,
             move |desk, _, _| {
@@ -44,6 +46,14 @@ impl Desk {
                 {
                     chat.sent(&rid);
                 }
+            },
+            move |desk, e, _| {
+                let (rid, text) = unsent;
+                if let Some(chat) = desk.chat.showing(&failed) {
+                    chat.sent(&rid);
+                }
+                desk.give_back(Draft::Thread(failed), &text, files);
+                desk.error = Some(format!("Your message wasn’t sent. {e}"));
             },
         );
     }
@@ -66,7 +76,7 @@ impl Desk {
             .iter()
             .map(|f| File::from_bytes(f.name.clone(), &f.data))
             .collect();
-        let restore_text = text.clone();
+        let (to, unsent) = (Draft::New(persona.clone()), text.clone());
         let ticket = self.guard.open_ticket();
         let start = Start {
             agent,
@@ -91,13 +101,8 @@ impl Desk {
                 }
             },
             move |desk, e, _| {
-                if desk.guard.is_current_open(ticket) {
-                    desk.chat
-                        .composer
-                        .draft
-                        .restore_if_empty(&restore_text, files);
-                }
-                desk.error = Some(e.to_string());
+                desk.give_back(to, &unsent, files);
+                desk.error = Some(format!("Your message wasn’t sent. {e}"));
             },
         );
     }

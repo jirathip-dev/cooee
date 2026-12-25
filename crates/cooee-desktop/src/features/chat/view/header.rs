@@ -43,7 +43,9 @@ impl Desk {
             .aria_label(format!("About {name}"))
             .on_click(cx.listener(|desk, _, _, cx| {
                 if desk.chat.open.is_some() {
-                    desk.portrait.profile = !desk.portrait.profile;
+                    let shown = desk.portrait.profile;
+                    desk.close_panel();
+                    desk.portrait.profile = !shown;
                     desk.files.open = None;
                     cx.notify();
                 }

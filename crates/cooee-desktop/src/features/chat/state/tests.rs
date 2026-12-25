@@ -49,6 +49,8 @@ fn approval(id: u64, title: &str) -> serde_json::Value {
                     {"id": "deny", "name": "Deny", "kind": "reject_once"}]})
 }
 
+mod refresh;
+
 #[test]
 fn a_slice_reads_as_the_designs_rows() {
     let items = json!([you(1, 0, "Summarise"), tool(2, "search", "sec.gov 10-Q", "completed"),
@@ -70,6 +72,7 @@ fn a_slice_reads_as_the_designs_rows() {
     assert_eq!(
         rows[2],
         Row::Tool {
+            item: 2,
             verb: "search".into(),
             subject: "sec.gov 10-Q".into(),
             status: ToolStatus::Done
@@ -148,6 +151,7 @@ fn an_item_changes_in_place_and_a_running_tool_works() {
         .count();
     assert_eq!(tools, 1);
     assert!(c.rows(NOW).contains(&Row::Tool {
+        item: 2,
         verb: "run".into(),
         subject: "cargo test".into(),
         status: ToolStatus::Failed

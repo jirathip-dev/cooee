@@ -94,6 +94,12 @@ fn new_chat_drafts_and_files_are_isolated_by_persona_and_thread() {
     state.switch(&mut editor, Draft::New("a".into()));
     assert_eq!(editor.text(), "Only for A");
     assert_eq!(editor.files()[0].name, "a.txt");
+    state.give_back(&mut editor, Draft::Thread("b".into()), "failed", Vec::new());
+    assert_eq!(editor.text(), "Only for A");
+    state.switch(&mut editor, Draft::Thread("b".into()));
+    assert_eq!(editor.text(), "failed");
+    state.give_back(&mut editor, Draft::Thread("b".into()), "first", Vec::new());
+    assert_eq!(editor.text(), "first\nfailed");
 }
 
 #[test]

@@ -29,7 +29,7 @@ pub(crate) struct Opening {
 pub(crate) struct Portrait {
     pub opening: Option<Opening>,
     pub profile: bool,
-    pub tools: Option<usize>,
+    pub tools: Option<u64>,
     pressed: Option<(Instant, Point<Pixels>)>,
     petting: bool,
     turn: Turn,
@@ -95,6 +95,11 @@ impl Desk {
         self.groups.leave();
         self.chat.open = None;
         self.error = None;
+    }
+
+    pub(crate) fn close_panel(&mut self) {
+        self.portrait.profile = false;
+        self.chat.fields.leave_title();
     }
 
     pub(crate) fn update_portrait(&mut self) {

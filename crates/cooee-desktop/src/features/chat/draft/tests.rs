@@ -57,10 +57,11 @@ fn submitting_from_pick_a_chat_keeps_draft_and_files_intact() {
         })
     );
     assert_eq!((c.text(), c.files()), ("", [].as_slice()));
-    c.restore_if_empty("don't lose this", vec![file]);
+    c.give_back("don't lose this", vec![file]);
     assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
-    c.restore_if_empty("ignored", Vec::new());
-    assert_eq!(c.text(), "don't lose this");
+    c.give_back("sent first", Vec::new());
+    assert_eq!(c.text(), "sent first\ndon't lose this");
+    assert_eq!(c.files().len(), 1);
 }
 
 #[test]

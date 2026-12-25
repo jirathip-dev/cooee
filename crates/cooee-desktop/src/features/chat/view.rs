@@ -11,7 +11,9 @@ use gpui::{
 };
 
 use crate::app::Desk;
+use crate::features::chat::pane::Reload;
 use crate::features::chat::state::{Chat, Row};
+use crate::shared::card::link;
 use crate::shared::style::{color, floating};
 
 fn column() -> Div {
@@ -42,6 +44,7 @@ impl Desk {
             .pb(px(18.))
             .children(self.status_line(cx))
             .children(self.error_line())
+            .children(self.reload_line(cx))
             .child(self.composer_view(cx));
         let Some(chat) = &self.chat.open else {
             return pane
@@ -167,6 +170,29 @@ impl Desk {
             .child(label)
             .on_click(cx.listener(|desk, _, _, cx| desk.load_older(cx)))
             .into_any_element()
+    }
+
+    fn reload_line(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let Reload::Failed(problem) = &self.chat.reload else {
+            return None;
+        };
+        let again = link("reload-chat", "Try again", self.palette)
+            .flex_none()
+            .on_click(cx.listener(|desk, _, _, cx| {
+                desk.reload_chat(cx);
+                cx.notify();
+            }));
+        let said = div().min_w_0().text_color(color(self.palette.red));
+        let said = said.child(format!("New messages aren’t showing. {problem}"));
+        Some(
+            div()
+                .flex()
+                .gap(px(10.))
+                .pb(px(10.))
+                .text_size(px(13.))
+                .child(said)
+                .child(again),
+        )
     }
 
     pub(crate) fn error_line(&self) -> Option<AnyElement> {

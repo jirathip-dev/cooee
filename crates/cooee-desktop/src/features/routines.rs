@@ -16,7 +16,7 @@ impl Desk {
         };
         routine.on = !routine.on;
         let (id, paused) = (routine.id.clone(), !routine.on);
-        self.change_bot(cx, async move |c, _| c.set_routine_paused(id, paused).await);
+        self.change_shown(cx, async move |c, _| c.set_routine_paused(id, paused).await);
     }
 
     pub(crate) fn routines_section(&self, panel: &PersonaPanelData, cx: &mut Context<Self>) -> Div {

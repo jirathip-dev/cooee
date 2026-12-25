@@ -54,17 +54,22 @@ folder, say so in the PR.
 
 | To add | Mac | iPhone and iPad |
 | --- | --- | --- |
-| A part of the bot panel | A `<name>_section` that takes the panel's data, listed in `features/bot/panel.rs` | A `<Name>Section` view with its own sheet, listed in `Features/Bot/PersonaPanelView.swift` |
-| A call the panel makes | `Desk::change_bot`: it reloads the panel after, and shows a failure in it | `PersonaPanelModel+<Name>.swift` in the feature's folder |
+| A part of the bot panel | A `<name>_section` that takes the panel's data, listed in `features/bot/panel.rs`. A single line goes in `OWN` there | A `<Name>Section` view with its own sheet, listed in `Features/Bot/PersonaPanelView.swift` |
+| A call about a bot | In the panel, `Desk::change_shown`: it reloads the panel after, and shows a failure in it. From a sheet or a page, `Desk::change_bot` with the bot's id: it reloads the panel if it shows that bot, and gives you the answer or the failure | `PersonaPanelModel+<Name>.swift` in the feature's folder |
 | A Settings page | A `static PAGE: Page` in the feature, listed in `PAGES` in `features/settings.rs` | A `<Name>Page` view, a case in `SettingsSection.swift` and a line in `SettingsView.swift` |
-| A sheet | A type that implements `app::sheet::Sheet`, opened with `Desk::open_sheet`. `features/groups/create.rs` is the example | `.sheet` on the view that opens it |
+| A sheet | A type that implements `app::sheet::Sheet`, opened with `Desk::open_sheet`. `features/groups/create.rs` is the example. `text` is the field that takes the keys and `next` moves on at Tab. Return `true` from `lines` for text of several lines: Enter adds a line and Command-Enter submits. Show a secret with `typing::dots` | `.sheet` on the view that opens it |
 | State from the server | A type in the feature, with one field in `app/parts.rs`. Leaving a server clears it | A model in the feature, held by `SettingsModel` or `AppModel` |
 | Cards, rows, small buttons, choices | `shared/card.rs` | `Shared/Controls/` |
 
 On the Mac, `Desk::call` shows a failure in the window's error line; `Desk::call_handled` lets the feature handle it. An
 answer from a server the owner has left is dropped.
 
-State and rules that need no window go in a file without GPUI or SwiftUI, so their tests run anywhere.
+State and rules that need no window go in a file without GPUI or SwiftUI, so their tests run anywhere. A file that uses
+GPUI is built only on macOS, and so are its tests: run them on a Mac.
+
+On the Mac every key goes through `Desk::key` in `features/chat/composer.rs`, first to the sheet, then to the field in
+`Fields::active`, Settings, search and last the message. A new field needs no key handler of its own if it uses
+`Desk::field` or a sheet.
 
 `.drover/arch.toml` lists what each crate and folder may use, and `core/arch` fails a change that points the other way.
 

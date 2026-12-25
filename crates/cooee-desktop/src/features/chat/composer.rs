@@ -6,8 +6,9 @@ use gpui::{
     ParentElement, Stateful, StatefulInteractiveElement, Styled, StyledText, Window, div, px,
 };
 
-use crate::app::Desk;
+use crate::app::{Desk, now_ms};
 use crate::features::chat::draft::{Composer, Sent, SubmitOutcome, Target};
+use crate::features::chat::fields::Field;
 use crate::features::groups::Naming;
 use crate::shared::icons::icon;
 use crate::shared::lane::Lane;
@@ -174,7 +175,17 @@ impl Desk {
         }
     }
 
+    fn settle_field(&mut self) {
+        let clock = self.clock();
+        let chat = self.chat.open.as_ref();
+        let waits = |f: &Field| chat.is_some_and(|c| c.waits_on((&f.thread, f.item), clock));
+        self.chat.fields.settle(clock.now_ms, waits);
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.portrait.opening.is_some() {
+            return;
+        }
         let to = self.draft_target();
         match self.chat.composer.draft.submit_for(to) {
             SubmitOutcome::NoTarget => {
@@ -200,8 +211,13 @@ impl Desk {
         if self.sheet_key(event, cx) {
             return;
         }
+        self.settle_field();
         if let Some(field) = self.chat.fields.active.clone() {
             return self.field_key(&field, event, cx);
+        }
+        if self.chat.fields.still_typing(now_ms()) {
+            self.error = Some("That question is already answered.".into());
+            return cx.notify();
         }
         if self.settings_key(event, cx) {
             return;
@@ -217,7 +233,7 @@ impl Desk {
             "enter" => return self.submit(cx),
             "backspace" => self.chat.composer.draft.backspace(),
             "escape" => {
-                self.portrait.profile = false;
+                self.close_panel();
                 self.files.open = None;
                 self.error = None;
                 self.chat.composer.menu = false;

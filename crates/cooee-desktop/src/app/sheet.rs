@@ -15,6 +15,9 @@ pub(crate) trait Sheet: Any {
     fn width(&self) -> f32;
     fn view(&self, desk: &Desk, cx: &mut Context<Desk>) -> Div;
     fn text(&mut self) -> Option<&mut String>;
+    fn lines(&self) -> bool {
+        false
+    }
     fn next(&mut self) {}
     fn busy(&self) -> bool;
     fn submit(&self) -> fn(&mut Desk, &mut Context<Desk>);
@@ -22,7 +25,9 @@ pub(crate) trait Sheet: Any {
 
 impl Desk {
     pub(crate) fn open_sheet(&mut self, sheet: impl Sheet) {
-        self.sheet = Some(Box::new(sheet));
+        if self.sheet.as_ref().is_none_or(|open| !open.busy()) {
+            self.sheet = Some(Box::new(sheet));
+        }
     }
 
     pub(crate) fn sheet<S: Sheet>(&mut self) -> Option<&mut S> {
@@ -50,13 +55,19 @@ impl Desk {
         match k.key.as_str() {
             "escape" => self.dismiss_sheet(),
             "tab" => sheet.next(),
+            "enter" if sheet.lines() && !k.modifiers.platform => {
+                if let Some(text) = sheet.text() {
+                    text.push('\n');
+                }
+            }
             "enter" => {
                 let submit = sheet.submit();
                 submit(self, cx);
             }
             _ => {
+                let lines = sheet.lines();
                 if let Some(text) = sheet.text()
-                    && let Some(next) = typed(k, text.clone(), cx)
+                    && let Some(next) = typed(k, text.clone(), lines, cx)
                 {
                     *text = next;
                 }

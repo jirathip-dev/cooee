@@ -14,6 +14,10 @@ use crate::shared::card::{boxed, link, quiet, small};
 use crate::shared::icons::icon;
 use crate::shared::style::{color, round};
 
+type Line = fn(&Desk, &PersonaPanelData, &mut Context<Desk>) -> Div;
+
+static OWN: &[Line] = &[Desk::rules_line, Desk::memory_line];
+
 #[derive(Default)]
 pub(crate) struct BotPanel {
     pub(crate) data: Option<PersonaPanelData>,
@@ -79,7 +83,27 @@ impl Desk {
         );
     }
 
-    pub(crate) fn change_bot(
+    pub(crate) fn change_bot<T: 'static>(
+        &self,
+        bot: String,
+        cx: &mut Context<Self>,
+        call: impl AsyncFnOnce(Arc<CooeeClient>, String) -> Result<T, FfiError> + 'static,
+        then: impl FnOnce(&mut Self, Result<T, FfiError>, &mut Context<Self>) + 'static,
+    ) {
+        let changed = bot.clone();
+        self.call(
+            cx,
+            async move |c| Ok(call(c, bot).await),
+            move |desk, answer, cx| {
+                if desk.parts.panel.bot.as_ref() == Some(&changed) {
+                    desk.load_panel(cx);
+                }
+                then(desk, answer, cx);
+            },
+        );
+    }
+
+    pub(crate) fn change_shown(
         &mut self,
         cx: &mut Context<Self>,
         call: impl AsyncFnOnce(Arc<CooeeClient>, String) -> Result<(), FfiError> + 'static,
@@ -88,18 +112,13 @@ impl Desk {
             return;
         };
         self.parts.panel.problem = None;
-        let failed = bot.clone();
-        self.call_handled(
-            cx,
-            async move |c| call(c, bot).await,
-            |desk, (), cx| desk.load_panel(cx),
-            move |desk, e, cx| {
-                if desk.parts.panel.bot.as_ref() == Some(&failed) {
-                    desk.parts.panel.problem = Some(e.to_string());
-                    desk.load_panel(cx);
-                }
-            },
-        );
+        let changed = bot.clone();
+        self.change_bot(bot, cx, call, move |desk, answer, _| {
+            let panel = &mut desk.parts.panel;
+            if panel.bot.as_ref() == Some(&changed) {
+                panel.problem = answer.err().map(|e| e.to_string());
+            }
+        });
     }
 
     pub(crate) fn teach(
@@ -113,7 +132,7 @@ impl Desk {
         let thread = self.chat.open.as_ref()?.thread.clone();
         let asked = cx.listener(move |desk, _, _, cx| {
             let thread = thread.clone();
-            desk.change_bot(cx, async move |c, bot| {
+            desk.change_shown(cx, async move |c, bot| {
                 c.teach_persona(bot, thread, action.to_owned()).await
             });
         });
@@ -134,7 +153,7 @@ impl Desk {
                 .child(self.routines_section(data, cx))
                 .child(self.skills_section(data, cx))
                 .child(self.connectors_section(data, cx))
-                .child(boxed([self.rules_line(), self.memory_line(data)], p).mt(px(6.))),
+                .child(boxed(OWN.iter().map(|line| line(self, data, cx)), p).mt(px(6.))),
             None if shown.bot.is_some() && shown.problem.is_none() => {
                 frame.child(quiet("Loading…", p).text_center())
             }
@@ -152,7 +171,7 @@ impl Desk {
             .id("profile-close")
             .aria_label("Close panel")
             .on_click(cx.listener(|desk, _, _, cx| {
-                desk.portrait.profile = false;
+                desk.close_panel();
                 cx.notify();
             }));
         let shown = &self.parts.panel;

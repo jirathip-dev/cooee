@@ -40,13 +40,13 @@ impl Desk {
             return;
         }
         let newest = chat.newest_file(&file);
-        let from = newest.as_ref().map_or("you", |_| chat.name.as_str());
+        let from = file.from(newest.as_ref().map_or("you", |_| chat.name.as_str()));
         let thread = chat.thread.clone();
         let before = self.files.open.take();
-        self.portrait.profile = false;
+        self.close_panel();
         self.files.open = Some(OpenFile {
             newest: newest.is_some_and(|n| n.name == file.name),
-            from: file.from(from),
+            from,
             file: file.clone(),
             ready: None,
             viewer: before

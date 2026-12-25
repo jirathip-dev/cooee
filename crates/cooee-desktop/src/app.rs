@@ -13,7 +13,7 @@ use gpui::{
     Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
 
-use crate::features::chat::pane::ChatPane;
+use crate::features::chat::pane::{ChatPane, Reload};
 use crate::features::devices::connect;
 use crate::features::files::{pane::FilesPane, ready};
 use crate::features::groups::Groups;
@@ -212,10 +212,13 @@ impl Desk {
 
     fn hear(&mut self, heard: Heard, cx: &mut Context<Self>) {
         match heard {
-            Heard::Event(id, event) => self.hear_chat(id, *event, cx),
+            Heard::Event(id, event) => self.hear_chat(&id, *event, cx),
             Heard::Home => self.reload_home(cx),
             Heard::Connection(state) => {
                 self.offline = state != cooee_ffi::models::ConnectionState::Live;
+                if !self.offline && matches!(self.chat.reload, Reload::Failed(_)) {
+                    self.reload_chat(cx);
+                }
             }
             Heard::End(Some(e)) => self.error = Some(e.to_string()),
             Heard::End(None) => {}

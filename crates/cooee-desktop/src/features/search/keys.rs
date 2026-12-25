@@ -52,7 +52,7 @@ impl Desk {
             "a" if command => self.search.mode = Mode::Selected,
             "left" | "right" | "end" => self.search.mode = Mode::Editing,
             _ => {
-                let Some(next) = typed(k, next, cx) else {
+                let Some(next) = typed(k, next, false, cx) else {
                     return true;
                 };
                 self.search.mode = Mode::Editing;

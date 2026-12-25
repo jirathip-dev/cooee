@@ -120,11 +120,13 @@ impl Composer {
     }
 
     #[cfg(any(target_os = "macos", test))]
-    pub(crate) fn restore_if_empty(&mut self, text: &str, files: Vec<AttachedFile>) {
-        if self.text.is_empty() && self.files.is_empty() {
-            text.clone_into(&mut self.text);
-            self.files = files;
+    pub(crate) fn give_back(&mut self, text: &str, files: Vec<AttachedFile>) {
+        let since = std::mem::replace(&mut self.text, text.to_owned());
+        if !since.is_empty() {
+            self.text.push('\n');
+            self.text.push_str(&since);
         }
+        self.files.splice(0..0, files);
     }
 
     #[must_use]

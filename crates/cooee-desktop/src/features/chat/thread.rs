@@ -4,8 +4,13 @@ use gpui::Context;
 use serde::de::IgnoredAny;
 
 use crate::app::Desk;
+use crate::features::chat::pane::Reload;
 use crate::features::chat::state::{Chat, Effect};
 use crate::shared::link::segment;
+
+fn newest_page(id: &str) -> String {
+    format!("/threads/{}/messages", segment(id))
+}
 
 impl Desk {
     pub(crate) fn new_chat(&mut self) {
@@ -23,6 +28,7 @@ impl Desk {
         self.chat.open = None;
         self.files.open = None;
         self.chat.loading_older = false;
+        self.chat.reload = Reload::Settled;
         self.settings.open = false;
         self.chat.close_menus();
         self.chat.new = persona;
@@ -30,49 +36,30 @@ impl Desk {
 
     pub(crate) fn open(&mut self, id: String, cx: &mut Context<Self>) {
         self.leave_search();
+        self.settings.open = false;
+        self.chat.close_menus();
+        self.compose_in(&id);
+        if let Some(chat) = self.chat.showing(&id) {
+            if let Some(item) = chat.newest() {
+                self.mark_read(&id, item, cx);
+            }
+            return;
+        }
         if let Some(link) = self.link.as_mut() {
             link.unwatch();
         }
         self.begin_portrait(&id);
         let ticket = self.guard.begin_open(&id);
-        let path = format!("/threads/{}/messages", segment(&id));
+        let path = newest_page(&id);
         self.chat.new = None;
         self.chat.loading_older = false;
-        self.settings.open = false;
-        self.chat.close_menus();
+        self.chat.reload = Reload::Settled;
         self.call_handled(
             cx,
             async move |c| c.get_typed::<Slice>(&path).await,
             move |desk, slice, cx| {
-                if !desk.guard.accept_open(ticket, &id) {
-                    return;
-                }
-                desk.portrait.opening = None;
-                let row = desk.home.row(&id);
-                let (title, name) =
-                    row.map_or((id.as_str(), ""), |r| (r.title.as_str(), r.name.as_str()));
-                let bird = row.map_or_else(|| cooee_birds::BirdLook::of(None, &id), |r| r.bird);
-                let mut chat = Chat::new(&id, (title, name), bird, slice);
-                desk.compose_in(&id);
-                if let Some(link) = desk.link.as_mut()
-                    && let Err(e) = link.watch(&id, &chat.cursor)
-                {
-                    desk.error = Some(e.to_string());
-                }
-                let mark = desk
-                    .search
-                    .visit
-                    .is_none()
-                    .then(|| chat.take_read_mark())
-                    .flatten();
-                if desk.chat.open.as_ref().is_none_or(|c| c.thread != id) {
-                    desk.files.open = None;
-                }
-                desk.chat.open = Some(chat);
-                desk.update_portrait();
-                desk.chat.scroll.scroll_to_bottom();
-                if let Some(item) = mark {
-                    desk.mark_read(&id, item, cx);
+                if desk.guard.accept_open(ticket, &id) {
+                    desk.show(&id, slice, cx);
                 }
             },
             move |desk, e, _| {
@@ -80,6 +67,74 @@ impl Desk {
                     && let Some(wait) = &mut desk.portrait.opening
                 {
                     wait.failed = Some(e.to_string());
+                }
+            },
+        );
+    }
+
+    fn show(&mut self, id: &str, slice: Slice, cx: &mut Context<Self>) {
+        self.portrait.opening = None;
+        self.files.open = None;
+        let row = self.home.row(id);
+        let (title, name) = row.map_or((id, ""), |r| (r.title.as_str(), r.name.as_str()));
+        let bird = row.map_or_else(|| cooee_birds::BirdLook::of(None, id), |r| r.bird);
+        self.chat.open = Some(Chat::new(id, (title, name), bird, slice));
+        self.chat.scroll.scroll_to_bottom();
+        self.follow_chat(id, cx);
+    }
+
+    fn follow_chat(&mut self, id: &str, cx: &mut Context<Self>) {
+        let cursor = self.chat.showing(id).map(|c| c.cursor.clone());
+        if let Some((link, cursor)) = self.link.as_mut().zip(cursor)
+            && let Err(e) = link.watch(id, &cursor)
+        {
+            self.error = Some(e.to_string());
+        }
+        self.update_portrait();
+        self.read_open(cx);
+    }
+
+    pub(crate) fn read_open(&mut self, cx: &mut Context<Self>) {
+        let chat = self.chat.open.as_mut();
+        let chat = chat.filter(|_| self.search.visit.is_none());
+        let mark = chat.and_then(|c| Some((c.thread.clone(), c.take_read_mark()?)));
+        if let Some((id, item)) = mark {
+            self.mark_read(&id, item, cx);
+        }
+    }
+
+    pub(crate) fn reload_chat(&mut self, cx: &mut Context<Self>) {
+        let Some(chat) = self.chat.open.as_ref() else {
+            return;
+        };
+        if self.chat.reload == Reload::Asked {
+            return;
+        }
+        let (id, failed) = (chat.thread.clone(), chat.thread.clone());
+        self.chat.reload = Reload::Asked;
+        let ticket = self.guard.open_ticket();
+        let path = newest_page(&id);
+        self.call_handled(
+            cx,
+            async move |c| c.get_typed::<Slice>(&path).await,
+            move |desk, slice, cx| {
+                if !desk.guard.accept_open(ticket, &id) {
+                    return;
+                }
+                desk.chat.reload = Reload::Settled;
+                let at_end = desk.following();
+                if let Some(chat) = desk.chat.showing(&id) {
+                    chat.refresh(slice);
+                }
+                desk.follow_chat(&id, cx);
+                if at_end {
+                    desk.chat.scroll.scroll_to_bottom();
+                }
+                desk.follow_file(cx);
+            },
+            move |desk, e, _| {
+                if desk.guard.accept_open(ticket, &failed) {
+                    desk.chat.reload = Reload::Failed(e.to_string());
                 }
             },
         );
@@ -111,7 +166,8 @@ impl Desk {
                     return;
                 }
                 desk.chat.loading_older = false;
-                if let Some(chat) = desk.chat.showing(&id) {
+                let chat = desk.chat.showing(&id);
+                if let Some(chat) = chat.filter(|c| c.oldest_id() == Some(oldest)) {
                     chat.prepend_older(slice);
                 }
             },
@@ -146,33 +202,20 @@ impl Desk {
         );
     }
 
-    pub(crate) fn hear_chat(&mut self, id: String, event: StreamEvent, cx: &mut Context<Self>) {
+    pub(crate) fn hear_chat(&mut self, id: &str, event: StreamEvent, cx: &mut Context<Self>) {
         let at_end = self.following();
-        let (effect, mark) = {
-            let Some(chat) = self.chat.showing(&id) else {
-                return;
-            };
-            let effect = chat.apply(event);
-            let mark = (self.search.visit.is_none() && effect != Effect::Reload)
-                .then(|| chat.take_read_mark())
-                .flatten();
-            (effect, mark)
+        let Some(chat) = self.chat.showing(id) else {
+            return;
         };
+        let effect = chat.apply(event);
         self.update_portrait();
         match effect {
-            Effect::Reload if self.search.visit.is_some() => self.search.reload = true,
-            Effect::Reload => self.open(id, cx),
+            Effect::Reload => self.reload_chat(cx),
             Effect::Home => {
                 self.reload_home(cx);
-                if let Some(item) = mark {
-                    self.mark_read(&id, item, cx);
-                }
+                self.read_open(cx);
             }
-            Effect::None => {
-                if let Some(item) = mark {
-                    self.mark_read(&id, item, cx);
-                }
-            }
+            Effect::None => self.read_open(cx),
         }
         if at_end {
             self.chat.scroll.scroll_to_bottom();

@@ -60,6 +60,7 @@ pub enum Row {
         mark: Option<Mark>,
     },
     Tool {
+        item: u64,
         verb: String,
         subject: String,
         status: ToolStatus,
@@ -148,6 +149,7 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
         } => match ToolStatus::of(status) {
             ToolStatus::Running => return None,
             status => Row::Tool {
+                item: item.id,
                 verb: verb(*action).to_owned(),
                 subject: subject.clone(),
                 status,
