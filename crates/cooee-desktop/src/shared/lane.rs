@@ -46,29 +46,6 @@ impl Lane {
     }
 }
 
-/// A row's time: `now` under a minute, then `12m`, `3h`, `2d`, `5w`.
-#[must_use]
-pub fn ago(at_ms: u64, now_ms: u64) -> String {
-    let secs = now_ms.saturating_sub(at_ms) / 1000;
-    match secs {
-        0..60 => "now".to_owned(),
-        60..3600 => format!("{}m", secs / 60),
-        3600..86_400 => format!("{}h", secs / 3600),
-        86_400..604_800 => format!("{}d", secs / 86_400),
-        _ => format!("{}w", secs / 604_800),
-    }
-}
-
-/// A turn's running time: `42s`, `1m 12s`, `1h 3m`.
-#[must_use]
-pub fn elapsed(secs: u64) -> String {
-    match secs {
-        0..60 => format!("{secs}s"),
-        60..3600 => format!("{}m {}s", secs / 60, secs % 60),
-        _ => format!("{}h {}m", secs / 3600, secs % 3600 / 60),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,15 +58,5 @@ mod tests {
         assert_eq!(Lane::of("limited"), Lane::Idle);
         assert_eq!(Lane::of("blocked").mood(), BirdMood::NeedsYou);
         assert!(Lane::Needs.rank() < Lane::Working.rank());
-    }
-
-    #[test]
-    fn times_read_short() {
-        assert_eq!(ago(1_000, 30_000), "now");
-        assert_eq!(ago(0, 12 * 60_000), "12m");
-        assert_eq!(ago(0, 3 * 3_600_000), "3h");
-        assert_eq!(ago(5_000, 0), "now");
-        assert_eq!(elapsed(72), "1m 12s");
-        assert_eq!(elapsed(3_780), "1h 3m");
     }
 }

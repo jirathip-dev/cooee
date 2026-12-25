@@ -10,7 +10,7 @@ use crate::shared::style::{MONO, color, faded};
 impl Desk {
     pub(crate) fn markdown(
         &self,
-        i: usize,
+        key: &str,
         blocks: &[Block],
         streaming: bool,
         cx: &mut Context<Self>,
@@ -24,7 +24,7 @@ impl Desk {
                     .child(styled(s, cursor, p.foreground))
                     .into_any_element(),
                 Block::Heading(s) => div()
-                    .text_size(px(19.))
+                    .text_size(px(17.))
                     .font_weight(FontWeight::BOLD)
                     .child(styled(s, cursor, p.foreground))
                     .into_any_element(),
@@ -34,12 +34,11 @@ impl Desk {
                     .child("•")
                     .child(styled(s, cursor, p.foreground))
                     .into_any_element(),
-                Block::Code { lang, text } => self.code(format!("code-{i}-{b}"), lang, text, cx),
+                Block::Code { lang, text } => self.code(format!("code-{key}-{b}"), lang, text, cx),
                 Block::Table(rows) => self.table(rows),
             }
         });
         div()
-            .ml(px(40.))
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -52,34 +51,31 @@ impl Desk {
         let copied = text.to_owned();
         let copy = div()
             .id(gpui::SharedString::from(id))
-            .text_color(color(p.mute))
+            .cursor_pointer()
             .child("Copy")
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
             }));
         let bar = div()
             .flex()
-            .justify_end()
-            .gap(px(16.))
-            .px(px(14.))
-            .py(px(10.))
-            .text_size(px(13.))
-            .border_b_1()
-            .border_color(color(p.edge))
-            .child(div().text_color(color(p.mute)).child(lang.to_owned()))
+            .justify_between()
+            .text_size(px(12.))
+            .text_color(color(p.mute))
+            .child(lang.to_owned())
             .child(copy);
         div()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(color(p.edge))
-            .bg(color(p.card))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
             .child(bar)
             .child(
                 div()
-                    .px(px(14.))
-                    .py(px(12.))
+                    .px(px(11.))
+                    .py(px(9.))
+                    .rounded(px(10.))
+                    .bg(color(p.background))
                     .font_family(MONO)
-                    .text_size(px(14.))
+                    .text_size(px(12.5))
                     .child(text.to_owned()),
             )
             .into_any_element()
@@ -87,29 +83,31 @@ impl Desk {
 
     pub(crate) fn table(&self, rows: &[Vec<String>]) -> AnyElement {
         let p = self.palette;
+        let last = rows.len().saturating_sub(1);
         let lines = rows.iter().enumerate().map(|(r, cells)| {
-            let weight = if r == 0 {
-                FontWeight::BOLD
+            let cells = cells.iter().map(|c| {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .pr(px(8.))
+                    .py(px(7.))
+                    .child(c.clone())
+            });
+            let line = div().flex().text_size(px(14.)).children(cells);
+            let line = if r == 0 {
+                line.text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(color(p.mute))
             } else {
-                FontWeight::NORMAL
+                line
             };
-            div()
-                .flex()
-                .border_b_1()
-                .border_color(color(p.edge))
-                .font_weight(weight)
-                .children(
-                    cells
-                        .iter()
-                        .map(|c| div().flex_1().px(px(10.)).py(px(6.)).child(c.clone())),
-                )
+            if r == last {
+                line
+            } else {
+                line.border_b_1().border_color(color(p.edge))
+            }
         });
-        div()
-            .border_1()
-            .border_color(color(p.edge))
-            .rounded(px(8.))
-            .children(lines)
-            .into_any_element()
+        div().w_full().py(px(4.)).children(lines).into_any_element()
     }
 }
 

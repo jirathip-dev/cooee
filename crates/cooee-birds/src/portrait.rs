@@ -13,9 +13,22 @@ pub struct BirdPortrait {
     pub top: f32,
     /// An sRGB accent with a light (day) or dark (night) foreground.
     pub accent: u32,
+    /// The owner's bubble in this bird's chat: dark text on it by day, white by night.
+    pub bubble: u32,
 }
 
 impl BirdLook {
+    fn bubble(self, dark: bool) -> u32 {
+        let (day, night) = match self.kind() {
+            1 => (0x00f2_db62, 0x006f_5f1b),
+            2 => (0x007c_c96f, 0x0037_6b32),
+            3 => (0x007f_b0f8, 0x0023_5c9f),
+            4 => (0x00c9_a27f, 0x0073_503a),
+            _ => (0x00f0_8490, 0x009e_3a4a),
+        };
+        if dark { night } else { day }
+    }
+
     /// Resting alpha bounds measured at 176 px. Tall crests need less magnification.
     #[must_use]
     pub fn portrait(self, dark: bool) -> BirdPortrait {
@@ -44,6 +57,7 @@ impl BirdLook {
             scale: 176. / height,
             top: -top / height,
             accent: if dark { night } else { day },
+            bubble: self.bubble(dark),
         }
     }
 }
@@ -201,6 +215,8 @@ mod tests {
                     0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
                 };
                 assert!(1.05 / (luminance(day.accent) + 0.05) >= 4.5);
+                assert!((luminance(day.bubble) + 0.05) / (luminance(0x0014_1414) + 0.05) >= 4.5);
+                assert!(1.05 / (luminance(look.portrait(true).bubble) + 0.05) >= 4.5);
                 assert!(
                     (luminance(look.portrait(true).accent) + 0.05)
                         / (luminance(0x0014_1414) + 0.05)

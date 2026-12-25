@@ -4,7 +4,10 @@ use super::lane::Lane;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
     pub background: u32,
+    pub side: u32,
     pub card: u32,
+    pub raised: u32,
+    pub glass: u32,
     pub edge: u32,
     pub line: u32,
     pub foreground: u32,
@@ -21,8 +24,11 @@ pub struct Palette {
 impl Palette {
     pub(crate) const DARK: Self = Self {
         background: 0x14_1414,
+        side: 0x1a_1a1a,
         card: 0x23_2323,
-        edge: 0x33_3333,
+        raised: 0x30_3030,
+        glass: 0x26_2626,
+        edge: 0x38_3838,
         line: 0x26_2626,
         foreground: 0xf5_f5f5,
         mute: 0x9e_9e9e,
@@ -37,7 +43,10 @@ impl Palette {
 
     pub(crate) const LIGHT: Self = Self {
         background: 0xfc_fcfc,
+        side: 0xf6_f6f6,
         card: 0xef_efef,
+        raised: 0xe4_e4e4,
+        glass: 0xff_ffff,
         edge: 0xda_dada,
         line: 0xe8_e8e8,
         foreground: 0x14_1414,
@@ -55,6 +64,12 @@ impl Palette {
     #[must_use]
     pub const fn of(dark: bool) -> Self {
         if dark { Self::DARK } else { Self::LIGHT }
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    #[must_use]
+    pub(crate) const fn on_bubble(&self) -> u32 {
+        if self.dark { 0xff_ffff } else { 0x14_1414 }
     }
 
     /// A lane's tone (`Palette.tone`): working cyan, needs amber, done green, failed red, idle mute.

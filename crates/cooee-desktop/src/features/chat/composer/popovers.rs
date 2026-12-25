@@ -5,7 +5,7 @@ use gpui::{
 
 use crate::app::Desk;
 use crate::features::chat::draft::{AttachedFile, COMMANDS, Command};
-use crate::shared::style::{color, faded};
+use crate::shared::style::{color, floating};
 
 impl Desk {
     pub(crate) fn attached_strip_view(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -23,8 +23,6 @@ impl Desk {
                 .py(px(4.))
                 .rounded_full()
                 .bg(color(p.card))
-                .border_1()
-                .border_color(color(p.edge))
                 .text_size(px(13.))
                 .child(f.name.clone())
                 .child(
@@ -83,13 +81,10 @@ impl Desk {
                 }))
         });
         Some(
-            div()
+            floating(p)
                 .mb(px(8.))
                 .py(px(6.))
                 .rounded(px(14.))
-                .bg(color(p.card))
-                .border_1()
-                .border_color(color(p.edge))
                 .child(attach)
                 .children(cmds),
         )
@@ -128,13 +123,10 @@ impl Desk {
             }
         }
         Some(
-            div()
+            floating(p)
                 .mb(px(8.))
                 .py(px(6.))
                 .rounded(px(14.))
-                .bg(color(p.card))
-                .border_1()
-                .border_color(color(p.edge))
                 .child(default_row)
                 .children(rows),
         )
@@ -204,23 +196,16 @@ impl Desk {
                     .py(px(6.))
                     .child(format!("{} {}", c.name, c.hint))
                     .child(div().text_color(color(p.mute)).child(c.whose));
-                let row = if n == 0 {
-                    row.bg(faded(p.lead, 0.18))
-                } else {
-                    row
-                };
+                let row = if n == 0 { row.bg(color(p.card)) } else { row };
                 row.on_click(cx.listener(move |desk, _, _, cx| {
                     desk.chat.composer.draft.pick(&c);
                     cx.notify();
                 }))
             });
-            div()
+            floating(p)
                 .mb(px(8.))
                 .py(px(6.))
                 .rounded(px(14.))
-                .bg(color(p.card))
-                .border_1()
-                .border_color(color(p.edge))
                 .children(rows)
         })
     }

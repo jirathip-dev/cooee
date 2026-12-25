@@ -2,7 +2,8 @@ use cooee_birds::BirdLook;
 use cooee_proto::agents::Role;
 use cooee_proto::api::Home;
 
-use crate::shared::lane::{Lane, ago};
+use crate::shared::clock::Clock;
+use crate::shared::lane::Lane;
 
 /// A pinned persona.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,9 +41,9 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
-    /// The sidebar of `home` at `now_ms`: the pinned personas (Chief first), then the open chats, newest first.
+    /// The sidebar of `home` at `clock`: the pinned personas (Chief first), then the open chats, newest first.
     #[must_use]
-    pub fn new(home: &Home, now_ms: u64) -> Self {
+    pub fn new(home: &Home, clock: Clock) -> Self {
         let mut open: Vec<_> = home.threads.iter().filter(|t| !t.archived).collect();
         open.sort_by_key(|t| std::cmp::Reverse(t.at.unwrap_or(0)));
         let avatar = |persona: &str| {
@@ -66,7 +67,7 @@ impl Sidebar {
                 bird: BirdLook::of(avatar(&t.persona), key),
                 last: t.last.clone(),
                 lane: Lane::of(&t.state),
-                time: t.at.map_or_default(|at| ago(at, now_ms)),
+                time: t.at.map_or_default(|at| clock.row(at)),
                 unread: t.unread,
             }
         });

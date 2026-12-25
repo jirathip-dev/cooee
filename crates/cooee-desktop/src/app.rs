@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     App, Bounds, Context, FocusHandle, IntoElement, ParentElement, Render, Styled, TitlebarOptions,
-    Window, WindowAppearance, WindowBounds, WindowOptions, div, prelude::*, px, size,
+    Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
 
 use crate::features::chat::pane::ChatPane;
@@ -17,8 +17,9 @@ use crate::features::updates::updater::{
     acknowledge_startup_if_pending, recover_interrupted_swaps, running_app_bundle_path,
 };
 use crate::features::updates::view as update;
-use crate::features::{search, settings, voice};
+use crate::features::{search, settings};
 use crate::shared::birds::Birds;
+use crate::shared::clock::Clock;
 use crate::shared::guard::NavGuard;
 use crate::shared::link::{Heard, Link};
 use crate::shared::server;
@@ -39,7 +40,8 @@ pub fn run() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some("Cooee".into()),
-                ..Default::default()
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(18.), px(25.))),
             }),
             ..Default::default()
         };
@@ -61,7 +63,6 @@ pub struct Desk {
     pub(crate) chat: ChatPane,
     pub(crate) settings: settings::SettingsState,
     pub(crate) updater: update::UpdaterUi,
-    pub(crate) voice: voice::VoiceUi,
     pub(crate) focus: FocusHandle,
     pub(crate) birds: Birds,
     pub(crate) portrait: portrait::Portrait,
@@ -69,6 +70,7 @@ pub struct Desk {
     pub(crate) error: Option<String>,
     pub(crate) offline: bool,
     pub(crate) started: Instant,
+    offset_min: i32,
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -105,7 +107,6 @@ impl Desk {
             chat: ChatPane::default(),
             settings: settings::SettingsState::default(),
             updater: update::UpdaterUi::default(),
-            voice: voice::VoiceUi::default(),
             focus,
             birds: Birds::start(),
             portrait: portrait::Portrait::default(),
@@ -113,6 +114,7 @@ impl Desk {
             error: None,
             offline: false,
             started: Instant::now(),
+            offset_min: Clock::read_offset().unwrap_or(0),
         };
         desk.maybe_startup_update_check();
         match server::load(&server::folder()) {
@@ -129,12 +131,36 @@ impl Desk {
             }
         })
         .detach();
+        Self::keep_time(cx);
         desk
     }
 
+    fn keep_time(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let timer = cx.background_executor().clone();
+                timer.timer(Duration::from_mins(30)).await;
+                let read = timer.spawn(async { Clock::read_offset() }).await;
+                let told = this.update(cx, |desk, _| {
+                    desk.offset_min = read.unwrap_or(desk.offset_min);
+                });
+                if told.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn clock(&self) -> Clock {
+        Clock {
+            now_ms: now_ms(),
+            offset_min: self.offset_min,
+        }
+    }
+
     fn tick(&mut self, cx: &mut Context<Self>) {
-        let mut changed = self.voice.poll_speaker();
-        changed |= self.updater.poll();
+        let mut changed = self.updater.poll();
         if self.updater.take_should_quit() {
             cx.quit();
             return;

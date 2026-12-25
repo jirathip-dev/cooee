@@ -1,6 +1,6 @@
 use crate::app::Desk;
-use crate::app::portrait::figure;
 use crate::shared::style::color;
+use cooee_birds::BirdLook;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -8,22 +8,16 @@ use gpui::{
 };
 
 impl Desk {
-    pub(crate) fn chat_accent(&self) -> u32 {
-        self.chat
-            .open
-            .as_ref()
-            .map_or(self.palette.foreground, |c| {
-                let group = self.home.data.as_ref().is_some_and(|home| {
-                    home.threads
-                        .iter()
-                        .any(|t| t.id == c.thread && !t.members.is_empty())
-                });
-                if group {
-                    self.palette.foreground
-                } else {
-                    c.bird.portrait(self.palette.dark).accent
-                }
-            })
+    pub(crate) fn chat_bubble(&self) -> u32 {
+        let p = self.palette;
+        let new = self.chat.new.as_ref().and_then(|id| self.home.bot(id));
+        let look = match (&self.chat.open, new) {
+            (Some(chat), _) if self.home.is_group(&chat.thread) => return p.raised,
+            (Some(chat), _) => chat.bird,
+            (None, Some(bot)) => BirdLook::of(bot.persona.avatar.as_deref(), &bot.persona.id),
+            (None, None) => return p.raised,
+        };
+        look.portrait(p.dark).bubble
     }
 
     pub(crate) fn profile_view(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -59,7 +53,7 @@ impl Desk {
             .p(px(16.))
             .gap(px(14.))
             .child(div().w_full().flex().justify_end().child(close))
-            .child(figure(self, "header", chat.bird, 104.))
+            .child(self.interactive_bird(&chat.name, chat.bird, cx))
             .child(
                 div()
                     .max_w_full()

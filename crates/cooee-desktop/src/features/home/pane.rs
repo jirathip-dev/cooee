@@ -1,6 +1,7 @@
 use cooee_proto::api::{Home, PersonaRow};
 
 use crate::features::home::state::{Row, Sidebar};
+use crate::shared::clock::Clock;
 
 #[derive(Default)]
 pub(crate) struct HomePane {
@@ -15,12 +16,19 @@ impl HomePane {
         home.personas.iter().find(|p| p.persona.id == id)
     }
 
+    pub(crate) fn is_group(&self, thread: &str) -> bool {
+        let threads = self.data.iter().flat_map(|home| &home.threads);
+        threads
+            .filter(|t| t.id == thread)
+            .any(|t| !t.members.is_empty())
+    }
+
     pub(crate) fn row(&self, thread: &str) -> Option<&Row> {
         self.sidebar.rows.iter().find(|r| r.thread == thread)
     }
 
-    pub(crate) fn load(&mut self, home: Home, now_ms: u64) {
-        self.sidebar = Sidebar::new(&home, now_ms);
+    pub(crate) fn load(&mut self, home: Home, clock: Clock) {
+        self.sidebar = Sidebar::new(&home, clock);
         self.data = Some(home);
         self.problem = None;
     }

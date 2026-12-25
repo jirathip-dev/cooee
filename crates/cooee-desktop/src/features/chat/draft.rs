@@ -31,13 +31,6 @@ pub struct AttachedFile {
     pub data: Vec<u8>,
 }
 
-/// What the right-hand button is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Right {
-    Mic,
-    Send,
-}
-
 /// What a submit produces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sent {
@@ -83,12 +76,8 @@ impl Composer {
 
     #[cfg(any(target_os = "macos", test))]
     #[must_use]
-    pub(crate) fn right(&self) -> Right {
-        if self.text.trim().is_empty() && self.files.is_empty() {
-            Right::Mic
-        } else {
-            Right::Send
-        }
+    pub(crate) fn is_empty(&self) -> bool {
+        self.text.trim().is_empty() && self.files.is_empty()
     }
 
     /// Types `s` (a key's character or a paste); a lone `\r` is a new line.
@@ -207,18 +196,18 @@ mod tests {
     #[test]
     fn the_mic_becomes_send_while_there_is_text_or_files() {
         let mut c = Composer::default();
-        assert_eq!(c.right(), Right::Mic);
+        assert!(c.is_empty());
         c.insert("  ");
-        assert_eq!(c.right(), Right::Mic);
+        assert!(c.is_empty());
         c.attach(AttachedFile {
             name: "a.txt".into(),
             data: b"hi".to_vec(),
         });
-        assert_eq!(c.right(), Right::Send);
+        assert!(!c.is_empty());
         c.remove_file(0);
-        assert_eq!(c.right(), Right::Mic);
+        assert!(c.is_empty());
         c.insert("hi");
-        assert_eq!(c.right(), Right::Send);
+        assert!(!c.is_empty());
         assert_eq!(Composer::placeholder("Analyst"), "Message Analyst");
     }
 

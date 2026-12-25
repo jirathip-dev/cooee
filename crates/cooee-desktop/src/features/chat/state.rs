@@ -8,6 +8,7 @@ use cooee_ffi::models::QueuedMessage;
 use cooee_proto::api::{Pending, RoomAsk, Slice, codec};
 use cooee_proto::{BirdMood, Body, Item};
 
+use crate::shared::clock::Clock;
 use crate::shared::lane::Lane;
 
 /// What an event asks of the window besides a redraw.
@@ -264,10 +265,10 @@ impl Chat {
         }
     }
 
-    /// What the chat pane draws at `now_ms`.
+    /// What the chat pane draws at `clock`.
     #[must_use]
-    pub fn rows(&self, now_ms: u64) -> Vec<Row> {
-        rows::rows(self, now_ms)
+    pub fn rows(&self, clock: Clock) -> Vec<Row> {
+        rows::rows(self, clock)
     }
 }
 

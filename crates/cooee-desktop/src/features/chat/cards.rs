@@ -17,7 +17,6 @@ impl Desk {
     ) -> AnyElement {
         let p = self.palette;
         let frame = div()
-            .ml(px(40.))
             .flex()
             .flex_col()
             .gap(px(8.))

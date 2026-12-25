@@ -1,4 +1,3 @@
-use cooee_proto::Via;
 use cooee_proto::api::{Created, File, Message, ModelPick, QueuedRef, Start, Tag};
 use gpui::Context;
 use serde::de::IgnoredAny;
@@ -8,13 +7,7 @@ use crate::features::chat::draft::AttachedFile;
 use crate::shared::link::{random_id, segment};
 
 impl Desk {
-    pub(crate) fn send(
-        &mut self,
-        text: String,
-        files: Vec<AttachedFile>,
-        via: Option<Via>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn send(&mut self, text: String, files: Vec<AttachedFile>, cx: &mut Context<Self>) {
         let rid = random_id();
         if let Some(persona) = self.chat.new.clone() {
             return self.start(persona, text, files, rid, cx);
@@ -34,7 +27,7 @@ impl Desk {
             text,
             random_id: Tag(rid.clone()),
             files: encoded,
-            via,
+            via: None,
         };
         self.chat.scroll.scroll_to_bottom();
         self.call(

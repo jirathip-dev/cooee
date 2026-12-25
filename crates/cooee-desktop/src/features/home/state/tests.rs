@@ -3,6 +3,11 @@ use serde_json::json;
 
 use super::*;
 
+const AT: Clock = Clock {
+    now_ms: 130_000,
+    offset_min: 0,
+};
+
 fn thread(id: &str, persona: &str, state: &str, at: u64, unread: bool) -> serde_json::Value {
     json!({"id": id, "title": format!("{id} title"), "agent": "codex", "account": "", "profile": "",
         "persona": persona, "persona_name": persona.to_uppercase(), "persona_role": "", "folder": "/tmp",
@@ -31,13 +36,13 @@ fn home() -> Home {
 
 #[test]
 fn rows_are_the_open_chats_newest_first_toned_by_state() {
-    let s = Sidebar::new(&home(), 130_000);
+    let s = Sidebar::new(&home(), AT);
     let ids: Vec<_> = s.rows.iter().map(|r| r.thread.as_str()).collect();
     assert_eq!(ids, ["c1", "a1", "a2"]);
     let a1 = &s.rows[1];
     assert_eq!(
         (a1.name.as_str(), a1.lane, a1.time.as_str()),
-        ("ANA", Lane::Working, "1m")
+        ("ANA", Lane::Working, "0:00")
     );
     assert!(a1.unread);
     assert_eq!(a1.bird, BirdLook::new(BirdSpecies::Wren, 1));
@@ -45,7 +50,7 @@ fn rows_are_the_open_chats_newest_first_toned_by_state() {
 
 #[test]
 fn pinned_are_chief_first_then_pinned_personas_showing_their_busiest_lane() {
-    let s = Sidebar::new(&home(), 130_000);
+    let s = Sidebar::new(&home(), AT);
     let ids: Vec<_> = s.pinned.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["chief", "ana"]);
     assert!(s.pinned[0].chief && !s.pinned[0].unread);
@@ -64,7 +69,7 @@ fn a_new_chat_starts_with_the_first_pinned_bot_then_any_bot() {
     let mut pane = HomePane::default();
     assert_eq!(pane.first_bot(), None);
     pane.problem = Some("offline".to_owned());
-    pane.load(home(), 130_000);
+    pane.load(home(), AT);
     assert_eq!(pane.first_bot().as_deref(), Some("chief"));
     assert_eq!(pane.problem, None);
     pane.sidebar.pinned.clear();

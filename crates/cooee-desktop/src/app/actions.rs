@@ -39,7 +39,6 @@ impl Desk {
         self.home = HomePane::default();
         self.portrait = crate::app::portrait::Portrait::default();
         self.birds.reset_header();
-        self.voice.end_call();
         self.chat = ChatPane::default();
         self.settings.open = false;
         self.error = None;

@@ -1,7 +1,5 @@
 use super::{Desk, Visit};
-use crate::app::now_ms;
 use crate::features::home::state::Row;
-use crate::shared::lane::ago;
 use crate::shared::markdown;
 use crate::shared::style::{bird, color, faded, round};
 use gpui::prelude::FluentBuilder;
@@ -55,7 +53,7 @@ impl Desk {
                     .text_color(color(p.mute))
                     .child("Search result"),
             );
-        let latest = round("↓", p.card, p.edge)
+        let latest = round("↓", p)
             .id("visit-latest")
             .aria_label("Jump to latest")
             .self_center()
@@ -151,7 +149,7 @@ impl Desk {
                 .child(line.text.clone())
                 .into_any_element()
         } else {
-            self.markdown(i, &markdown::parse(&line.text), false, cx)
+            self.markdown(&format!("hit-{i}"), &markdown::parse(&line.text), false, cx)
         };
         div()
             .flex()
@@ -167,7 +165,7 @@ impl Desk {
                 div()
                     .text_size(px(12.))
                     .text_color(color(p.mute))
-                    .child(format!("{sender} · {}", ago(line.at, now_ms()))),
+                    .child(format!("{sender} · {}", self.clock().row(line.at))),
             )
             .child(text)
     }

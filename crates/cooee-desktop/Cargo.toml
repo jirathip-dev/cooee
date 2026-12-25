@@ -14,7 +14,6 @@ cooee-birds.workspace = true
 cooee-auth.workspace = true
 cooee-base.workspace = true
 cooee-proto.workspace = true
-cooee-voice.workspace = true
 cooee-ffi.workspace = true
 reqwest.workspace = true
 serde.workspace = true

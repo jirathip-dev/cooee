@@ -2,13 +2,13 @@ use std::time::{Duration, Instant};
 
 use cooee_birds::{BirdCue, BirdLook, BirdTouch};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Point, StatefulInteractiveElement, Styled, div, px,
+    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
+    Point, StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::app::Desk;
 use crate::shared::lane::Lane;
-use crate::shared::style::{bird, color};
+use crate::shared::style::bird;
 
 pub(crate) struct Opening {
     pub id: String,
@@ -22,7 +22,6 @@ pub(crate) struct Portrait {
     pub opening: Option<Opening>,
     pub profile: bool,
     pub tools: Option<usize>,
-    scrolling: Option<Instant>,
     pressed: Option<(Instant, Point<Pixels>)>,
     petting: bool,
     turn: Turn,
@@ -56,16 +55,6 @@ impl Portrait {
     pub(crate) fn landed(&self) -> bool {
         matches!(self.turn, Turn::Landed(t) if t.elapsed() < Duration::from_millis(1200))
     }
-
-    pub(crate) fn reading(&mut self) {
-        self.scrolling = Some(Instant::now());
-    }
-
-    fn opacity(&self) -> f32 {
-        self.scrolling.map_or(1., |t| {
-            ((t.elapsed().as_secs_f32() - 0.14) / 0.18).clamp(0., 1.)
-        })
-    }
 }
 
 pub(crate) fn figure(desk: &Desk, key: &str, look: BirdLook, h: f32) -> gpui::Div {
@@ -95,9 +84,6 @@ impl Desk {
             opening: Some(opening),
             ..Portrait::default()
         };
-        if self.chat.open.as_ref().is_none_or(|chat| chat.thread != id) {
-            self.voice.set_thread(None, false);
-        }
         self.chat.open = None;
         self.error = None;
     }
@@ -140,8 +126,13 @@ impl Desk {
             .record(touch, self.started.elapsed().as_secs_f32());
     }
 
-    fn interactive_bird(&self, name: &str, look: BirdLook, cx: &mut Context<Self>) -> AnyElement {
-        figure(self, "header", look, 68.)
+    pub(crate) fn interactive_bird(
+        &self,
+        name: &str,
+        look: BirdLook,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        figure(self, "header", look, 96.)
             .id("pet-bird")
             .cursor_pointer()
             .aria_label(format!("Poke {name} or hold to pet"))
@@ -170,97 +161,6 @@ impl Desk {
             .into_any_element()
     }
 
-    pub(crate) fn chat_header(
-        &self,
-        name: &str,
-        look: BirdLook,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        let p = self.palette;
-        let waiting = self
-            .portrait
-            .opening
-            .as_ref()
-            .is_some_and(|w| w.failed.is_none());
-        let image = self.interactive_bird(name, look, cx);
-        let pill = div()
-            .id("bird-profile")
-            .mt(px(3.))
-            .max_w_full()
-            .px(px(14.))
-            .py(px(4.))
-            .rounded_full()
-            .bg(color(p.card))
-            .border_1()
-            .border_color(color(p.edge))
-            .text_size(px(14.))
-            .font_weight(FontWeight::MEDIUM)
-            .opacity(if cx.reduce_motion() {
-                1.
-            } else {
-                self.portrait.opacity()
-            })
-            .truncate()
-            .cursor_pointer()
-            .aria_label(format!("Profile for {name}"))
-            .child(if waiting {
-                format!("{name}   Loading…")
-            } else {
-                name.to_owned()
-            })
-            .on_click(cx.listener(|desk, _, _, cx| {
-                if desk.chat.open.is_some() {
-                    desk.portrait.profile = !desk.portrait.profile;
-                    cx.notify();
-                }
-            }));
-        div()
-            .w_full()
-            .min_w_0()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .items_center()
-            .pt(px(11.))
-            .pb(px(12.))
-            .child(image)
-            .child(pill)
-    }
-
-    pub(crate) fn opening_view(&self, state: &Opening, cx: &mut Context<Self>) -> AnyElement {
-        let mut pane = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .child(self.chat_header(&state.name, state.bird, cx));
-        if let Some(problem) = &state.failed {
-            let id = state.id.clone();
-            pane = pane
-                .child(
-                    div()
-                        .mt(px(54.))
-                        .text_color(color(self.palette.mute))
-                        .child("Couldn’t open this chat"),
-                )
-                .child(div().px(px(20.)).text_size(px(13.)).child(problem.clone()))
-                .child(
-                    div()
-                        .id("retry-open")
-                        .mt(px(16.))
-                        .px(px(18.))
-                        .py(px(8.))
-                        .rounded_full()
-                        .bg(color(self.palette.card))
-                        .child("Retry")
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |desk, _, _, cx| desk.open(id.clone(), cx))),
-                );
-        }
-        pane.into_any_element()
-    }
-
     pub(crate) fn activity(&self) -> Option<(BirdCue, String)> {
         let chat = self.chat.open.as_ref()?;
         if self.portrait.landed() {
@@ -273,52 +173,6 @@ impl Desk {
             || (BirdCue::Rest, "Thinking…".into()),
             |step| (BirdCue::Peck, step),
         ))
-    }
-
-    pub(crate) fn status_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (cue, label) = self.activity()?;
-        let chat = self.chat.open.as_ref()?;
-        if cue == BirdCue::Land && cx.reduce_motion() {
-            return None;
-        }
-        let p = self.palette;
-        let stop = (cue != BirdCue::Land).then(|| {
-            div()
-                .id("stop")
-                .size(px(28.))
-                .flex_none()
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(color(p.foreground))
-                .child(div().size(px(10.)).rounded(px(2.)).bg(color(p.background)))
-                .cursor_pointer()
-                .aria_label("Stop response")
-                .on_click(cx.listener(|desk, _, _, cx| {
-                    desk.stop(cx);
-                }))
-        });
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(9.))
-                .pt(px(8.))
-                .child(figure(self, "activity", chat.bird, 28.))
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .truncate()
-                        .text_color(color(p.mute))
-                        .text_size(px(14.))
-                        .child(label),
-                )
-                .children(stop)
-                .into_any_element(),
-        )
     }
 }
 

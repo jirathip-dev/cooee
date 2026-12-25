@@ -71,3 +71,10 @@ fn a_streaming_fence_is_code_so_far() {
         }
     );
 }
+
+#[test]
+fn text_shares_a_bubble_and_a_table_or_code_has_its_own() {
+    let blocks = parse("One\n\nTwo\n\n|a|\n|-|\n|b|\n\n- Three\n\n```\nx\n```");
+    let sizes: Vec<_> = bubbles(&blocks).map(<[Block]>::len).collect();
+    assert_eq!(sizes, [2, 1, 1, 1]);
+}

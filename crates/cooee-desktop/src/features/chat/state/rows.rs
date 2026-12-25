@@ -2,7 +2,8 @@ use cooee_proto::action::Kind;
 use cooee_proto::{Body, ChatCard};
 
 use super::Chat;
-use crate::shared::lane::{Lane, elapsed};
+use crate::shared::clock::Clock;
+use crate::shared::lane::Lane;
 use crate::shared::markdown::{Block, parse};
 
 /// How a tool call went (ACP's status).
@@ -27,6 +28,7 @@ impl ToolStatus {
 /// One row of the chat pane.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
+    Day(String),
     You {
         text: String,
         files: Vec<String>,
@@ -48,9 +50,6 @@ pub enum Row {
         card: Box<ChatCard>,
     },
     Note(String),
-    Working {
-        time: String,
-    },
     Queued {
         text: String,
         random_id: String,
@@ -86,10 +85,13 @@ fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
             action,
             status,
             ..
-        } => Row::Tool {
-            verb: verb(*action).to_owned(),
-            subject: subject.clone(),
-            status: ToolStatus::of(status),
+        } => match ToolStatus::of(status) {
+            ToolStatus::Running => return None,
+            status => Row::Tool {
+                verb: verb(*action).to_owned(),
+                subject: subject.clone(),
+                status,
+            },
         },
         Body::Approval { .. } => Row::Card {
             thread: thread.to_owned(),
@@ -130,9 +132,14 @@ fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
     rows.push(row);
 }
 
-pub(super) fn rows(chat: &Chat, now_ms: u64) -> Vec<Row> {
+pub(super) fn rows(chat: &Chat, clock: Clock) -> Vec<Row> {
     let mut rows = Vec::new();
+    let mut before = None;
     for item in &chat.items {
+        if before.is_none_or(|at| clock.breaks(at, item.at)) {
+            rows.push(Row::Day(clock.divider(item.at)));
+        }
+        before = Some(item.at);
         let speaker = if item.speaker.is_empty() {
             chat.name.as_str()
         } else {
@@ -177,29 +184,17 @@ pub(super) fn rows(chat: &Chat, now_ms: u64) -> Vec<Row> {
             );
         }
     }
-    push_tail(chat, now_ms, &mut rows);
+    push_tail(chat, &mut rows);
     rows
 }
 
-fn push_tail(chat: &Chat, now_ms: u64, rows: &mut Vec<Row>) {
-    let working = chat.lane() == Lane::Working;
+fn push_tail(chat: &Chat, rows: &mut Vec<Row>) {
     if !chat.turn_text.is_empty() {
         let streaming = Row::Agent {
             blocks: parse(&chat.turn_text),
-            streaming: working,
+            streaming: chat.lane() == Lane::Working,
         };
         push(rows, streaming, &chat.name);
-    }
-    if working {
-        let asked = chat
-            .items
-            .iter()
-            .rev()
-            .find(|i| matches!(i.body, Body::You { .. }));
-        let secs = asked.map_or(0, |i| now_ms.saturating_sub(i.at) / 1000);
-        rows.push(Row::Working {
-            time: elapsed(secs),
-        });
     }
     for q in &chat.queue {
         rows.push(Row::Queued {

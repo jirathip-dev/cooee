@@ -46,10 +46,6 @@ impl ChatPane {
     pub(crate) fn showing(&mut self, thread: &str) -> Option<&mut Chat> {
         self.open.as_mut().filter(|c| c.thread == thread)
     }
-
-    pub(crate) const fn ready(&self) -> bool {
-        self.open.is_some() || self.new.is_some()
-    }
 }
 
 #[cfg(test)]
@@ -70,14 +66,5 @@ mod tests {
         assert!(!pane.composer.menu && pane.composer.models.is_none());
         assert_eq!(pane.secrets.active, None);
         assert!(pane.secrets.typed.contains_key(&card));
-    }
-
-    #[test]
-    fn a_new_chat_is_ready_to_type_in_but_shows_no_thread() {
-        let mut pane = ChatPane::default();
-        assert!(!pane.ready());
-        pane.new = Some("scout".to_owned());
-        assert!(pane.ready());
-        assert!(pane.showing("t1").is_none());
     }
 }

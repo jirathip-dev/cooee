@@ -1,32 +1,33 @@
 mod popovers;
 
-use cooee_proto::Via;
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, Context, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Stateful, StatefulInteractiveElement, Styled, StyledText, Window,
+    div, px,
 };
 
 use crate::app::Desk;
-use crate::features::chat::draft::{Composer, Right, Sent, SubmitOutcome};
-use crate::shared::style::{Tip, color, mic, waveform};
+use crate::features::chat::draft::{Composer, Sent, SubmitOutcome};
+use crate::features::chat::state::Chat;
+use crate::shared::style::{color, floating};
+
+const CARET: char = '▏';
 
 impl Desk {
     pub(crate) fn composer_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let field = self.draft_field();
-        let pill = div()
+        let pill = floating(p)
             .flex()
             .items_center()
-            .gap(px(7.))
+            .gap(px(6.))
             .min_w_0()
-            .min_h(px(48.))
+            .min_h(px(50.))
             .px(px(7.))
-            .py(px(5.))
-            .rounded(px(24.))
-            .bg(color(p.card))
-            .border_1()
-            .border_color(color(p.edge))
-            .child(self.composer_menu_button(cx))
+            .py(px(7.))
+            .rounded(px(25.))
+            .child(Self::composer_menu_button(cx))
             .child(
                 field
                     .id("composer-field")
@@ -34,7 +35,7 @@ impl Desk {
                     .track_scroll(&self.chat.composer.scroll)
                     .min_w_0()
                     .flex_1()
-                    .text_size(px(16.))
+                    .text_size(px(15.))
                     .on_click(cx.listener(|desk, _, _, cx| {
                         desk.search.close();
                         desk.chat.secrets.active = None;
@@ -43,8 +44,6 @@ impl Desk {
             )
             .child(self.composer_right(cx));
         div()
-            .pt(px(10.))
-            .children(self.dictation_bar_view(cx))
             .children(self.composer_menu_view(cx))
             .children(self.model_picker_view(cx))
             .children(self.slash_list(cx))
@@ -53,8 +52,7 @@ impl Desk {
             .into_any_element()
     }
 
-    fn composer_menu_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let p = self.palette;
+    fn composer_menu_button(cx: &mut Context<Self>) -> Stateful<Div> {
         div()
             .id("composer-menu")
             .size(px(36.))
@@ -66,11 +64,6 @@ impl Desk {
             .cursor_pointer()
             .font_weight(FontWeight::LIGHT)
             .text_size(px(20.))
-            .text_color(color(if self.chat.composer.menu {
-                p.lead
-            } else {
-                p.foreground
-            }))
             .child("+")
             .on_click(cx.listener(|desk, _, _, cx| {
                 desk.chat.composer.menu = !desk.chat.composer.menu;
@@ -94,7 +87,15 @@ impl Desk {
                 .text_color(color(p.mute))
                 .child(placeholder)
         } else {
-            div().min_w_0().max_h(px(138.)).child(format!("{typed}▏"))
+            let caret = typed.len()..typed.len() + CARET.len_utf8();
+            let look = HighlightStyle {
+                color: Some(color(self.chat_bubble())),
+                ..HighlightStyle::default()
+            };
+            div()
+                .min_w_0()
+                .max_h(px(138.))
+                .child(StyledText::new(format!("{typed}{CARET}")).with_highlights([(caret, look)]))
         }
     }
 
@@ -125,74 +126,36 @@ impl Desk {
     }
 
     fn composer_right(&self, cx: &mut Context<Self>) -> AnyElement {
-        match self.chat.composer.draft.right() {
-            Right::Mic => div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(6.))
-                .child(self.mic_button(cx))
-                .child(self.call_button(cx))
-                .into_any_element(),
-            Right::Send => self
-                .accent_circle()
-                .id("send")
-                .aria_label("Send")
-                .child("↑")
-                .text_size(px(19.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .on_click(cx.listener(|desk, _, _, cx| desk.submit(cx)))
-                .into_any_element(),
-        }
-    }
-
-    fn accent_circle(&self) -> Div {
-        div()
-            .size(px(34.))
+        let working = self.chat.open.as_ref().is_some_and(Chat::queues);
+        let empty = self.chat.composer.draft.is_empty();
+        let circle = div()
+            .size(px(36.))
             .flex_none()
             .rounded_full()
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .bg(color(self.chat_accent()))
-            .text_color(color(self.palette.background))
-    }
-
-    fn mic_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let p = self.palette;
-        let (label, tone) = if self.voice.dictating() {
-            ("Stop dictation", p.red)
+            .bg(color(self.chat_bubble()))
+            .text_color(color(self.palette.on_bubble()));
+        let go = if empty && working {
+            let square = div().size(px(11.)).rounded(px(2.));
+            circle
+                .id("stop")
+                .aria_label("Stop")
+                .child(square.bg(color(self.palette.on_bubble())))
+                .on_click(cx.listener(|desk, _, _, cx| desk.stop(cx)))
         } else {
-            ("Dictate", p.mute)
+            circle
+                .id("send")
+                .aria_label("Send")
+                .when(empty, |d| d.opacity(0.45))
+                .text_size(px(19.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("↑")
+                .on_click(cx.listener(|desk, _, _, cx| desk.submit(cx)))
         };
-        div()
-            .id("mic")
-            .size(px(32.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .aria_label(label)
-            .tooltip(move |_, cx| cx.new(|_| Tip(label, p)).into())
-            .child(mic(tone))
-            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_mic(cx)))
-    }
-
-    fn call_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let p = self.palette;
-        let (label, mark) = if self.voice.in_call() {
-            let stop = div().size(px(11.)).rounded(px(2.)).bg(color(p.background));
-            ("End voice call", stop)
-        } else {
-            ("Start voice call", waveform(p.background))
-        };
-        self.accent_circle()
-            .id("call")
-            .aria_label(label)
-            .tooltip(move |_, cx| cx.new(|_| Tip(label, p)).into())
-            .child(mark)
-            .on_click(cx.listener(|desk, _, _, cx| desk.toggle_call(cx)))
+        go.into_any_element()
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
@@ -203,11 +166,7 @@ impl Desk {
                 self.error = Some("Pick a chat or click + to start a new one.".into());
             }
             SubmitOutcome::Send(Sent::Text { text, files }) => {
-                let via = (self.voice.in_call() || self.voice.dictating()).then_some(Via::Voice);
-                if self.voice.dictating() {
-                    self.voice.cancel_dictation();
-                }
-                self.send(text, files, via, cx);
+                self.send(text, files, cx);
             }
             SubmitOutcome::Send(Sent::Command("/stop")) => self.stop(cx),
             SubmitOutcome::Send(Sent::Command("/new")) => self.new_chat(),

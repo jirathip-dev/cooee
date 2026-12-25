@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 pub(crate) mod birds;
+pub mod clock;
 #[cfg(any(target_os = "macos", test))]
 pub mod guard;
 pub mod lane;

@@ -1,7 +1,5 @@
 use super::{Desk, Mode, Phase};
-use crate::app::now_ms;
 use crate::features::home::state::Row;
-use crate::shared::lane::ago;
 use crate::shared::style::{bird, color, faded, round};
 use cooee_ffi::client::search::MessageHit;
 use gpui::prelude::FluentBuilder;
@@ -13,7 +11,7 @@ use gpui::{
 impl Desk {
     pub(crate) fn search_button(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        round("", p.card, p.edge)
+        round("", p)
             .id("search-launcher")
             .tab_stop(true)
             .cursor_pointer()
@@ -31,7 +29,7 @@ impl Desk {
     }
 
     fn result_heading(&self, row: &Row, hit: Option<&MessageHit>) -> Div {
-        let time = hit.map_or_else(|| row.time.clone(), |m| ago(m.at, now_ms()));
+        let time = hit.map_or_else(|| row.time.clone(), |m| self.clock().row(m.at));
         div()
             .flex()
             .items_center()

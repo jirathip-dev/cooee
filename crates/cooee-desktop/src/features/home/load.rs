@@ -1,7 +1,7 @@
 use cooee_proto::api::Home;
 use gpui::Context;
 
-use crate::app::{Desk, now_ms};
+use crate::app::Desk;
 
 impl Desk {
     pub(crate) fn reload_home(&mut self, cx: &mut Context<Self>) {
@@ -13,7 +13,7 @@ impl Desk {
                 if !desk.guard.accept_home(ticket) {
                     return;
                 }
-                desk.home.load(home, now_ms());
+                desk.home.load(home, desk.clock());
                 desk.check_scope();
             },
             move |desk, e, _| {

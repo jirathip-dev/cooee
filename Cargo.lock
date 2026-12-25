@@ -982,7 +982,6 @@ dependencies = [
  "cooee-birds",
  "cooee-ffi",
  "cooee-proto",
- "cooee-voice",
  "gpui",
  "gpui_platform",
  "image",

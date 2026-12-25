@@ -17,6 +17,18 @@ pub enum Block {
     Table(Vec<Vec<String>>),
 }
 
+impl Block {
+    #[cfg(any(target_os = "macos", test))]
+    const fn alone(&self) -> bool {
+        matches!(self, Self::Code { .. } | Self::Table(_))
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn bubbles(blocks: &[Block]) -> impl Iterator<Item = &[Block]> {
+    blocks.chunk_by(|a, b| !a.alone() && !b.alone())
+}
+
 /// `text`'s blocks.
 #[must_use]
 pub fn parse(text: &str) -> Vec<Block> {

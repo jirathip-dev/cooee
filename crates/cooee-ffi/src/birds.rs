@@ -25,6 +25,7 @@ pub struct BirdPortrait {
     pub scale: f32,
     pub top: f32,
     pub accent: u32,
+    pub bubble: u32,
 }
 
 /// Measurements and accessible accents from the renderer's species catalog.

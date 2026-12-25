@@ -6,6 +6,11 @@ use serde_json::json;
 use super::*;
 use crate::shared::markdown::{Block, Span};
 
+const NOW: Clock = Clock {
+    now_ms: 72_000,
+    offset_min: 0,
+};
+
 fn slice(items: &serde_json::Value, state: &str, text: &str) -> Slice {
     serde_json::from_value(
         json!({"items": items, "skipped_before": 0, "skipped_after": 0,
@@ -49,22 +54,23 @@ fn a_slice_reads_as_the_designs_rows() {
     let items = json!([you(1, 0, "Summarise"), tool(2, "search", "sec.gov 10-Q", "completed"),
         {"id": 3, "at": 2, "kind": "agent", "text": "Q3 was **$4.1M**", "stop_reason": "end_turn"},
         tool(4, "read", "page 9", "in_progress")]);
-    let rows = chat(&items, "working", "Checking").rows(72_000);
+    let rows = chat(&items, "working", "Checking").rows(NOW);
+    assert_eq!(rows[0], Row::Day("Today 0:00".into()));
     assert_eq!(
-        rows[0],
+        rows[1],
         Row::You {
             text: "Summarise".into(),
             files: vec!["q3-deck.pdf".into()]
         }
     );
     assert_eq!(
-        rows[1],
+        rows[2],
         Row::Speaker {
             name: "Analyst".into()
         }
     );
     assert_eq!(
-        rows[2],
+        rows[3],
         Row::Tool {
             verb: "search".into(),
             subject: "sec.gov 10-Q".into(),
@@ -72,16 +78,9 @@ fn a_slice_reads_as_the_designs_rows() {
         }
     );
     assert!(matches!(
-        &rows[3],
+        &rows[4],
         Row::Agent {
             streaming: false,
-            ..
-        }
-    ));
-    assert!(matches!(
-        &rows[4],
-        Row::Tool {
-            status: ToolStatus::Running,
             ..
         }
     ));
@@ -100,12 +99,10 @@ fn a_slice_reads_as_the_designs_rows() {
     };
     assert_eq!(blocks[0], Block::Paragraph(vec![first]));
     assert_eq!(
-        rows[6],
-        Row::Working {
-            time: "1m 12s".into()
-        }
+        rows.len(),
+        6,
+        "the running tool shows in the status line only"
     );
-    assert_eq!(rows.len(), 7);
 }
 
 #[test]
@@ -118,14 +115,14 @@ fn events_stream_text_then_the_item_replaces_it() {
     );
     c.apply(event("text", &json!({"text": "lo"})));
     assert_eq!(c.mood(), BirdMood::Speaking);
-    let rows = c.rows(0);
-    assert!(matches!(&rows[2], Row::Agent { streaming: true, blocks } if blocks.len() == 1));
+    let rows = c.rows(NOW);
+    assert!(matches!(&rows[3], Row::Agent { streaming: true, blocks } if blocks.len() == 1));
     c.apply(event(
         "item",
         &json!({"id": 2, "at": 3, "kind": "agent", "text": "Hello", "stop_reason": "end_turn"}),
     ));
     c.apply(event("state", &json!({"text": "", "state": "done"})));
-    let rows = c.rows(0);
+    let rows = c.rows(NOW);
     assert!(matches!(
         rows.last(),
         Some(Row::Agent {
@@ -135,7 +132,7 @@ fn events_stream_text_then_the_item_replaces_it() {
     ));
     assert_eq!(
         (rows.len(), c.mood(), c.queues()),
-        (3, BirdMood::Idle, false)
+        (4, BirdMood::Idle, false)
     );
 }
 
@@ -146,12 +143,12 @@ fn an_item_changes_in_place_and_a_running_tool_works() {
     assert_eq!(c.mood(), BirdMood::Working);
     c.apply(event("item", &tool(2, "run", "cargo test", "failed")));
     let tools = c
-        .rows(0)
+        .rows(NOW)
         .into_iter()
         .filter(|r| matches!(r, Row::Tool { .. }))
         .count();
     assert_eq!(tools, 1);
-    assert!(c.rows(0).contains(&Row::Tool {
+    assert!(c.rows(NOW).contains(&Row::Tool {
         verb: "run".into(),
         subject: "cargo test".into(),
         status: ToolStatus::Failed
@@ -163,7 +160,7 @@ fn a_sent_message_stays_unsent_until_its_item_arrives_and_queued_ones_show() {
     let mut c = chat(&json!([]), "working", "");
     assert!(c.queues());
     c.sending("r7", "also Q2");
-    assert!(c.rows(0).contains(&Row::Unsent {
+    assert!(c.rows(NOW).contains(&Row::Unsent {
         text: "also Q2".into()
     }));
     c.apply(event(
@@ -171,7 +168,7 @@ fn a_sent_message_stays_unsent_until_its_item_arrives_and_queued_ones_show() {
         &json!([{"text": "also Q2", "random_id": "r7"}]),
     ));
     c.sent("r7");
-    let rows = c.rows(0);
+    let rows = c.rows(NOW);
     assert!(rows.contains(&Row::Queued {
         text: "also Q2".into(),
         random_id: "r7".into()
@@ -182,14 +179,14 @@ fn a_sent_message_stays_unsent_until_its_item_arrives_and_queued_ones_show() {
         "item",
         &json!({"id": 9, "at": 0, "kind": "you", "text": "now", "random_id": "r8"}),
     ));
-    assert!(!c.rows(0).iter().any(|r| matches!(r, Row::Unsent { .. })));
+    assert!(!c.rows(NOW).iter().any(|r| matches!(r, Row::Unsent { .. })));
 }
 
 #[test]
 fn an_approval_is_cores_typed_card_and_reset_and_changed_ask_for_reloads() {
     let mut c = chat(&json!([]), "blocked", "");
     c.apply(event("item", &approval(5, "fetch sec.gov")));
-    let rows = c.rows(0);
+    let rows = c.rows(NOW);
     let Some(Row::Card { thread, card }) = rows.last() else {
         panic!("no card");
     };
@@ -226,8 +223,8 @@ fn room_asks_load_from_slice_preserve_session_and_never_collide_on_item_id() {
         "room-ask",
         &json!({"member": "bo", "session": "s-bo", "item": approval(1, "bo run")}),
     ));
-    let rows = c.rows(0);
-    assert!(matches!(&rows[0], Row::You { text, .. } if text == "Team check"));
+    let rows = c.rows(NOW);
+    assert!(matches!(&rows[1], Row::You { text, .. } if text == "Team check"));
     let cards: Vec<(&str, &str)> = rows
         .iter()
         .filter_map(|r| match r {
@@ -265,7 +262,7 @@ fn pagination_pending_first_message_and_out_of_page_waiting_approval() {
         (c.has_older(), c.skipped_before(), c.oldest_id()),
         (true, 50, Some(51))
     );
-    let rows = c.rows(0);
+    let rows = c.rows(NOW);
     assert!(
         rows.iter()
             .any(|r| matches!(r, Row::Unsent { text } if text == "first queued"))
@@ -285,7 +282,7 @@ fn pagination_pending_first_message_and_out_of_page_waiting_approval() {
     .unwrap();
     c.prepend_older(older);
     assert_eq!((c.has_older(), c.oldest_id()), (false, Some(3)));
-    let rows = c.rows(0);
+    let rows = c.rows(NOW);
     assert_eq!(
         rows.iter()
             .filter(|r| matches!(r, Row::Card { .. }))
@@ -304,7 +301,7 @@ fn pagination_pending_first_message_and_out_of_page_waiting_approval() {
         "item",
         &json!({"id": 52, "at": 52, "kind": "you", "text": "first queued", "random_id": "p1"}),
     ));
-    assert!(!c.rows(0).iter().any(|r| matches!(r, Row::Unsent { .. })));
+    assert!(!c.rows(NOW).iter().any(|r| matches!(r, Row::Unsent { .. })));
 }
 
 #[test]
@@ -324,4 +321,20 @@ fn live_items_advance_read_mark_and_failed_marks_retry() {
     assert_eq!(c.take_read_mark(), Some(2));
     c.confirm_read_mark(2);
     assert_eq!(c.take_read_mark(), None);
+}
+
+#[test]
+fn a_day_line_comes_first_and_after_an_hours_quiet() {
+    let hour = 3_600_000;
+    let c = chat(
+        &json!([you(1, 0, "a"), you(2, hour - 1, "b"), you(3, 2 * hour, "c")]),
+        "done",
+        "",
+    );
+    let days: Vec<_> = c
+        .rows(NOW)
+        .iter()
+        .map(|r| matches!(r, Row::Day(_)))
+        .collect();
+    assert_eq!(days, [true, false, false, true, false]);
 }

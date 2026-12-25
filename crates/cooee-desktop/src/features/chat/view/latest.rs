@@ -37,15 +37,13 @@ impl Desk {
         }
         let p = self.palette;
         Some(
-            round("↓", p.card, p.edge)
+            round("↓", p)
                 .id("jump-latest")
                 .aria_label("Jump to latest")
-                .cursor_pointer()
                 .tab_stop(true)
                 .absolute()
                 .self_center()
                 .bottom(px(8.))
-                .size(px(44.))
                 .on_click(cx.listener(|desk, _, _, cx| {
                     let mut offset = desk.chat.scroll.offset();
                     offset.y = -desk.chat.scroll.max_offset().y;
