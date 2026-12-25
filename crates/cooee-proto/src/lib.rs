@@ -25,8 +25,9 @@ pub mod storage;
 
 pub use birds::{BirdMood, BirdSpecies, PersonaBird};
 pub use chat::{
-    Answer, Asked, Body, Card, CardKind, Chart, ChartKind, ChatCard, Choice, ChoiceOption, Field,
-    Form, Input, Item, Persona, Ran, Reach, Reacted, Series, Summary, Table, Turn, Via,
+    Answer, Asked, Body, Card, CardKind, Chart, ChartKind, ChatCard, Choice, ChoiceOption, Ending,
+    Failure, Field, Folded, Form, Input, Item, Persona, Ran, Reach, Reacted, Series, Summary,
+    Table, Turn, Via,
 };
 pub use devices::{Asking, Peek};
 pub use env::env_var;

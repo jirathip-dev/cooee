@@ -123,7 +123,9 @@ impl Desk {
             Row::Unsent { text } => self.mine(text, &[]),
             Row::Agent { .. } => self.replies(i, group, cx),
             Row::Tool { .. } => self.steps(i, group, cx),
-            Row::Card { thread, card } => self.card(i, thread, card, cx),
+            Row::Card { thread, item, card } => self.card(thread, *item, card, cx),
+            Row::Folded(line) => self.folded(line),
+            Row::Failed(failure) => self.failed(failure, cx),
             Row::Queued { text, random_id } => self.queued(text, random_id, cx),
         })
     }

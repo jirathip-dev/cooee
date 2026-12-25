@@ -38,7 +38,7 @@ impl Desk {
                     .text_size(px(15.))
                     .on_click(cx.listener(|desk, _, _, cx| {
                         desk.search.close();
-                        desk.chat.secrets.active = None;
+                        desk.chat.fields.active = None;
                         cx.notify();
                     })),
             )
@@ -182,8 +182,8 @@ impl Desk {
         if self.link.is_none() {
             return self.connect_key(event, cx);
         }
-        if let Some(key_id) = self.chat.secrets.active.clone() {
-            return self.secret_key(key_id, event, cx);
+        if let Some(field) = self.chat.fields.active.clone() {
+            return self.field_key(&field, event, cx);
         }
         if self.search_key(event, cx) {
             return;
@@ -210,29 +210,6 @@ impl Desk {
             },
         }
         self.chat.composer.scroll.scroll_to_bottom();
-        cx.notify();
-    }
-
-    fn secret_key(&mut self, key_id: (String, u64), event: &KeyDownEvent, cx: &mut Context<Self>) {
-        let k = &event.keystroke;
-        let entry = self.chat.secrets.typed.entry(key_id).or_default();
-        match k.key.as_str() {
-            "escape" => self.chat.secrets.active = None,
-            "backspace" => {
-                entry.pop();
-            }
-            "v" if k.modifiers.platform => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
-                    entry.push_str(text.trim_end_matches(['\r', '\n']));
-                }
-            }
-            "enter" => {}
-            _ if k.modifiers.platform || k.modifiers.control => return,
-            _ => match &k.key_char {
-                Some(ch) if !ch.chars().any(char::is_control) => entry.push_str(ch),
-                _ => return,
-            },
-        }
         cx.notify();
     }
 }

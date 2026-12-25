@@ -1,9 +1,11 @@
 mod asked;
+mod folded;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use asked::Asked;
+pub use folded::*;
 
 /// One card in a chat; `kind` names it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

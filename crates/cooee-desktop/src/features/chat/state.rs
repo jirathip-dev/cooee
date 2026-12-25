@@ -6,7 +6,7 @@ use cooee_birds::BirdLook;
 use cooee_ffi::StreamEvent;
 use cooee_ffi::models::QueuedMessage;
 use cooee_proto::api::{Pending, RoomAsk, Slice, codec};
-use cooee_proto::{BirdMood, Body, Item};
+use cooee_proto::{BirdMood, Body, Item, Turn};
 
 use crate::shared::clock::Clock;
 use crate::shared::lane::Lane;
@@ -33,8 +33,7 @@ pub struct Chat {
     pending: Option<Pending>,
     waiting: Option<Item>,
     room_asks: Vec<RoomAsk>,
-    turn_text: String,
-    turn_state: String,
+    turn: Turn,
     queue: Vec<QueuedMessage>,
     unsent: Vec<(String, String)>,
     #[cfg(any(target_os = "macos", test))]
@@ -66,14 +65,22 @@ impl Chat {
             pending,
             waiting,
             room_asks: slice.asks,
-            turn_text: slice.turn.text,
-            turn_state: slice.turn.state,
+            turn: slice.turn,
             queue: slice.queue.into_iter().map(Into::into).collect(),
             unsent: Vec::new(),
             #[cfg(any(target_os = "macos", test))]
             read_sent: 0,
             #[cfg(any(target_os = "macos", test))]
             read_confirmed: 0,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn card(&self, item: u64) -> Option<&cooee_proto::ChatCard> {
+        let at = self.items.binary_search_by_key(&item, |i| i.id).ok()?;
+        match &self.items.get(at)?.body {
+            Body::Card(reply) => Some(&reply.card),
+            _ => None,
         }
     }
 
@@ -109,7 +116,7 @@ impl Chat {
 
     #[must_use]
     pub(crate) fn lane(&self) -> Lane {
-        Lane::of(&self.turn_state)
+        Lane::of(&self.turn.state)
     }
 
     #[cfg(any(target_os = "macos", test))]
@@ -186,7 +193,7 @@ impl Chat {
         let tool_running = self.items.last().is_some_and(|i| {
             matches!(&i.body, Body::Tool { status, .. } if ToolStatus::of(status) == ToolStatus::Running)
         });
-        match (self.turn_text.is_empty(), tool_running) {
+        match (self.turn.text.is_empty(), tool_running) {
             (false, _) => BirdMood::Speaking,
             (true, true) => BirdMood::Working,
             (true, false) => BirdMood::Thinking,
@@ -220,9 +227,14 @@ impl Chat {
                     });
                 }
             }
-            StreamEvent::Text { text } => self.turn_text.push_str(&text),
+            StreamEvent::Text { text } => self.turn.text.push_str(&text),
             StreamEvent::State { turn } => {
-                (self.turn_text, self.turn_state) = (turn.text, turn.state);
+                self.turn = Turn {
+                    text: turn.text,
+                    state: turn.state,
+                    note: turn.note,
+                    ..Turn::default()
+                };
             }
             StreamEvent::Queue { queued } => self.queue = queued,
             StreamEvent::Reset => return Effect::Reload,
@@ -238,7 +250,7 @@ impl Chat {
             self.pending = None;
         }
         if matches!(item.body, Body::Agent { .. }) {
-            self.turn_text.clear();
+            self.turn.text.clear();
         }
         if self.waiting.as_ref().is_some_and(|w| w.id == item.id) {
             self.waiting = None;

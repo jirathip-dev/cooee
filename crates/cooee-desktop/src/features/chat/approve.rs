@@ -55,7 +55,6 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let path = format!("/threads/{}/approve", segment(&thread));
-        let key = (thread, item);
         self.call(
             cx,
             async move |c| {
@@ -73,10 +72,7 @@ impl Desk {
                 c.post_typed::<_, IgnoredAny>(&path, body).await
             },
             move |desk, _, _| {
-                desk.chat.secrets.typed.remove(&key);
-                if desk.chat.secrets.active.as_ref() == Some(&key) {
-                    desk.chat.secrets.active = None;
-                }
+                desk.chat.fields.forget(&thread, item);
                 desk.error = None;
             },
         );

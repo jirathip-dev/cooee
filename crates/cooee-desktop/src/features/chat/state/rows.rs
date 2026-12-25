@@ -1,5 +1,6 @@
 use cooee_proto::action::Kind;
-use cooee_proto::{Body, ChatCard};
+use cooee_proto::agents::show::Reply;
+use cooee_proto::{Body, ChatCard, Failure, Folded, Item};
 
 use super::Chat;
 use crate::shared::clock::Clock;
@@ -47,8 +48,11 @@ pub enum Row {
     },
     Card {
         thread: String,
+        item: u64,
         card: Box<ChatCard>,
     },
+    Folded(Folded),
+    Failed(Failure),
     Note(String),
     Queued {
         text: String,
@@ -70,7 +74,41 @@ fn verb(kind: Kind) -> &'static str {
     }
 }
 
-fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
+fn card(thread: &str, item: u64, card: ChatCard) -> Row {
+    Row::Card {
+        thread: thread.to_owned(),
+        item,
+        card: Box::new(card),
+    }
+}
+
+fn asked(thread: &str, item: &Item) -> Option<Row> {
+    let asks = ChatCard::asked(item)?;
+    let folded = asks.folded(None).map(Row::Folded);
+    Some(folded.unwrap_or_else(|| card(thread, item.id, asks)))
+}
+
+fn own(thread: &str, item: u64, reply: &Reply) -> Row {
+    if let Some(folded) = reply.card.folded(reply.sent.as_ref()) {
+        return Row::Folded(folded);
+    }
+    let blocks = match &reply.card {
+        ChatCard::Prose { markdown } => parse(markdown),
+        ChatCard::Table(t) => {
+            let title = (!t.title.is_empty()).then(|| parse(&t.title));
+            let rows = std::iter::once(&t.columns).chain(&t.rows).cloned();
+            let table = Block::Table(rows.collect());
+            title.into_iter().flatten().chain([table]).collect()
+        }
+        other => return card(thread, item, other.clone()),
+    };
+    Row::Agent {
+        blocks,
+        streaming: false,
+    }
+}
+
+fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
     Some(match body {
         Body::You { text, files, .. } => Row::You {
             text: text.clone(),
@@ -93,14 +131,8 @@ fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
                 status,
             },
         },
-        Body::Approval { .. } => Row::Card {
-            thread: thread.to_owned(),
-            card: Box::new(ChatCard::asked(item)?),
-        },
-        Body::Card(reply) => Row::Card {
-            thread: thread.to_owned(),
-            card: Box::new(reply.card.clone()),
-        },
+        Body::Approval { .. } => asked(thread, item)?,
+        Body::Card(reply) => own(thread, item.id, reply),
         Body::Link { text, .. } | Body::Note { text } | Body::Ended { text } => {
             Row::Note(text.clone())
         }
@@ -112,7 +144,16 @@ fn row(thread: &str, body: &Body, item: &cooee_proto::Item) -> Option<Row> {
 }
 
 fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
-    let theirs = |r: &Row| matches!(r, Row::Agent { .. } | Row::Tool { .. } | Row::Card { .. });
+    let theirs = |r: &Row| {
+        matches!(
+            r,
+            Row::Agent { .. }
+                | Row::Tool { .. }
+                | Row::Card { .. }
+                | Row::Folded(_)
+                | Row::Failed(_)
+        )
+    };
     let last_speaker = rows.iter().rev().find_map(|r| match r {
         Row::Speaker { name } => Some(name.as_str()),
         Row::You { .. } => Some(""),
@@ -134,6 +175,7 @@ fn push(rows: &mut Vec<Row>, row: Row, name: &str) {
 
 pub(super) fn rows(chat: &Chat, clock: Clock) -> Vec<Row> {
     let mut rows = Vec::new();
+    let failure = Failure::of(&chat.turn, &chat.items);
     let mut before = None;
     for item in &chat.items {
         if before.is_none_or(|at| clock.breaks(at, item.at)) {
@@ -145,56 +187,48 @@ pub(super) fn rows(chat: &Chat, clock: Clock) -> Vec<Row> {
         } else {
             item.speaker.as_str()
         };
+        if failure.is_some() && item.moves_account() {
+            continue;
+        }
         if let Some(r) = row(&chat.thread, &item.body, item) {
             push(&mut rows, r, speaker);
         }
     }
     if let Some(waiting) = &chat.waiting
         && !chat.items.iter().any(|i| i.id == waiting.id)
-        && let Some(card) = ChatCard::asked(waiting)
+        && let Some(card) = asked(&chat.thread, waiting)
     {
         let speaker = if waiting.speaker.is_empty() {
             chat.name.as_str()
         } else {
             waiting.speaker.as_str()
         };
-        push(
-            &mut rows,
-            Row::Card {
-                thread: chat.thread.clone(),
-                card: Box::new(card),
-            },
-            speaker,
-        );
+        push(&mut rows, card, speaker);
     }
     for ask in &chat.room_asks {
-        if let Some(card) = ChatCard::asked(&ask.item) {
+        if let Some(card) = asked(&ask.session, &ask.item) {
             let speaker = if ask.member.is_empty() {
                 chat.name.as_str()
             } else {
                 ask.member.as_str()
             };
-            push(
-                &mut rows,
-                Row::Card {
-                    thread: ask.session.clone(),
-                    card: Box::new(card),
-                },
-                speaker,
-            );
+            push(&mut rows, card, speaker);
         }
     }
-    push_tail(chat, &mut rows);
+    push_tail(chat, failure, &mut rows);
     rows
 }
 
-fn push_tail(chat: &Chat, rows: &mut Vec<Row>) {
-    if !chat.turn_text.is_empty() {
+fn push_tail(chat: &Chat, failure: Option<Failure>, rows: &mut Vec<Row>) {
+    if !chat.turn.text.is_empty() {
         let streaming = Row::Agent {
-            blocks: parse(&chat.turn_text),
+            blocks: parse(&chat.turn.text),
             streaming: chat.lane() == Lane::Working,
         };
         push(rows, streaming, &chat.name);
+    }
+    if let Some(failure) = failure {
+        push(rows, Row::Failed(failure), &chat.name);
     }
     for q in &chat.queue {
         rows.push(Row::Queued {
@@ -211,3 +245,6 @@ fn push_tail(chat: &Chat, rows: &mut Vec<Row>) {
         rows.push(Row::Unsent { text: text.clone() });
     }
 }
+
+#[cfg(test)]
+mod tests;

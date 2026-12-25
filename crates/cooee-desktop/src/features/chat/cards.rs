@@ -1,294 +1,213 @@
-use cooee_proto::{Asked, ChartKind, ChatCard};
+mod own;
+
+use cooee_proto::{Asked, ChatCard, Ending, Failure, Folded};
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::app::Desk;
-use crate::shared::style::{MONO, color};
+use crate::features::chat::fields::Field;
+use crate::shared::style::{MONO, button, color};
+
+#[derive(Debug, PartialEq, Eq)]
+enum Detail {
+    Say(String),
+    Code(String),
+}
 
 impl Desk {
-    pub(crate) fn card(
+    pub(super) fn card(
         &self,
-        i: usize,
         thread: &str,
+        item: u64,
         card: &ChatCard,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let frame = div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .p(px(16.))
-            .rounded(px(16.))
-            .bg(color(p.card))
-            .border_1()
-            .border_color(color(p.edge));
-        let title = card.ask().map(|a| a.title.clone());
-        let body = lines(card)
-            .into_iter()
-            .filter(|(t, _)| !t.is_empty())
-            .map(|(t, font)| {
-                let line = div().text_size(px(14.)).child(t);
-                match font {
-                    Some(f) => line.font_family(f),
-                    None => line,
-                }
-            });
-        let frame = frame
-            .children(title.map(|t| div().font_weight(FontWeight::BOLD).child(t)))
-            .children(body);
-        self.card_body(frame, i, thread, card, cx)
-            .into_any_element()
-    }
-
-    fn card_body(
-        &self,
-        frame: Div,
-        i: usize,
-        thread: &str,
-        card: &ChatCard,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let p = self.palette;
         match card {
-            ChatCard::Choice(c) => frame.child(buttons(
-                c.options.iter().map(|o| {
-                    (
-                        o.label.clone(),
-                        c.recommended.as_deref() == Some(o.value.as_str()),
-                    )
-                }),
-                p,
-            )),
-            ChatCard::Table(t) => frame.child(
-                self.table(
-                    &std::iter::once(t.columns.clone())
-                        .chain(t.rows.iter().cloned())
-                        .collect::<Vec<_>>(),
-                ),
-            ),
-            ChatCard::Chart(c) => frame.child(chart(c, p)),
-            ChatCard::Form(f) => frame
-                .children(f.fields.iter().map(|field| {
-                    div()
-                        .text_size(px(14.))
-                        .text_color(color(p.mute))
-                        .child(field.label.clone())
-                }))
-                .child(buttons(std::iter::once((f.submit.clone(), true)), p)),
-            ChatCard::Secret { ask, .. } => frame
-                .children(
-                    ask.waits
-                        .then(|| self.secret_input(i, thread, ask.item, cx)),
-                )
-                .child(self.answers(i, thread, ask, true, cx)),
-            other => match other.ask() {
-                Some(ask) => frame.child(self.answers(i, thread, ask, false, cx)),
-                None => frame,
+            ChatCard::Choice(c) => self.choice(thread, item, c, cx),
+            ChatCard::Form(f) => self.form(thread, item, f, cx),
+            ChatCard::Chart(c) => self.chart(c).into_any_element(),
+            _ => match card.ask() {
+                Some(ask) => self.asks(thread, card, ask, cx),
+                None => div().into_any_element(),
             },
         }
     }
 
-    fn secret_input(
+    fn frame(&self, title: &str) -> Div {
+        let title = (!title.is_empty()).then(|| {
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.to_owned())
+        });
+        div()
+            .w(px(440.))
+            .max_w_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(10.))
+            .p(px(14.))
+            .rounded(px(18.))
+            .bg(color(self.palette.card))
+            .children(title)
+    }
+
+    fn asks(
         &self,
-        i: usize,
         thread: &str,
-        item: u64,
+        card: &ChatCard,
+        ask: &Asked,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.palette;
-        let key = (thread.to_owned(), item);
-        let focused = self.chat.secrets.active.as_ref() == Some(&key);
-        let value = self.chat.secrets.typed(&key);
-        let shown = if value.is_empty() && !focused {
-            div()
+        let secret = matches!(card, ChatCard::Secret { .. });
+        let details = details(card).into_iter().map(|d| match d {
+            Detail::Say(text) => div()
+                .text_size(px(14.))
                 .text_color(color(p.mute))
-                .child("Click here and type the secret value")
-        } else {
-            let masked = "•".repeat(value.chars().count());
-            let display = if focused {
-                format!("{masked}▏")
-            } else {
-                masked
-            };
-            div().font_family(MONO).child(display)
-        };
-        div()
-            .id(gpui::SharedString::from(format!("secret-{i}-{item}")))
-            .px(px(12.))
-            .py(px(10.))
-            .rounded(px(10.))
-            .bg(color(p.background))
-            .border_1()
-            .border_color(color(if focused { p.lead } else { p.edge }))
-            .text_size(px(14.))
-            .child(shown)
-            .on_click(cx.listener(move |desk, _, _, cx| {
-                desk.chat.secrets.active = Some(key.clone());
-                cx.notify();
-            }))
+                .child(text),
+            Detail::Code(text) => div()
+                .px(px(11.))
+                .py(px(9.))
+                .rounded(px(10.))
+                .bg(color(p.background))
+                .font_family(MONO)
+                .text_size(px(12.5))
+                .line_height(px(19.))
+                .child(text),
+        });
+        let input = secret.then(|| {
+            let field = Field::of(thread, ask.item, "");
+            self.field(field, "Click here and type the secret", true, cx)
+        });
+        self.frame(&ask.title)
+            .children(details)
+            .children(input)
+            .child(self.answers(thread, ask, secret, cx))
             .into_any_element()
     }
 
-    fn answers(
-        &self,
-        i: usize,
-        thread: &str,
-        ask: &Asked,
-        is_secret: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let p = self.palette;
-        if !ask.waits {
-            let tone = if ask.failed { p.red } else { p.mute };
-            let line = ask
-                .status
-                .clone()
-                .or_else(|| ask.picked.clone())
-                .unwrap_or_default();
-            return div()
-                .text_size(px(13.))
-                .text_color(color(tone))
-                .child(line)
-                .into_any_element();
-        }
+    fn answers(&self, thread: &str, ask: &Asked, secret: bool, cx: &mut Context<Self>) -> Div {
         let item = ask.item;
-        let target = thread.to_owned();
         let options = ask.options.iter().enumerate().map(|(n, o)| {
             let id = o.id.clone();
             let face = ask.face_id.contains(&id);
             let rejects = o.kind.starts_with("reject") || id == "deny";
-            let label = if face {
-                format!("{} · Face ID", o.name)
-            } else {
-                o.name.clone()
-            };
-            let picked = id.clone();
-            let thread_for_click = target.clone();
-            button(label, n == 0, p)
-                .id(gpui::SharedString::from(format!("card-{i}-{n}")))
+            let thread = thread.to_owned();
+            button(o.name.clone(), n == 0, self.palette)
+                .id(SharedString::from(format!("answer-{thread}-{item}-{n}")))
                 .on_click(cx.listener(move |desk, _, _, cx| {
-                    let value = if is_secret && !rejects {
-                        let key = (thread_for_click.clone(), item);
-                        let typed = desk.chat.secrets.typed(&key).to_owned();
-                        if typed.is_empty() {
-                            desk.chat.secrets.active = Some(key);
-                            desk.error = Some("Enter the secret value before approving.".into());
-                            cx.notify();
-                            return;
-                        }
-                        Some(typed)
-                    } else {
-                        None
-                    };
-                    desk.approve(
-                        thread_for_click.clone(),
-                        item,
-                        picked.clone(),
-                        value,
-                        face,
-                        cx,
-                    );
+                    let field = Field::of(&thread, item, "");
+                    let typed = desk.chat.fields.typed(&field).to_owned();
+                    let sends = secret && !rejects;
+                    if sends && typed.is_empty() {
+                        desk.chat.fields.active = Some(field);
+                        desk.error = Some("Type the secret before you approve.".into());
+                        return cx.notify();
+                    }
+                    let value = sends.then_some(typed);
+                    desk.approve(thread.clone(), item, id.clone(), value, face, cx);
                 }))
         });
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(8.))
-            .children(options)
-            .into_any_element()
+        buttons().children(options)
     }
-}
 
-fn button(label: String, lead: bool, p: crate::shared::theme::Palette) -> Div {
-    let d = div()
-        .px(px(14.))
-        .py(px(8.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(color(p.edge))
-        .text_size(px(14.))
-        .child(label);
-    if lead {
-        d.bg(color(p.lead)).text_color(color(0xff_ffff))
-    } else {
-        d
-    }
-}
-
-fn buttons(options: impl Iterator<Item = (String, bool)>, p: crate::shared::theme::Palette) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(px(8.))
-        .children(options.map(|(label, lead)| button(label, lead, p)))
-}
-
-fn chart(c: &cooee_proto::Chart, p: crate::shared::theme::Palette) -> Div {
-    let values: Vec<f64> = c.series.first().map_or_default(|s| s.values.clone());
-    let max = values
-        .iter()
-        .copied()
-        .fold(0.0_f64, f64::max)
-        .max(f64::EPSILON);
-    let kind = match c.chart {
-        ChartKind::Bar => "bar",
-        ChartKind::Line => "line",
-        ChartKind::Pie => "pie",
-    };
-    let bars = c.x.iter().zip(&values).map(|(x, v)| {
-        #[allow(
-            clippy::as_conversions,
-            clippy::cast_possible_truncation,
-            reason = "clamped chart bar width in 0..=320 points fits f32"
-        )]
-        let width = ((v / max).clamp(0.0, 1.0) * 320.0) as f32;
+    pub(super) fn folded(&self, line: &Folded) -> AnyElement {
+        let p = self.palette;
+        let (mark, tone) = match line.ending {
+            Ending::Done => ("✓", p.mute),
+            Ending::Denied => ("✕", p.mute),
+            Ending::Failed => ("!", p.red),
+        };
         div()
             .flex()
             .items_center()
             .gap(px(8.))
-            .text_size(px(13.))
-            .child(div().w(px(80.)).child(x.clone()))
+            .px(px(5.))
+            .text_size(px(14.))
+            .text_color(color(tone))
+            .child(div().flex_none().w(px(16.)).child(mark))
+            .child(div().min_w_0().truncate().child(line.text.clone()))
+            .into_any_element()
+    }
+
+    pub(super) fn failed(&self, failure: &Failure, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.palette;
+        let small = |label: String, strong| {
+            button(label, strong, p)
+                .h(px(30.))
+                .px(px(13.))
+                .text_size(px(13.))
+        };
+        let retry = small("Retry".to_owned(), true)
+            .id("retry-turn")
+            .on_click(cx.listener(|desk, _, _, cx| desk.post("retry", (), cx)));
+        let others = failure.accounts.iter().enumerate().map(|(n, o)| {
+            let (item, option) = (failure.item, o.id.clone());
+            small(format!("Use {}", o.name), false)
+                .id(("use-account", n))
+                .on_click(cx.listener(move |desk, _, _, cx| {
+                    let thread = desk.chat.open.as_ref().map(|c| c.thread.clone());
+                    if let Some((thread, item)) = thread.zip(item) {
+                        desk.approve(thread, item, option.clone(), None, false, cx);
+                    }
+                }))
+        });
+        let said = div()
             .child(
                 div()
-                    .h(px(12.))
-                    .w(px(width))
-                    .rounded(px(3.))
-                    .bg(color(p.lead)),
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Couldn’t reply."),
             )
-            .child(format!("{v}"))
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(color(p.mute))
-                .child(kind),
-        )
-        .children(bars)
+            .child(failure.why.clone());
+        div()
+            .max_w_full()
+            .self_start()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(9.))
+            .px(px(14.))
+            .py(px(10.))
+            .rounded(px(18.))
+            .bg(color(p.card))
+            .child(said)
+            .child(buttons().child(retry).children(others))
+            .into_any_element()
+    }
 }
 
-fn lines(card: &ChatCard) -> Vec<(String, Option<&'static str>)> {
-    match card {
-        ChatCard::Prose { markdown } => vec![(markdown.clone(), None)],
-        ChatCard::Choice(c) => vec![(c.question.clone(), None)],
-        ChatCard::Table(t) => vec![(t.title.clone(), None)],
-        ChatCard::Chart(c) => vec![(c.title.clone(), None)],
-        ChatCard::Form(f) => vec![(f.title.clone(), None)],
+fn buttons() -> Div {
+    div().flex().flex_wrap().gap(px(8.))
+}
+
+fn details(card: &ChatCard) -> Vec<Detail> {
+    let say = |text: &Option<String>| text.clone().map(Detail::Say);
+    let place = |folder: &Option<String>| folder.as_ref().map(|f| Detail::Say(format!("In {f}")));
+    let touches = |paths: &[String]| {
+        (!paths.is_empty()).then(|| Detail::Say(format!("Touches {}", paths.join(", "))))
+    };
+    let code = |text: &str| (!text.is_empty()).then(|| Detail::Code(text.to_owned()));
+    let all = match card {
         ChatCard::Approval {
-            subject,
+            persona,
             folder,
             why,
+            paths,
+            outside,
+            detail,
             ..
         } => vec![
-            (subject.clone(), Some(MONO)),
-            (folder.clone().unwrap_or_default(), None),
-            (why.clone().unwrap_or_default(), None),
+            persona
+                .as_ref()
+                .map(|p| Detail::Say(p.sentence.clone()))
+                .or_else(|| say(why)),
+            code(detail.as_deref().unwrap_or_default()),
+            place(folder),
+            touches(paths),
+            outside.then(|| Detail::Say("This is outside its own space.".to_owned())),
         ],
         ChatCard::Run {
             command,
@@ -296,19 +215,38 @@ fn lines(card: &ChatCard) -> Vec<(String, Option<&'static str>)> {
             why,
             paths,
             ..
-        } => vec![
-            (why.clone().unwrap_or_default(), None),
-            (command.clone(), Some(MONO)),
-            (folder.clone().unwrap_or_default(), None),
-            (paths.join(", "), None),
-        ],
+        } => vec![say(why), code(command), place(folder), touches(paths)],
         ChatCard::Secret { name, .. } => vec![
-            (name.clone(), Some(MONO)),
-            ("Sent to the plugin only, never to the agent.".into(), None),
+            code(name),
+            Some(Detail::Say(
+                "It goes to the app only, never to the bot.".to_owned(),
+            )),
         ],
-        ChatCard::Config { diff, .. } => vec![(diff.clone(), Some(MONO))],
+        ChatCard::Config { diff, .. } => vec![code(diff)],
         ChatCard::Proposal { detail, .. } | ChatCard::Thread { detail, .. } => {
-            vec![(detail.clone(), None)]
+            vec![(!detail.is_empty()).then(|| Detail::Say(detail.clone()))]
         }
+        _ => Vec::new(),
+    };
+    all.into_iter().flatten().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn an_ask_says_why_then_shows_the_command() {
+        let card: ChatCard = serde_json::from_value(json!({ "kind": "approval", "item": 3,
+            "title": "Use your Mini?", "options": [], "waits": true, "subject": "Use your Mini?",
+            "why": "It needs a file.", "detail": "ls ~/Travel" }))
+        .unwrap();
+        let shown = [
+            Detail::Say("It needs a file.".into()),
+            Detail::Code("ls ~/Travel".into()),
+        ];
+        assert_eq!(details(&card), shown);
     }
 }

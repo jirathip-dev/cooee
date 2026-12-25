@@ -187,7 +187,7 @@ fn an_approval_is_cores_typed_card_and_reset_and_changed_ask_for_reloads() {
     let mut c = chat(&json!([]), "blocked", "");
     c.apply(event("item", &approval(5, "fetch sec.gov")));
     let rows = c.rows(NOW);
-    let Some(Row::Card { thread, card }) = rows.last() else {
+    let Some(Row::Card { thread, card, .. }) = rows.last() else {
         panic!("no card");
     };
     assert_eq!(thread, "t1");
@@ -228,7 +228,7 @@ fn room_asks_load_from_slice_preserve_session_and_never_collide_on_item_id() {
     let cards: Vec<(&str, &str)> = rows
         .iter()
         .filter_map(|r| match r {
-            Row::Card { thread, card } => Some((thread.as_str(), card.ask()?.title.as_str())),
+            Row::Card { thread, card, .. } => Some((thread.as_str(), card.ask()?.title.as_str())),
             _ => None,
         })
         .collect();
