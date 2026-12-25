@@ -9,6 +9,7 @@ mod approve;
 mod asks;
 mod glob;
 mod place;
+mod programs;
 mod reach;
 mod rule;
 

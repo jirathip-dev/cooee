@@ -1,5 +1,31 @@
-use super::{Effect, Place, Request, Rules, Verdict};
-use crate::{Providers, action::Action};
+use super::{Asks, Effect, Place, Request, Rules, Verdict, spaced, strays};
+use crate::{
+    Providers,
+    action::{Action, Kind},
+};
+
+const ASK: Verdict = Verdict {
+    effect: Effect::Ask,
+    rule: None,
+};
+
+fn loosely(v: &Verdict, a: &Action, place: &Place) -> bool {
+    let exact = |line: &str| spaced(line) == spaced(&a.subject);
+    let rule = v.rule.as_ref();
+    a.kind == Kind::Run
+        && rule.is_some_and(|r| !exact(&r.pattern))
+        && strays(&a.subject, place.space())
+}
+
+fn runs(a: &Action, request: &Request) -> Option<Action> {
+    let line = request.command().filter(|_| a.kind != Kind::Tool)?;
+    let same = a.kind == Kind::Run && spaced(&line) == spaced(&a.subject);
+    (!same).then(|| Action {
+        kind: Kind::Run,
+        subject: line,
+        ..a.clone()
+    })
+}
 
 impl Rules {
     /// The verdict on `a`, `request`'s action, at `place` in a session of ACP agent `agent` for a persona with old `policy`: its mode, [`Asks::Risky`](super::Asks::Risky) asking every action where `agent`'s provider can't tell risky ones apart ([`Providers::asks`]), `deny` denying the unmatched, then the rules; the strictest answer over every path it touches, and never an allow on cooee's own folders.
@@ -12,23 +38,24 @@ impl Rules {
         place: &Place,
     ) -> Verdict {
         let asks = providers.asks(agent, self.asks(policy));
-        let one = |a: &Action| {
+        let one = |a: &Action, asks: Asks| {
             let unmatched = Self::unmatched(asks, policy, (a, place.space()), request.deletes());
             let v = self.decide(a, &place.folder, unmatched);
-            if v.effect == Effect::Allow && place.guards(a) {
-                return Verdict {
-                    effect: Effect::Ask,
-                    rule: None,
-                };
+            let held = place.guards(a) || loosely(&v, a, place);
+            if v.effect == Effect::Allow && held {
+                ASK
+            } else {
+                v
             }
-            v
         };
-        let mut verdicts = request.each(a).iter().map(one).collect::<Vec<_>>();
+        let mut verdicts: Vec<_> = request.each(a).iter().map(|a| one(a, asks)).collect();
+        let risks = if asks == Asks::All { Asks::Risky } else { asks };
+        verdicts.extend(runs(a, request).map(|run| one(&run, risks)));
+        if asks != Asks::Skip && request.widens(a.kind) {
+            verdicts.push(ASK);
+        }
         verdicts.sort_by_key(|v| std::cmp::Reverse(v.effect));
-        verdicts.into_iter().next().unwrap_or(Verdict {
-            effect: Effect::Ask,
-            rule: None,
-        })
+        verdicts.into_iter().next().unwrap_or(ASK)
     }
 }
 
@@ -93,9 +120,13 @@ mod tests {
             (json!({ "pattern": "key", "path": "/etc" }), Effect::Ask),
             (json!({ "pattern": "../../**/*.pem" }), Effect::Ask),
             (json!({ "pattern": "~/.ssh/*" }), Effect::Ask),
+            (
+                json!({ "pattern": "/api/v1", "output_mode": "content" }),
+                Effect::Allow,
+            ),
             (Value::Null, Effect::Ask),
         ] {
-            let call = json!({ "title": "grep key", "kind": "search", "rawInput": input });
+            let call = json!({ "title": "Find key", "kind": "search", "rawInput": input });
             assert_eq!(judged(&Rules::default(), &call, &place), effect, "{call}");
         }
         let read = json!({ "title": "Read src/a.rs", "kind": "read" });
@@ -126,6 +157,87 @@ mod tests {
             run("cat .config/cooee/config.toml"),
         ] {
             assert_eq!(judged(&skip, &call, &loose), Effect::Ask, "{call}");
+        }
+    }
+
+    #[test]
+    fn a_rule_answers_no_redirect_into_a_home_the_persona_has_no_folder_in() {
+        let loose = Place {
+            folder: "/h".into(),
+            loose: true,
+            ..Place::default()
+        };
+        let rules = Rules {
+            asks: Some(Asks::All),
+            rule: vec![Rule::parse("allow", "run", "echo *", None).unwrap()],
+        };
+        let run = |line: &str| json!({ "title": line, "kind": "execute", "rawInput": { "command": line } });
+        for (line, effect) in [
+            ("echo x > /h/.zshrc", Effect::Ask),
+            ("echo x >> .ssh/authorized_keys", Effect::Ask),
+            ("echo x 2>&1", Effect::Allow),
+            ("echo x 2>/dev/null", Effect::Allow),
+        ] {
+            assert_eq!(judged(&rules, &run(line), &loose), effect, "{line}");
+        }
+    }
+
+    #[test]
+    fn asking_for_more_access_asks_the_owner_and_the_real_command_is_judged_too() {
+        let place = at(Path::new("/w"));
+        let asks = |rules: &Rules, title: &str, kind: &str, input: Value| {
+            let call = json!({ "title": title, "kind": kind, "rawInput": input });
+            let providers = Providers::new(&crate::provider::defaults());
+            let request = Request::of("tool", Some(&call));
+            let a = providers.action("codex-acp", &request.call());
+            let who = ("codex-acp", None);
+            rules.judge(&providers, who, (&a, &request), &place).effect
+        };
+        let none = Rules::default();
+        let more = json!({ "fileSystem": { "write": ["/h"] } });
+        for (title, kind, input) in [
+            (
+                "Additional sandbox permissions",
+                "other",
+                json!({ "permissions": more }),
+            ),
+            ("https network access to evil.example", "other", Value::Null),
+            (
+                "make",
+                "execute",
+                json!({ "command": ["make"], "additionalPermissions": more }),
+            ),
+            (
+                "Search for 'KEY' in .ssh",
+                "search",
+                json!({ "command": ["zsh", "-lc", "rg KEY /h/.ssh"], "path": "src" }),
+            ),
+            (
+                "cargo test",
+                "execute",
+                json!({ "command": "cargo test; gh pr merge 5" }),
+            ),
+        ] {
+            assert_eq!(asks(&none, title, kind, input), Effect::Ask, "{title}");
+        }
+        for (title, kind, input) in [
+            (
+                "cargo test",
+                "execute",
+                json!({ "command": ["zsh", "-lc", "cargo test"] }),
+            ),
+            (
+                "Read a.rs",
+                "read",
+                json!({ "command": ["cat", "src/a.rs"], "path": "src/a.rs" }),
+            ),
+            (
+                "make",
+                "execute",
+                json!({ "command": ["make"], "additionalPermissions": null }),
+            ),
+        ] {
+            assert_eq!(asks(&none, title, kind, input), Effect::Allow, "{title}");
         }
     }
 

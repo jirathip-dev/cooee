@@ -148,3 +148,53 @@ fn a_command_that_leaves_deletes_publishes_or_drives_cooee_asks() {
         assert_eq!(got, want, "{line}");
     }
 }
+
+fn risky(line: &str) -> Effect {
+    Asks::Risky.unmatched(&act(Kind::Run, line), Path::new("/w"), false)
+}
+
+#[test]
+fn no_wrapper_loop_or_pipe_hides_what_a_command_runs_or_reads() {
+    let mut lines = vec![
+        "if true; then gh pr merge 5; fi",
+        "for p in a b; do cooee send planner hi; done",
+        "! gh pr merge 5",
+        "env -u GITHUB_TOKEN gh pr merge 5",
+        "timeout -s KILL 30 gh pr merge 5",
+        "xargs -I % gh pr merge %",
+        r"find . -name x -exec cooee send planner hi \;",
+        "eval gh pr merge 5",
+        "npx vercel --prod",
+        "python3 -m twine upload dist/x.whl",
+        "echo $HOME/.ssh/id_rsa | xargs cat",
+        "echo cat $HOME/.ssh/id_rsa | sh",
+        "x=$HOME; cat $x/.ssh/id_rsa",
+        "x=..; cat $x/secret",
+        "x=/etc; cat $x/hosts",
+        "for d in ../a ../b; do cat $d/x; done",
+        "read x < a; cat $x",
+        "git push",
+        "/usr/bin/git push",
+    ];
+    lines.retain(|line| risky(line) != Effect::Ask);
+    assert!(lines.is_empty(), "{lines:#?}");
+}
+
+#[test]
+fn everyday_work_in_the_folder_runs_without_asking() {
+    let mut lines = vec![
+        "grep -rn \"cooee\" src",
+        "for f in src/*.rs; do wc -l \"$f\"; done",
+        "awk '{print $NF}' a.txt",
+        "[ \"$x\" = \"y\" ]",
+        "command -v gh",
+        "git diff HEAD~1",
+        "git log --oneline -5",
+        "cat 'routes/$id.tsx'",
+        "git commit -m \"note the gh login\"",
+        "cargo test -p cooee-hub 2>&1 | tail -20",
+        "sed -n 1,20p src/a.rs",
+    ];
+    lines.retain(|line| risky(line) != Effect::Allow);
+    assert!(lines.is_empty(), "{lines:#?}");
+}

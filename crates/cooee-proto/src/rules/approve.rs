@@ -32,6 +32,15 @@ const PATHS: [&str; 20] = [
     "root",
 ];
 
+const WIDER: [&str; 4] = [
+    "permissions",
+    "additionalPermissions",
+    "additional_permissions",
+    "networkApprovalContext",
+];
+
+const WIDER_WORDS: [&str; 3] = ["permission", "network access", "://"];
+
 /// The ACP tool call a permission request names: its title, kind, paths, raw input and tool call id.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Request {
@@ -105,9 +114,10 @@ impl Request {
         let input = self.raw_input.as_ref().and_then(Value::as_object);
         for (key, value) in input.into_iter().flatten() {
             let texts = texts(value);
+            let content = key == "pattern" && self.greps();
             if PATHS.contains(&key.as_str()) {
                 found.extend(texts);
-            } else if kind == Kind::Search {
+            } else if kind == Kind::Search && !content {
                 found.extend(texts.into_iter().filter(|t| leaves(t)));
             }
             if let (Kind::Edit, "changes", Some(files)) = (kind, key.as_str(), value.as_object()) {
@@ -121,6 +131,39 @@ impl Request {
             }
         }
         paths
+    }
+
+    fn greps(&self) -> bool {
+        self.title.starts_with("grep") || self.input("output_mode").is_some()
+    }
+
+    fn input(&self, key: &str) -> Option<&Value> {
+        self.raw_input.as_ref()?.get(key)
+    }
+
+    /// The command its input runs, which its title may put in other words: a shell's `-c` text alone.
+    #[must_use]
+    pub fn command(&self) -> Option<String> {
+        let command = self.input("command").or_else(|| self.input("cmd"))?;
+        let words = texts(command);
+        match words.as_slice() {
+            [_, flag, text] if flag.starts_with('-') && flag.ends_with('c') => Some(text.clone()),
+            [] => None,
+            words => Some(words.join(" ")),
+        }
+    }
+
+    /// Whether it asks for more than the agent's sandbox gives: files, the network or a page.
+    #[must_use]
+    pub fn widens(&self, kind: Kind) -> bool {
+        let given = |key: &&str| {
+            let value = self.input(key);
+            value.is_some_and(|v| !v.is_null() && v.as_object().is_none_or(|o| !o.is_empty()))
+        };
+        let title = self.title.to_lowercase();
+        let says = |word: &&str| title.contains(word);
+        WIDER.iter().any(given)
+            || kind == Kind::Other && (given(&"url") || WIDER_WORDS.iter().any(says))
     }
 
     /// Whether ACP calls it a delete, which the risky mode always asks about.

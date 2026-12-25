@@ -28,7 +28,8 @@ impl Hub {
         let who = (live.meta.agent.as_str(), persona.policy.as_deref());
         let rules = self.rules_of(&persona);
         let verdict = rules.judge(&self.providers, who, (&action, &request), &place);
-        let asked = Asked::of(id, &options, &action, &place.folder);
+        let mut asked = Asked::of(id, &options, &action, &place.folder);
+        asked.rule = place.narrowed(&action, asked.rule);
         if let Some(option) = asked.ruled(&verdict) {
             match self
                 .shed

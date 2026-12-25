@@ -18,14 +18,15 @@ use crate::action::{Action, Kind};
 pub(super) fn outside(path: &str, folder: &Path) -> bool {
     folder.as_os_str().is_empty()
         || path.starts_with('~')
-        || path.contains('$')
         || !settled(&folder.join(path)).starts_with(folder)
 }
 
 /// Whether command `line`, run in `folder`, redirects to or from a file outside it.
 #[must_use]
 pub fn strays(line: &str, folder: &Path) -> bool {
-    let away = |f: &String| f != "/dev/null" && outside(f, folder);
+    let copies = |f: &str| f.chars().all(|c| c.is_ascii_digit());
+    let away =
+        |f: &String| f != "/dev/null" && !copies(f) && (f.contains('$') || outside(f, folder));
     redirects(line).iter().any(away)
 }
 
@@ -148,7 +149,7 @@ impl Rule {
         match self.kind {
             Kind::Read | Kind::Edit | Kind::Search => {
                 let base = self.folder.as_deref().unwrap_or(folder);
-                let (pattern, path) = (base.join(&self.pattern), folder.join(subject));
+                let (pattern, path) = (base.join(at_home(&self.pattern)), folder.join(subject));
                 let is = |pattern: &Path, path: &Path| {
                     let (p, s) = (pattern.to_string_lossy(), path.to_string_lossy());
                     glob(&p, &s, Some('/'))

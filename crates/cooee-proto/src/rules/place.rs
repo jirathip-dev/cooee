@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{reach::reached, rule::settled};
+use super::{Rule, reach::reached, rule::settled};
 use crate::action::{Action, Kind};
 
 /// Where a persona works, as its rules and its permission mode see it.
@@ -46,6 +46,29 @@ impl Place {
         }
     }
 
+    /// `rule`, which Always allow would save for `a`; with no folder of its own, about the file's folder and not all of home, and the file alone in a hidden one.
+    #[must_use]
+    pub fn narrowed(&self, a: &Action, rule: Rule) -> Rule {
+        if !self.loose || !matches!(a.kind, Kind::Read | Kind::Edit | Kind::Search) {
+            return rule;
+        }
+        let file = settled(&self.folder.join(at_home(&a.subject)));
+        let near = file.strip_prefix(&self.folder).unwrap_or(&file);
+        let hidden = near
+            .to_string_lossy()
+            .split('/')
+            .any(|p| p.starts_with('.'));
+        let folder = near
+            .parent()
+            .filter(|f| f.components().count() > 1 || f.is_relative());
+        let folder = folder.filter(|f| !hidden && !f.as_os_str().is_empty());
+        let pattern = folder.map_or_else(|| near.to_path_buf(), |f| f.join("**"));
+        Rule {
+            pattern: pattern.display().to_string(),
+            ..rule
+        }
+    }
+
     /// Whether `a` names a file of cooee's own that isn't the persona's to use.
     #[must_use]
     pub fn guards(&self, a: &Action) -> bool {
@@ -85,6 +108,31 @@ mod tests {
             folder: None,
             why: None,
         }
+    }
+
+    #[test]
+    fn always_allow_in_a_home_is_about_the_files_folder_and_never_a_hidden_one() {
+        let place = Place {
+            folder: "/h".into(),
+            loose: true,
+            ..Place::default()
+        };
+        let rule = |path: &str| {
+            let a = act(Kind::Read, path);
+            place.narrowed(&a, Rule::proposed(&a, &place.folder))
+        };
+        for (path, pattern) in [
+            ("/h/Documents/a.md", "Documents/**"),
+            ("notes/x/a.md", "notes/x/**"),
+            ("/h/a.md", "a.md"),
+            ("/h/.ssh/config", ".ssh/config"),
+            ("/etc/hosts", "/etc/**"),
+        ] {
+            let rule = rule(path);
+            assert_eq!(rule.pattern, pattern, "{path}");
+            assert!(rule.matches(path, &place.folder), "{path}");
+        }
+        assert!(!rule("/h/Documents/a.md").matches("/h/.ssh/id", &place.folder));
     }
 
     #[test]

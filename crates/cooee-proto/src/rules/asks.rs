@@ -2,7 +2,13 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Effect, commands, hidden, reached, rule::outside, strays};
+use super::{
+    Effect, commands, hidden,
+    programs::{base, fills_in, programs},
+    reached,
+    rule::outside,
+    strays,
+};
 use crate::action::{Action, Kind};
 
 /// A persona's permission mode (#994), what an action no rule matches gets: every one asks, only a risky one, none.
@@ -25,8 +31,19 @@ const DELETE: [&str; 5] = ["rm", "rmdir", "unlink", "shred", "trash"];
 
 const ROOT: &str = "sudo";
 
-const VERBS: [(&str, &[&str]); 8] = [
-    ("git", &["push", "pull", "fetch", "clone", "ls-remote"]),
+const VERBS: [(&str, &[&str]); 13] = [
+    (
+        "git",
+        &[
+            "push",
+            "pull",
+            "fetch",
+            "clone",
+            "ls-remote",
+            "clean",
+            "--hard",
+        ],
+    ),
     ("find", &["-delete"]),
     ("npm", &["publish", "unpublish"]),
     ("pnpm", &["publish"]),
@@ -34,9 +51,14 @@ const VERBS: [(&str, &[&str]); 8] = [
     ("bun", &["publish"]),
     ("cargo", &["publish", "yank"]),
     ("docker", &["push"]),
+    ("uv", &["publish"]),
+    ("poetry", &["publish"]),
+    ("gem", &["push"]),
+    ("terraform", &["apply", "destroy"]),
+    ("tofu", &["apply", "destroy"]),
 ];
 
-const REACHES_OUT: [&str; 12] = [
+const REACHES_OUT: [&str; 18] = [
     "gh",
     "glab",
     "twine",
@@ -44,15 +66,17 @@ const REACHES_OUT: [&str; 12] = [
     "gcloud",
     "kubectl",
     "vercel",
+    "netlify",
+    "wrangler",
+    "heroku",
+    "flyctl",
+    "firebase",
+    "crontab",
     "cooee",
     "shed",
     "osascript",
     "launchctl",
     "security",
-];
-
-const WRAPPERS: [&str; 9] = [
-    "env", "nohup", "time", "xargs", "exec", "command", "nice", "timeout", "-exec",
 ];
 
 impl Asks {
@@ -83,14 +107,15 @@ fn risky(a: &Action, folder: &Path) -> bool {
         Kind::Fetch => true,
         Kind::Run => {
             let away = a.folder.as_deref().is_some_and(|f| outside(f, folder));
-            let unseen = hidden(&a.subject) || a.subject.contains('~');
+            let unseen = hidden(&a.subject) || tilde(&a.subject) || fills_in(&a.subject);
             folder.as_os_str().is_empty()
                 || away
                 || unseen
                 || strays(&a.subject, folder)
-                || commands(&a.subject)
+                || commands(&a.subject).iter().any(|c| goes_home(c))
+                || programs(&a.subject)
                     .iter()
-                    .any(|c| goes_home(c) || fills_in(c))
+                    .any(|p| REACHES_OUT.contains(&p.as_str()))
                 || reached(&a.subject)
                     .iter()
                     .any(|c| c.contains("://") || command(c, folder))
@@ -111,28 +136,16 @@ fn command(line: &str, folder: &Path) -> bool {
         let away = (w.starts_with('/') && w != "/dev/null") || w.contains("..");
         named || acts || (away && outside(w, folder))
     };
-    REACHES_OUT.contains(&program(line))
-        || line
-            .split([' ', '>', '<', '&', ';', '|', '(', ')', '{', '}', '='])
-            .any(risky)
+    line.split([' ', '>', '<', '&', ';', '|', '(', ')', '{', '}', '='])
+        .any(risky)
 }
 
-fn base(word: &str) -> &str {
-    word.rsplit('/').next().unwrap_or(word)
-}
-
-fn program(line: &str) -> &str {
-    let before = |w: &&str| {
-        let sets = w.contains('=') || w.starts_with(|c: char| c == '-' || c.is_ascii_digit());
-        sets || WRAPPERS.contains(&base(w))
+fn tilde(line: &str) -> bool {
+    let starts = |before: Option<char>| {
+        before.is_none_or(|c| c.is_whitespace() || "'\"=:(<>|&;{,`".contains(c))
     };
-    base(line.split(' ').find(|w| !before(w)).unwrap_or_default())
-}
-
-fn fills_in(line: &str) -> bool {
-    let name =
-        |rest: &str| rest.starts_with(|c: char| c == '_' || c == '{' || c.is_ascii_alphabetic());
-    !matches!(program(line), "echo" | "printf") && line.split('$').skip(1).any(name)
+    line.match_indices('~')
+        .any(|(at, _)| starts(line.get(..at).and_then(|l| l.chars().next_back())))
 }
 
 fn goes_home(command: &str) -> bool {

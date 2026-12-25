@@ -100,6 +100,10 @@ pub fn reached(line: &str) -> Vec<String> {
     readings.into_iter().flatten().collect()
 }
 
+pub(super) fn said(line: &str) -> Vec<String> {
+    split(&unquoted(line))
+}
+
 /// Whether a command `line` hides a command inside it (`$(..)`, backticks, `<(..)`, `>(..)`): no allow rule answers one.
 #[must_use]
 pub fn hidden(line: &str) -> bool {
