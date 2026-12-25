@@ -72,7 +72,8 @@ GPUI is built only on macOS, and so are its tests: run them on a Mac.
 
 On the Mac every key goes through `Desk::key` in `features/chat/composer.rs`, first to the sheet, then to the field in
 `Fields::active`, Settings, search and last the message. A new field needs no key handler of its own if it uses
-`Desk::field` or a sheet.
+`Desk::field` or a sheet. Give it item 0, unless it belongs to a card in the chat: a card's field closes when the card
+is answered. `Desk::send_field` says what Enter does.
 
 `.drover/arch.toml` lists what each crate and folder may use, and `core/arch` fails a change that points the other way.
 

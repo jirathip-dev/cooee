@@ -126,3 +126,20 @@ fn a_queued_message_that_may_have_arrived_goes_again_only_when_the_owner_says_so
     assert_eq!(hub.unqueue("t", "q1", true).unwrap(), []);
     assert_eq!(said(&hub), ["pay the invoice"]);
 }
+
+#[test]
+fn a_queued_message_sent_again_under_its_id_reaches_the_agent_once() {
+    let dir = scratch("queue-resent");
+    seed(&dir, "t", "");
+    let (hub, server) = followed("cooee-t", &dir);
+    hub.apply(event("t", 1, state("working", None)));
+    hub.queue("t", "book it", "q1", &[], None).unwrap();
+    server.answer(Method::Send, json!({}));
+    for _ in 0..2 {
+        hub.send("t", "book it", "q1", &[], None).unwrap();
+        hub.queue("t", "book it", "q1", &[], None).unwrap();
+    }
+    hub.apply(event("t", 2, state("done", None)));
+    assert_eq!((said(&hub), queued(&hub)), (vec!["book it".into()], vec![]));
+    assert_eq!(sends(&server), 1);
+}

@@ -57,9 +57,9 @@ fn submitting_from_pick_a_chat_keeps_draft_and_files_intact() {
         })
     );
     assert_eq!((c.text(), c.files()), ("", [].as_slice()));
-    c.give_back("don't lose this", vec![file]);
+    c.give_back(back("b", 2, "don't lose this", vec![file]));
     assert_eq!((c.text(), c.files().len()), ("don't lose this", 1));
-    c.give_back("sent first", Vec::new());
+    c.give_back(back("a", 1, "sent first", Vec::new()));
     assert_eq!(c.text(), "sent first\ndon't lose this");
     assert_eq!(c.files().len(), 1);
 }
@@ -133,4 +133,54 @@ fn a_group_has_no_command_but_stop() {
     c.insert("/stop");
     let stop = SubmitOutcome::Send(Sent::Command("/stop"));
     assert_eq!(c.submit_for(Target::Group), stop);
+}
+
+fn back(random_id: &str, order: u64, text: &str, files: Vec<AttachedFile>) -> Returned {
+    Returned {
+        random_id: random_id.into(),
+        order,
+        text: text.into(),
+        files,
+    }
+}
+
+#[test]
+fn a_returned_message_goes_again_under_its_own_id_only_while_it_is_unchanged() {
+    let mut c = Composer::default();
+    c.give_back(back("a", 1, "book it", Vec::new()));
+    assert!(c.submit().is_some());
+    assert_eq!(c.key_for("book it", &[]).as_deref(), Some("a"));
+    assert_eq!(c.key_for("book it", &[]), None, "a later message is new");
+
+    c.give_back(back("a", 1, "book it", Vec::new()));
+    c.insert(" today");
+    assert!(c.submit().is_some());
+    assert_eq!(c.key_for("book it today", &[]), None);
+
+    c.give_back(back("a", 1, "ok", Vec::new()));
+    c.backspace();
+    c.insert("k");
+    assert_eq!(c.text(), "ok");
+    assert_eq!(c.key_for("ok", &[]), None, "typed anew");
+}
+
+#[test]
+fn a_returned_message_that_did_arrive_leaves_the_field_and_the_rest_stays() {
+    let file = |n: u8| AttachedFile {
+        name: "a".into(),
+        data: vec![n],
+    };
+    let mut c = Composer::default();
+    c.insert("typed since");
+    c.attach(file(3));
+    c.give_back(back("b", 2, "second", vec![file(2)]));
+    c.give_back(back("a", 1, "first", vec![file(1)]));
+    assert_eq!(c.text(), "first\nsecond\ntyped since");
+    assert_eq!(c.files(), [file(1), file(2), file(3)]);
+    assert!(!c.delivered(|_| false));
+    assert!(c.delivered(|id| id == "a"));
+    assert_eq!((c.text(), c.files().len()), ("second\ntyped since", 2));
+    assert!(c.delivered(|id| id == "b"));
+    assert_eq!((c.text(), c.files()), ("typed since", &[file(3)][..]));
+    assert!(!c.delivered(|_| true));
 }

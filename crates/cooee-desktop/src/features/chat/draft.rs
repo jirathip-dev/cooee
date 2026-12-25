@@ -1,3 +1,7 @@
+mod returned;
+
+pub(crate) use returned::Returned;
+
 /// A command the slash list offers: its name, its argument hint and whose it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Command {
@@ -71,6 +75,7 @@ impl Target {
 pub struct Composer {
     text: String,
     files: Vec<AttachedFile>,
+    returned: Vec<Returned>,
 }
 
 impl Composer {
@@ -105,6 +110,7 @@ impl Composer {
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn backspace(&mut self) {
         self.text.pop();
+        self.forget_changed();
     }
 
     /// Attaches a file to be sent with the next message.
@@ -116,17 +122,8 @@ impl Composer {
     pub fn remove_file(&mut self, index: usize) {
         if index < self.files.len() {
             self.files.remove(index);
+            self.forget_changed();
         }
-    }
-
-    #[cfg(any(target_os = "macos", test))]
-    pub(crate) fn give_back(&mut self, text: &str, files: Vec<AttachedFile>) {
-        let since = std::mem::replace(&mut self.text, text.to_owned());
-        if !since.is_empty() {
-            self.text.push('\n');
-            self.text.push_str(&since);
-        }
-        self.files.splice(0..0, files);
     }
 
     #[must_use]

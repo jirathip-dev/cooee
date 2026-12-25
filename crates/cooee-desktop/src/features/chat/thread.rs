@@ -35,10 +35,14 @@ impl Desk {
     }
 
     pub(crate) fn open(&mut self, id: String, cx: &mut Context<Self>) {
+        let was_found = self.visited().is_some();
         self.leave_search();
         self.settings.open = false;
         self.chat.close_menus();
         self.compose_in(&id);
+        if was_found {
+            self.chat.scroll.scroll_to_bottom();
+        }
         if let Some(chat) = self.chat.showing(&id) {
             if let Some(item) = chat.newest() {
                 self.mark_read(&id, item, cx);
@@ -83,7 +87,14 @@ impl Desk {
         self.follow_chat(id, cx);
     }
 
+    fn drop_delivered(&mut self) {
+        if self.chat.drop_delivered() {
+            self.error = None;
+        }
+    }
+
     fn follow_chat(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.drop_delivered();
         let cursor = self.chat.showing(id).map(|c| c.cursor.clone());
         if let Some((link, cursor)) = self.link.as_mut().zip(cursor)
             && let Err(e) = link.watch(id, &cursor)
@@ -208,6 +219,7 @@ impl Desk {
             return;
         };
         let effect = chat.apply(event);
+        self.drop_delivered();
         self.update_portrait();
         match effect {
             Effect::Reload => self.reload_chat(cx),

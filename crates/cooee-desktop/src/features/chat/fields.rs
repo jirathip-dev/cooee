@@ -16,6 +16,7 @@ use crate::shared::typing::dots;
 
 const RENAME: &str = "rename";
 const TITLE: &str = "title";
+const NO_CARD: u64 = 0;
 const PAUSE_MS: u64 = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -35,11 +36,11 @@ impl Field {
     }
 
     pub(crate) fn rename(thread: &str) -> Self {
-        Self::of(thread, 0, RENAME)
+        Self::of(thread, NO_CARD, RENAME)
     }
 
     pub(crate) fn title(thread: &str) -> Self {
-        Self::of(thread, 0, TITLE)
+        Self::of(thread, NO_CARD, TITLE)
     }
 }
 
@@ -68,7 +69,7 @@ impl Fields {
     }
 
     pub(super) fn settle(&mut self, now_ms: u64, waits: impl FnOnce(&Field) -> bool) {
-        let gone = |f: &Field| ![RENAME, TITLE].contains(&f.name.as_str()) && !waits(f);
+        let gone = |f: &Field| f.item != NO_CARD && !waits(f);
         if self.active.as_ref().is_some_and(gone) {
             self.active = None;
             self.lost = Some(now_ms);
@@ -253,6 +254,9 @@ mod tests {
         fields.settle(0, |_| false);
         fields.leave_title();
         assert!(fields.active.take().is_some());
+        fields.active = Some(Field::of("routine-3", 0, "when"));
+        fields.settle(0, |_| false);
+        assert!(fields.active.take().is_some(), "another feature's field");
         fields.active = Some(Field::title("t"));
         fields.leave_title();
         assert_eq!(fields.active, None);

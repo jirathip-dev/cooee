@@ -16,6 +16,7 @@ pub(crate) struct ChatPane {
     pub(crate) composer: ComposerPane,
     pub(crate) fields: Fields,
     pub(crate) reacting: Reacting,
+    pub(crate) sends: u64,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -43,6 +44,12 @@ impl ChatPane {
 
     pub(crate) fn showing(&mut self, thread: &str) -> Option<&mut Chat> {
         self.open.as_mut().filter(|c| c.thread == thread)
+    }
+
+    pub(super) fn drop_delivered(&mut self) -> bool {
+        let chat = self.open.as_ref();
+        let draft = &mut self.composer.draft;
+        chat.is_some_and(|c| draft.delivered(|id| c.has(id)))
     }
 }
 

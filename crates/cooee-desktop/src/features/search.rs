@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::app::Desk;
-use crate::features::chat::draft::{AttachedFile, Composer};
+use crate::features::chat::draft::{Composer, Returned};
 use crate::features::chat::view::found::Found;
 use crate::features::home::state::Row;
 use cooee_ffi::client::search::{HistoryLine, MessageHit, chat_name_matches};
@@ -151,17 +151,11 @@ impl Search {
         }
     }
 
-    fn give_back(
-        &mut self,
-        editor: &mut Composer,
-        to: Draft,
-        text: &str,
-        files: Vec<AttachedFile>,
-    ) {
+    fn give_back(&mut self, editor: &mut Composer, to: Draft, back: Returned) {
         if self.draft_owner == to {
-            editor.give_back(text, files);
+            editor.give_back(back);
         } else {
-            self.drafts.entry(to).or_default().give_back(text, files);
+            self.drafts.entry(to).or_default().give_back(back);
         }
     }
 }
@@ -198,9 +192,9 @@ impl Desk {
         self.search.close();
     }
 
-    pub(crate) fn give_back(&mut self, to: Draft, text: &str, files: Vec<AttachedFile>) {
+    pub(crate) fn give_back(&mut self, to: Draft, back: Returned) {
         let editor = &mut self.chat.composer.draft;
-        self.search.give_back(editor, to, text, files);
+        self.search.give_back(editor, to, back);
     }
 
     pub(crate) fn compose_new(&mut self, persona: Option<&str>) {

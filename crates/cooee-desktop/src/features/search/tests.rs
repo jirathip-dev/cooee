@@ -94,11 +94,17 @@ fn new_chat_drafts_and_files_are_isolated_by_persona_and_thread() {
     state.switch(&mut editor, Draft::New("a".into()));
     assert_eq!(editor.text(), "Only for A");
     assert_eq!(editor.files()[0].name, "a.txt");
-    state.give_back(&mut editor, Draft::Thread("b".into()), "failed", Vec::new());
+    let back = |text: &str, order| crate::features::chat::draft::Returned {
+        random_id: text.into(),
+        order,
+        text: text.into(),
+        files: Vec::new(),
+    };
+    state.give_back(&mut editor, Draft::Thread("b".into()), back("failed", 2));
     assert_eq!(editor.text(), "Only for A");
     state.switch(&mut editor, Draft::Thread("b".into()));
     assert_eq!(editor.text(), "failed");
-    state.give_back(&mut editor, Draft::Thread("b".into()), "first", Vec::new());
+    state.give_back(&mut editor, Draft::Thread("b".into()), back("first", 1));
     assert_eq!(editor.text(), "first\nfailed");
 }
 

@@ -97,6 +97,14 @@ impl Chat {
     }
 
     #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn has(&self, sent: &str) -> bool {
+        let said = |i: &Item| matches!(&i.body, Body::You { random_id, .. } if random_id == sent);
+        self.items.iter().any(said)
+            || self.queue.iter().any(|q| q.random_id == sent)
+            || self.pending.as_ref().is_some_and(|p| p.random_id == sent)
+    }
+
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn waits_on(&self, at: (&str, u64), clock: Clock) -> bool {
         self.rows(clock).iter().any(|row| {
             let Row::Card { thread, item, card } = row else {
@@ -214,12 +222,8 @@ impl Chat {
         let old = std::mem::replace(self, fresh);
         self.read_sent = old.read_sent;
         self.read_confirmed = old.read_confirmed;
-        self.unsent = old.unsent;
-        self.unsent.retain(|(id, _)| {
-            let arrived =
-                |i: &Item| matches!(&i.body, Body::You { random_id, .. } if random_id == id);
-            !self.items.iter().any(arrived) && !self.queue.iter().any(|q| &q.random_id == id)
-        });
+        let sending = old.unsent.into_iter();
+        self.unsent = sending.filter(|(id, _)| !self.has(id)).collect();
         let ends = old.items.last().map(|i| i.id).zip(self.oldest_id());
         if let Some((_, first)) = ends.filter(|(last, first)| last >= first) {
             self.skipped_before = old.skipped_before;

@@ -1,29 +1,53 @@
+use cooee_ffi::FfiError;
 use cooee_proto::api::{Created, File, Message, ModelPick, QueuedRef, Start, Tag};
 use gpui::Context;
 use serde::de::IgnoredAny;
 
 use crate::app::Desk;
-use crate::features::chat::draft::AttachedFile;
+use crate::features::chat::draft::{AttachedFile, Returned};
 use crate::features::search::Draft;
 use crate::shared::link::{random_id, segment};
 
+fn unsent(e: &FfiError) -> String {
+    let maybe = match e {
+        FfiError::Network { offline, .. } => !offline,
+        FfiError::Decode { .. } => true,
+        FfiError::Http { status, .. } => *status >= 500,
+        _ => false,
+    };
+    if maybe {
+        format!("Your message may not have been sent. {e}")
+    } else {
+        format!("Your message wasn’t sent. {e}")
+    }
+}
+
 impl Desk {
     pub(crate) fn send(&mut self, text: String, files: Vec<AttachedFile>, cx: &mut Context<Self>) {
-        let rid = random_id();
+        let kept = self.chat.composer.draft.key_for(&text, &files);
+        let rid = kept.unwrap_or_else(random_id);
+        self.chat.sends += 1;
+        let back = Returned {
+            random_id: rid.clone(),
+            order: self.chat.sends,
+            text,
+            files,
+        };
         if let Some(persona) = self.chat.new.clone() {
-            return self.start(persona, text, files, rid, cx);
+            return self.start(persona, back, cx);
         }
         let group = self.open_group().is_some();
         let Some(chat) = self.chat.open.as_mut() else {
             return;
         };
-        let encoded: Vec<File> = files
+        let encoded: Vec<File> = back
+            .files
             .iter()
             .map(|f| File::from_bytes(f.name.clone(), &f.data))
             .collect();
-        chat.sending(&rid, &text);
+        chat.sending(&rid, &back.text);
         let thread = chat.thread.clone();
-        let (failed, unsent) = (thread.clone(), (rid.clone(), text.clone()));
+        let failed = thread.clone();
         let route = if chat.queues() && !group {
             "queue"
         } else {
@@ -31,7 +55,7 @@ impl Desk {
         };
         let path = format!("/threads/{}/{route}", segment(&thread));
         let message = Message {
-            text,
+            text: back.text.clone(),
             random_id: Tag(rid.clone()),
             files: encoded,
             via: None,
@@ -48,41 +72,37 @@ impl Desk {
                 }
             },
             move |desk, e, _| {
-                let (rid, text) = unsent;
                 if let Some(chat) = desk.chat.showing(&failed) {
-                    chat.sent(&rid);
+                    chat.sent(&back.random_id);
+                    if chat.has(&back.random_id) {
+                        return;
+                    }
                 }
-                desk.give_back(Draft::Thread(failed), &text, files);
-                desk.error = Some(format!("Your message wasn’t sent. {e}"));
+                desk.give_back(Draft::Thread(failed), back);
+                desk.error = Some(unsent(&e));
             },
         );
     }
 
-    fn start(
-        &mut self,
-        persona: String,
-        text: String,
-        files: Vec<AttachedFile>,
-        rid: String,
-        cx: &mut Context<Self>,
-    ) {
+    fn start(&mut self, persona: String, first: Returned, cx: &mut Context<Self>) {
         let agent = self
             .home
             .data
             .as_ref()
             .and_then(|h| h.personas.iter().find(|p| p.persona.id == persona))
             .map_or_default(|p| p.persona.agent.clone());
-        let encoded: Vec<File> = files
+        let encoded: Vec<File> = first
+            .files
             .iter()
             .map(|f| File::from_bytes(f.name.clone(), &f.data))
             .collect();
-        let (to, unsent) = (Draft::New(persona.clone()), text.clone());
+        let to = Draft::New(persona.clone());
         let ticket = self.guard.open_ticket();
         let start = Start {
             agent,
             folder: std::path::PathBuf::new(),
-            text,
-            random_id: Tag(rid),
+            text: first.text.clone(),
+            random_id: Tag(first.random_id.clone()),
             account: None,
             background: false,
             profile: Some(persona),
@@ -101,8 +121,8 @@ impl Desk {
                 }
             },
             move |desk, e, _| {
-                desk.give_back(to, &unsent, files);
-                desk.error = Some(format!("Your message wasn’t sent. {e}"));
+                desk.give_back(to, first);
+                desk.error = Some(unsent(&e));
             },
         );
     }
