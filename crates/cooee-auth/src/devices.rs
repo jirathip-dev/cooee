@@ -129,8 +129,9 @@ pub struct Devices {
     cache: Mutex<Option<(Stamp, File)>>,
 }
 
+/// One version of the devices file: its mtime, size and inode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp(SystemTime, u64, u64);
+pub struct Stamp(SystemTime, u64, u64);
 
 impl Stamp {
     fn of(path: &Path) -> io::Result<Self> {
@@ -173,11 +174,18 @@ impl Devices {
         self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The file's version as it is on disk now, whichever process wrote it (`None`: there is no file).
+    pub fn stamp(&self) -> io::Result<Option<Stamp>> {
+        match Stamp::of(&self.path) {
+            Ok(s) => Ok(Some(s)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     fn load(&self) -> io::Result<File> {
-        let stamp = match Stamp::of(&self.path) {
-            Ok(s) => s,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(File::default()),
-            Err(e) => return Err(e),
+        let Some(stamp) = self.stamp()? else {
+            return Ok(File::default());
         };
         if let Some((_, f)) = self.cached().as_ref().filter(|(at, _)| *at == stamp) {
             return Ok(f.clone());

@@ -115,9 +115,8 @@ fn terminals_stay_locked_until_this_device_unlocks_with_a_passkey() {
     );
 }
 
-#[test]
-fn removing_a_device_revokes_its_terminal_unlock_and_closes_watch_with_locked() {
-    let (cooee, shed) = served("api-terminals-revoke", "");
+fn watched_then_removed(name: &str, remove: impl FnOnce(&Cooee, &str)) {
+    let (cooee, shed) = served(name, "");
     install_terminals(&shed);
     let mut other = cooee.stranger();
     other.cookie = format!("cooee={}", other.pair().expect("pair second device"));
@@ -148,7 +147,7 @@ fn removing_a_device_revokes_its_terminal_unlock_and_closes_watch_with_locked() 
         .find(|d| !d.me)
         .expect("other device")
         .id;
-    let _: Said = cooee.post("/devices/remove", &json!({ "id": other_id }));
+    remove(&cooee, &other_id);
 
     shed.with(|w| w.write(&started.terminal, "secret-after-removal\n"));
     let mut tail = String::new();
@@ -157,13 +156,28 @@ fn removing_a_device_revokes_its_terminal_unlock_and_closes_watch_with_locked() 
         tail.push_str(&chunk);
         chunk.clear();
     }
-    assert!(
-        tail.contains("event: locked"),
-        "expected locked frame: {tail}"
+    assert_eq!(
+        tail.matches("event: locked").count(),
+        1,
+        "expected one locked frame: {tail}"
     );
     assert!(
         !tail.contains("secret-after-removal"),
         "leaked screen after lock revocation: {tail}"
     );
     assert_eq!(other.send("GET", "/terminals", &[], &json!({})).status, 401);
+}
+
+#[test]
+fn removing_a_device_revokes_its_terminal_unlock_and_closes_watch_with_locked() {
+    watched_then_removed("api-terminals-revoke", |cooee, id| {
+        let _: Said = cooee.post("/devices/remove", &json!({ "id": id }));
+    });
+}
+
+#[test]
+fn removing_a_device_with_the_cli_closes_its_terminal_watch_with_locked() {
+    watched_then_removed("api-terminals-revoke-cli", |cooee, id| {
+        cooee.cli(&["devices", "rm", id]);
+    });
 }

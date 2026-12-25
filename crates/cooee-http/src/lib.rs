@@ -4,6 +4,7 @@ pub mod crash;
 mod gate;
 pub mod hooks;
 mod http;
+mod revoked;
 mod router;
 mod routes;
 mod routing;

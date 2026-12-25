@@ -12,7 +12,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::{
     Hub, Out, Resume,
-    http::{ApiError, AppState, Result, header},
+    http::{ApiError, AppState, Paired, Result, header},
     routing::get,
 };
 
@@ -30,6 +30,7 @@ fn sse(hub: &Hub, out: &Out) -> Event {
 
 async fn thread(
     State(app): State<AppState>,
+    me: Paired,
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<Since>, QueryRejection>,
@@ -56,10 +57,14 @@ async fn thread(
         }
     });
     let all = stream::iter(first.into_iter().map(Ok)).chain(rest);
+    let all = app.revoked.until(me.0, all, None);
     Ok(Sse::new(all).keep_alive(KeepAlive::new()))
 }
 
-async fn home(State(app): State<AppState>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+async fn home(
+    State(app): State<AppState>,
+    me: Paired,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let rest = stream::unfold(app.hub.home(), |mut rx| async move {
         match rx.recv().await {
             Ok(()) | Err(RecvError::Lagged(_)) => Some(((), rx)),
@@ -68,6 +73,7 @@ async fn home(State(app): State<AppState>) -> Sse<impl Stream<Item = Result<Even
     });
     let all = stream::iter([()]).chain(rest);
     let all = all.map(|()| Ok(event(&StreamEvent::Changed(Empty {}))));
+    let all = app.revoked.until(me.0, all, None);
     Sse::new(all).keep_alive(KeepAlive::new())
 }
 

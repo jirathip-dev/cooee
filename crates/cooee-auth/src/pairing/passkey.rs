@@ -220,11 +220,11 @@ impl Pairing {
         }
     }
 
-    /// Drops `device`'s Shed Terminal unlock immediately.
-    pub fn lock_terminal(&self, device: &str) {
+    /// Drops the Shed Terminal unlock of every device not in `paired` immediately.
+    pub fn lock_unpaired(&self, paired: &[Device]) {
         self.unlocks
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(device);
+            .retain(|id, _| paired.iter().any(|d| d.id == *id));
     }
 }

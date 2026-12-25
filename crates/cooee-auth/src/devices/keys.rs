@@ -88,6 +88,14 @@ impl Devices {
         Ok(self.load()?.devices)
     }
 
+    /// Whether `device` is still paired, with the token it had.
+    pub fn paired(&self, device: &Device) -> io::Result<bool> {
+        let all = self.load()?.devices;
+        Ok(all
+            .iter()
+            .any(|d| d.id == device.id && d.hash == device.hash))
+    }
+
     /// Unpairs device `id`, and drops the passkeys that are its so they can't sign it back in; whether there was one.
     pub fn remove(&self, id: &str) -> io::Result<bool> {
         self.change(|f| {

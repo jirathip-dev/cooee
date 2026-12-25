@@ -267,6 +267,10 @@ async fn screen(
     Ok(Json(TerminalScreen { lines }))
 }
 
+fn locked() -> Event {
+    Event::default().event("locked").data("{}")
+}
+
 async fn watch(
     State(app): State<AppState>,
     me: Paired,
@@ -274,7 +278,11 @@ async fn watch(
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>> {
     require_unlocked(&app, &me)?;
     valid_name(&name)?;
-    let (shed, pairing, device) = (app.hub.shed().clone(), Arc::clone(&app.pairing), me.0.id);
+    let (shed, pairing, device) = (
+        app.hub.shed().clone(),
+        Arc::clone(&app.pairing),
+        me.0.id.clone(),
+    );
     let updates = tokio::task::spawn_blocking(move || {
         visible_shell(&shed, &name)?;
         shed.watch(&name, WATCH_TICK).map_err(|e| shed_err(&e))
@@ -284,8 +292,7 @@ async fn watch(
     thread::spawn(move || {
         for item in updates {
             if !pairing.terminal_open(&device, now()) {
-                tx.blocking_send(Event::default().event("locked").data("{}"))
-                    .ok();
+                tx.blocking_send(locked()).ok();
                 return;
             }
             let ev = match item {
@@ -310,6 +317,7 @@ async fn watch(
     let stream = stream::unfold(rx, |mut rx| async move {
         rx.recv().await.map(|ev| (Ok(ev), rx))
     });
+    let stream = app.revoked.until(me.0, stream, Some(Ok(locked())));
     Ok(Sse::new(stream).keep_alive(KeepAlive::new()))
 }
 

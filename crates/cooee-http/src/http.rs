@@ -15,7 +15,7 @@ use cooee_core::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{Hub, HubError, recipe::Data, turns::Turns};
+use crate::{Hub, HubError, recipe::Data, revoked::Revoked, turns::Turns};
 
 pub(crate) type Result<T, E = ApiError> = std::result::Result<T, E>;
 
@@ -27,6 +27,7 @@ pub(crate) struct AppState {
     pub(crate) config: Arc<Config>,
     pub(crate) connectors: Arc<Connectors>,
     pub(crate) pairing: Arc<Pairing>,
+    pub(crate) revoked: Arc<Revoked>,
     pub(crate) data: Arc<Data>,
     pub(crate) crashes: PathBuf,
     pub(crate) started: u64,

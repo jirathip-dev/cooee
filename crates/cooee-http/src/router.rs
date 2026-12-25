@@ -24,6 +24,7 @@ use crate::{
     hooks,
     http::{ApiError, AppState},
     recipe::Data,
+    revoked::Revoked,
     routes,
     routing::{get, post},
 };
@@ -56,9 +57,11 @@ pub fn router(served: Served, data: &Path, bind: IpAddr, crashes: PathBuf) -> Ro
         names: names(bind, &config.allowed_hosts),
         devices: Devices::new(&data.0),
     });
+    let pairing = Arc::new(Pairing::default());
     let state = AppState {
         connectors: Arc::new(Connectors::new(&data.0, KEYCHAIN, Arc::new(Curl))),
-        pairing: Arc::new(Pairing::default()),
+        revoked: Revoked::watched(Devices::new(&data.0), Arc::clone(&pairing)),
+        pairing,
         started: crate::now(),
         crashes,
         hub,

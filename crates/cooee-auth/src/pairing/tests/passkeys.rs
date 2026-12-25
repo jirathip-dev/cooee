@@ -228,6 +228,9 @@ fn terminal_unlock_needs_a_passkey_is_per_device_and_expires_after_ten_idle_minu
         Ok(())
     );
     assert!(p.terminal_open(&dev_a.id, expired));
-    p.lock_terminal(&dev_a.id);
+    p.lock_unpaired(&d.list().unwrap());
+    assert!(p.terminal_open(&dev_a.id, expired), "still paired");
+    assert!(d.remove(&dev_a.id).unwrap());
+    p.lock_unpaired(&d.list().unwrap());
     assert!(!p.terminal_open(&dev_a.id, expired));
 }

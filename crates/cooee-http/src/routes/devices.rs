@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::{
     Router,
     extract::{Query, State},
@@ -34,9 +36,15 @@ async fn device_remove(
     _: Paired,
     Json(d): Json<DeviceRef>,
 ) -> Result<Json<Said>> {
-    let id = d.id.clone();
-    if on_devices(&app, move |all| all.remove(&id)).await? {
-        app.pairing.lock_terminal(&d.id);
+    let (id, revoked) = (d.id.clone(), Arc::clone(&app.revoked));
+    let removed = on_devices(&app, move |all| {
+        let removed = all.remove(&id)?;
+        if let Err(e) = revoked.sweep() {
+            cooee_core::note!("cooee: devices: {e}");
+        }
+        Ok(removed)
+    });
+    if removed.await? {
         Ok(Json(Said::new(format!("removed {}", d.id))))
     } else {
         let why = format!("No device {}.", d.id);
