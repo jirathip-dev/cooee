@@ -52,6 +52,8 @@ public final class PersonaPanelModel {
     public func load() async {
         guard let service else { return }
         loading = panel == nil
+        memory.problem = nil
+        routines.problem = nil
         defer { loading = false }
         do {
             async let p = service.personaPanel(id: personaId)

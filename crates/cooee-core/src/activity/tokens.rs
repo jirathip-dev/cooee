@@ -77,6 +77,18 @@ impl Tokens {
         self.store(&all)
     }
 
+    /// Forgets every token of `device`, so no Live Activity reaches it.
+    pub fn forget(&self, device: &str) -> io::Result<()> {
+        let _g = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.all();
+        let before = all.len();
+        all.retain(|t| t.device != device);
+        if all.len() == before {
+            return Ok(());
+        }
+        self.store(&all)
+    }
+
     /// The tokens `event` goes to among the `paired` devices: a start to each push-to-start token, else to each update token.
     #[must_use]
     pub fn to(&self, event: Event, paired: &[String]) -> Vec<ActivityToken> {

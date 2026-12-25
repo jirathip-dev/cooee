@@ -36,6 +36,7 @@ internal struct MemorySheet: View {
             }
         }
         .background(Backdrop())
+        .onDisappear { model.problem = nil }
         .confirmationDialog("Clear all memory for \(name)?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear all", role: .destructive) { Task { await model.clear() } }
             Button("Cancel", role: .cancel) {}

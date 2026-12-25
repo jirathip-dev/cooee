@@ -36,6 +36,11 @@ impl Push {
             .register((device, token), activity, (env, default))
     }
 
+    /// Forgets every Live Activity token of `device`.
+    pub fn unregister_activity(&self, device: &str) -> io::Result<()> {
+        self.tokens().forget(device)
+    }
+
     /// Sends `event` with `shown` to each paired device's Live Activity (a start to its push-to-start token); an end or a gone token drops the update tokens.
     pub fn send_activity(&self, event: Event, shown: &Shown) -> io::Result<Vec<String>> {
         let paired: Vec<String> = Devices::new(&self.data)

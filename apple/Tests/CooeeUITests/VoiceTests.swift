@@ -243,7 +243,7 @@ private final class FakeKokoro: KokoroRuntime, @unchecked Sendable {
     }
 }
 
-private struct FakeSystemSynth: SpeechSynthesizer {
+struct FakeSystemSynth: SpeechSynthesizer {
     func synthesize(_ line: SpokenLine) -> AsyncThrowingStream<AudioChunk, Error> {
         AsyncThrowingStream { cont in
             cont.yield(AudioChunk(samples: [0.5, 0.5], sampleRate: 16_000))
@@ -267,14 +267,14 @@ private final class FakeWhisperRuntime: WhisperRuntime, @unchecked Sendable {
     }
 }
 
-private actor ConstantDetector: SpeechDetector {
+actor ConstantDetector: SpeechDetector {
     let prob: Float
     init(prob: Float) { self.prob = prob }
     func reset() async {}
     func score(frame16k: [Float]) async -> Float { prob }
 }
 
-private struct FakeAppleTranscriber: SpeechTranscriber {
+struct FakeAppleTranscriber: SpeechTranscriber {
     let reply: String
     func transcribe(samples16k: [Float], locale: Locale, hints: [String]) async throws -> String { reply }
 }

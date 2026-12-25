@@ -22,10 +22,15 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         try? await UNUserNotificationCenter.current().add(request)
     }
 
-    @MainActor internal static func endActivities() {
+    /// Ends the running Live Activities and returns their ids.
+    @MainActor internal static func endActivities() -> [String] {
+        let running = Set(Activity<CooeeActivity>.activities.map(\.id))
         Task {
-            for activity in Activity<CooeeActivity>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+            for activity in Activity<CooeeActivity>.activities where running.contains(activity.id) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
         }
+        return Array(running)
     }
 
     @MainActor internal static func requestAuthorization() async {

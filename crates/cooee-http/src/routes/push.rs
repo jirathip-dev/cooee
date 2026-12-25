@@ -58,6 +58,15 @@ async fn activity_add(
     saved(tokio::task::spawn_blocking(push).await?, "live activity on")
 }
 
+async fn activity_remove(State(hub): State<Arc<Hub>>, me: Paired) -> Result<Json<Said>> {
+    let me = me.0.id;
+    let push = move || hub.push().unregister_activity(&me);
+    saved(
+        tokio::task::spawn_blocking(push).await?,
+        "live activity off",
+    )
+}
+
 async fn glance(State(hub): State<Arc<Hub>>, _: Paired) -> Result<Json<Overview>> {
     Ok(Json(
         tokio::task::spawn_blocking(move || hub.overview()).await?,
@@ -102,7 +111,10 @@ async fn push_test(State(hub): State<Arc<Hub>>, me: Paired) -> Result<Json<Said>
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/push/apns", post(apns_add).merge(delete(apns_remove)))
-        .route("/push/activity", post(activity_add))
+        .route(
+            "/push/activity",
+            post(activity_add).merge(delete(activity_remove)),
+        )
         .route("/glance", get(glance))
         .route("/island", post(island).merge(delete(island_gone)))
         .route("/push/endpoints", get(push_endpoints))

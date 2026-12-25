@@ -94,6 +94,10 @@ extension FixtureService: GlanceService, PushService {
         "live activity on"
     }
 
+    public func unregisterActivity() async throws -> String {
+        "live activity off"
+    }
+
     public func pushEndpoints() async throws -> [String] {
         ["apns:fixture-device"]
     }

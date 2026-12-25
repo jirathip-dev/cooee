@@ -249,6 +249,7 @@ public final class AppModel {
             problem = nil
             if let chat { seat(chat) }
             _ = await syncGlanceCache()
+            push.catchUp()
         } catch {
             guard serviceGeneration == generation, service === captured else { return }
             if Self.isUnauthorized(error) {

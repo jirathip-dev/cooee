@@ -69,6 +69,8 @@ fn alerts_need_a_token_and_the_glance_and_island_answer_typed() {
     assert_eq!(said.text, "alerts on");
     let said: Said = cooee.post("/push/activity", &json!({ "token": token }));
     assert_eq!(said.text, "live activity on");
+    let off = cooee.send("DELETE", "/push/activity", &[], &json!({}));
+    assert!(off.text().contains("live activity off"), "{}", off.text());
     let off = cooee.send("DELETE", "/push/apns", &[], &json!({ "token": token }));
     assert_eq!(off.status, 200, "{}", off.text());
     let glance: Overview = cooee.typed("/glance");

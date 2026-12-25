@@ -23,7 +23,10 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
     private var _apnsRegistered: [String] = []
     private var _apnsUnregistered: [String] = []
     private var _activityRegistered: [(token: String, activity: String?)] = []
+    private var _activityRemoved = 0
     var failSend = false
+    var unreachable = false
+    var endpoints = ["apns:sandbox:tok"]
 
     var answers: [(thread: String, item: UInt64, option: String, value: String?)] { lock.withLock { _answers } }
     var stops: [String] { lock.withLock { _stops } }
@@ -31,6 +34,7 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
     var created: [(persona: String, text: String, files: Int)] { lock.withLock { _created } }
     var apnsRegistered: [String] { lock.withLock { _apnsRegistered } }
     var apnsUnregistered: [String] { lock.withLock { _apnsUnregistered } }
+    var activityRemoved: Int { lock.withLock { _activityRemoved } }
     var activityRegistered: [(token: String, activity: String?)] { lock.withLock { _activityRegistered } }
 
     var serverURL: URL? { base.serverURL }
@@ -94,14 +98,20 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
         return "registered"
     }
     func unregisterApns(token: String, env: ApnsEnvironment?) async throws -> String {
+        if unreachable { throw NSError(domain: "test", code: -1004) }
         lock.withLock { _apnsUnregistered.append(token) }
         return "removed"
     }
     func registerActivity(token: String, activity: String?, env: ApnsEnvironment?) async throws -> String {
+        if unreachable { throw NSError(domain: "test", code: -1004) }
         lock.withLock { _activityRegistered.append((token, activity)) }
         return "registered"
     }
-    func pushEndpoints() async throws -> [String] { ["apns:sandbox:tok"] }
+    func unregisterActivity() async throws -> String {
+        lock.withLock { _activityRemoved += 1 }
+        return "removed"
+    }
+    func pushEndpoints() async throws -> [String] { endpoints }
     func pushTest() async throws -> String { "sent" }
 }
 

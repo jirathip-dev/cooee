@@ -92,6 +92,16 @@ impl CooeeClient {
         .await
     }
 
+    /// `DELETE /push/activity`: forgets this device's Live Activity tokens, when it leaves the server.
+    pub async fn unregister_activity(&self) -> Result<String, FfiError> {
+        let conn = self.conn.clone();
+        runtime::run(async move {
+            let said: Said = conn.delete("/push/activity").await?.ok()?.decode()?;
+            Ok(said.text)
+        })
+        .await
+    }
+
     /// `GET /push/endpoints`: push endpoints currently registered for this device.
     pub async fn push_endpoints(&self) -> Result<Vec<String>, FfiError> {
         let conn = self.conn.clone();

@@ -48,7 +48,8 @@ A feature owns its state, and the window only holds one value of it: `Desk` has 
 
 On iPhone a feature also declares the server calls it makes, in `<Name>Service.swift`; `App/PanelService.swift` lists them.
 Its demo data and demo answers are in `Fixtures/Fixtures+<Name>.swift`, and `FixtureStore.swift` holds one value of them. In
-`cooee-ffi` its calls are in `client/<name>.rs` and what they return is in `models/<name>.rs`.
+`cooee-ffi` its calls are in `client/<name>.rs` and what they return is in `models/<name>.rs`. Three have
+older names: `personas.rs` for a bot, `rooms.rs` for groups and `surfaces.rs` for notifications.
 
 ### Adding to a feature
 

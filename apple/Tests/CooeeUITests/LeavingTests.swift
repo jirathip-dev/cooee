@@ -111,7 +111,10 @@ func aVoiceNoteFinishesAfterItsChatCloses(fails: Bool) async {
     await app.push.register(token: "phone")
     await app.push.registerActivity(token: "start", activity: nil)
     var moved = 0
-    app.push.onMoved = { moved += 1 }
+    app.push.onMoved = {
+        moved += 1
+        return ["running"]
+    }
 
     app.unpair()
     #expect(GlanceCache.read(GlanceCache.file(in: dir)) == GlanceCache())
@@ -120,6 +123,55 @@ func aVoiceNoteFinishesAfterItsChatCloses(fails: Bool) async {
     await app.push.settled()
     #expect(moved == 2 && old.apnsUnregistered == ["phone"])
     #expect(new.apnsRegistered == ["phone"] && new.activityRegistered.map(\.token) == ["start"])
+    #expect(old.activityRemoved == 1)
+}
+
+@MainActor @Test func pairingToASecondServerWithoutLeavingTheFirstMovesEveryNotification() async {
+    let old = RecordingSurfaceService()
+    let push = PushModel(service: old)
+    push.onMoved = { ["running"] }
+    await push.register(token: "phone")
+    await push.registerActivity(token: "start", activity: nil)
+    old.unreachable = true
+    let new = RecordingSurfaceService()
+    new.endpoints = []
+    new.unreachable = true
+
+    push.move(to: new)
+    let opened = Task { await push.refresh() }
+    await push.settled()
+    await opened.value
+    #expect(new.apnsRegistered == ["phone"], "the page opening meanwhile turns nothing off")
+    #expect(old.apnsUnregistered.isEmpty && new.activityRegistered.isEmpty)
+    await push.registerActivity(token: "late", activity: "running")
+
+    old.unreachable = false
+    new.unreachable = false
+    push.catchUp()
+    await push.settled()
+    #expect(old.apnsUnregistered == ["phone"] && old.activityRemoved == 1)
+    #expect(new.activityRegistered.map(\.token) == ["start"], "the old server's Live Activity stays out")
+    push.catchUp()
+    await push.settled()
+    #expect(old.activityRemoved == 1)
+}
+
+@Test func wordsSaidBeforeTheAudioDeviceChangedAreStillSent() async throws {
+    let engine = LiveCallAudioEngine(
+        session: AudioSessionController(), detector: ConstantDetector(prob: 0.95),
+        synthesizer: FakeSystemSynth(), whisperRuntime: nil, appleFallback: FakeAppleTranscriber(reply: "book it"))
+    let signals = await engine.beginTestSession(turns: defaultTurns(pauseMs: nil))
+    await engine.endWordsSaidSoFar()
+    await engine.ingestForTesting([Float](repeating: 0.5, count: 512 * 10))
+    await engine.endWordsSaidSoFar()
+    let said = try await engine.take(useWhisper: false, modelFolder: nil, locale: Locale(identifier: "en_US"))
+    await engine.stop()
+    #expect(said == "book it")
+    var edges: [CallSignal] = []
+    for await signal in signals {
+        if case .vad = signal { edges.append(signal) }
+    }
+    #expect(edges == [.vad(.speech), .vad(.silence)])
 }
 
 @Test func aCallIsBuiltAgainOnlyWhenItsEngineStoppedUnderIt() async {

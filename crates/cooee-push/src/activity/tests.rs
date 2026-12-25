@@ -150,6 +150,14 @@ fn activity_tokens_are_kept_one_per_device_and_kind_and_a_bad_one_is_refused() {
         ]
     );
     assert!(push.data.join("activity.json").is_file());
+    push.unregister_activity("a").unwrap();
+    push.unregister_activity("a").unwrap();
+    let left: Vec<String> = push
+        .activity_tokens()
+        .into_iter()
+        .map(|t| t.device)
+        .collect();
+    assert_eq!(left, ["b"]);
 }
 
 #[test]

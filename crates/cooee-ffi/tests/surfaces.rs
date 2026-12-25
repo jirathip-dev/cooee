@@ -19,6 +19,7 @@ struct SurfaceLog {
     apns_added: Vec<ApnsToken>,
     apns_removed: Vec<ApnsToken>,
     activities: Vec<ActivityToken>,
+    activities_removed: usize,
     tested: usize,
 }
 
@@ -102,6 +103,11 @@ async fn add_activity(
     Json(Said::new("live activity on"))
 }
 
+async fn remove_activities(State(log): State<Arc<Mutex<SurfaceLog>>>) -> Json<Said> {
+    log.lock().unwrap().activities_removed += 1;
+    Json(Said::new("live activity off"))
+}
+
 async fn push_endpoints(State(log): State<Arc<Mutex<SurfaceLog>>>) -> Json<Vec<String>> {
     let list = log
         .lock()
@@ -123,7 +129,10 @@ fn router(log: Arc<Mutex<SurfaceLog>>) -> Router {
         .route("/api/v1/glance", get(glance_handler))
         .route("/api/v1/island", post(island_on).delete(island_off))
         .route("/api/v1/push/apns", post(add_apns).delete(remove_apns))
-        .route("/api/v1/push/activity", post(add_activity))
+        .route(
+            "/api/v1/push/activity",
+            post(add_activity).delete(remove_activities),
+        )
         .route("/api/v1/push/endpoints", get(push_endpoints))
         .route("/api/v1/push/test", post(push_test))
         .with_state(log)
@@ -201,10 +210,13 @@ async fn push_tokens_endpoints_and_test_roundtrip() {
         .unwrap();
     assert_eq!(activity, "live activity on");
 
-    let guard = log.lock().unwrap();
+    let guard = std::mem::take(&mut *log.lock().unwrap());
     assert_eq!(guard.apns_added.len(), 1);
     assert_eq!(guard.apns_removed.len(), 1);
     assert_eq!(guard.activities.len(), 1);
     assert_eq!(guard.activities[0].activity.as_deref(), Some("act-1"));
     assert_eq!(guard.tested, 1);
+    let off = cli.unregister_activity().await.unwrap();
+    assert_eq!(off, "live activity off");
+    assert_eq!(log.lock().unwrap().activities_removed, 1);
 }

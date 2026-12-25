@@ -13,8 +13,12 @@ public final class PushModel {
     @ObservationIgnored private var activityToken: String?
     @ObservationIgnored internal private(set) var service: PushService?
     @ObservationIgnored private var moving: Task<Void, Never>?
-    /// Told when the server changes: the app ends the Live Activity of the one it left.
-    @ObservationIgnored public var onMoved: (() -> Void)?
+    @ObservationIgnored private var catchingUp: Task<Void, Never>?
+    @ObservationIgnored private var left: [LeftServer] = []
+    @ObservationIgnored private var unsentTokens: [String?: String] = [:]
+    @ObservationIgnored private var endedActivities: Set<String> = []
+    /// Told when the server changes: the app ends the Live Activities of the one it left and returns their ids.
+    @ObservationIgnored public var onMoved: (() -> [String])?
     /// Asks the system for permission; the app sets it.
     @ObservationIgnored public var onRequest: (() async -> Void)?
     @ObservationIgnored public var onEnabledChange: ((Bool) -> Void)?
@@ -25,21 +29,37 @@ public final class PushModel {
 
     /// Moves this device's notifications off the server being left and on to `next`, which has never seen its tokens.
     internal func move(to next: PushService?) {
-        let left = service
         let before = moving
+        let wanted = enabled
+        if let service, service !== next { left.append(LeftServer(service: service, apnsToken: apnsToken)) }
         service = next
         endpoints = []
-        onMoved?()
+        unsentTokens = [:]
+        endedActivities.formUnion(onMoved?() ?? [])
         moving = Task {
             await before?.value
-            if let left, let token = apnsToken { _ = try? await left.unregisterApns(token: token, env: Self.defaultEnv) }
-            guard next != nil else { return }
-            if enabled, let token = apnsToken { await register(token: token) }
+            guard let next, service === next else { return }
+            if wanted, let token = apnsToken { await register(token: token) }
             if let token = activityToken { await registerActivity(token: token, activity: nil) }
+        }
+        catchUp()
+    }
+
+    /// Tries again what a server didn't hear: a token it needs, or that this device has left it.
+    internal func catchUp() {
+        guard catchingUp == nil, !left.isEmpty || !unsentTokens.isEmpty else { return }
+        catchingUp = Task {
+            await moving?.value
+            for (activity, token) in unsentTokens { await registerActivity(token: token, activity: activity) }
+            for server in left where await server.forgetsThisDevice() { left.removeAll { $0.id == server.id } }
+            catchingUp = nil
         }
     }
 
-    internal func settled() async { await moving?.value }
+    internal func settled() async {
+        await moving?.value
+        await catchingUp?.value
+    }
 
     /// Registers this device's APNs hex token with the hub (`POST /push/apns`).
     public func register(token: String, env: ApnsEnvironment? = PushModel.defaultEnv) async {
@@ -77,15 +97,22 @@ public final class PushModel {
     public func registerActivity(
         token: String, activity: String?, env: ApnsEnvironment? = PushModel.defaultEnv
     ) async {
+        if let activity, endedActivities.contains(activity) { return }
         if activity == nil { activityToken = token }
         guard let service else { return }
-        _ = try? await service.registerActivity(token: token, activity: activity, env: env)
+        do {
+            _ = try await service.registerActivity(token: token, activity: activity, env: env)
+            unsentTokens[activity] = nil
+        } catch {
+            if self.service === service { unsentTokens[activity] = token }
+        }
     }
 
     /// Refreshes registered APNs endpoints for this device (`GET /push/endpoints`).
     public func refresh() async {
+        await moving?.value
         guard let service else { return }
-        if let registered = try? await service.pushEndpoints() {
+        if let registered = try? await service.pushEndpoints(), self.service === service {
             endpoints = registered
             enabled = !registered.isEmpty
         }
@@ -107,5 +134,24 @@ public final class PushModel {
         #else
             return .production
         #endif
+    }
+}
+
+/// A server this device left, until it has forgotten the device's tokens.
+private struct LeftServer: Identifiable {
+    let id = UUID()
+    let service: PushService
+    let apnsToken: String?
+
+    @MainActor func forgetsThisDevice() async -> Bool {
+        do {
+            if let apnsToken { _ = try await service.unregisterApns(token: apnsToken, env: PushModel.defaultEnv) }
+            _ = try await service.unregisterActivity()
+            return true
+        } catch FfiError.Http(let status, _) {
+            return status < 500
+        } catch {
+            return false
+        }
     }
 }

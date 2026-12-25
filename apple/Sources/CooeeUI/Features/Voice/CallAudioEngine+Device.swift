@@ -22,15 +22,20 @@ extension LiveCallAudioEngine {
         continuation != nil && !interrupted && !rebuilding && !hasRunningEngine()
     }
 
+    /// Sends what was said before the change as a turn: the old device never reports the silence that would end it.
+    internal func endWordsSaidSoFar() {
+        gate?.reset()
+        if capturing { continuation?.yield(.vad(.silence)) }
+    }
+
     internal func deviceChanged() async {
         guard needsRebuild, let token = activeToken, isCurrentSession(token) else { return }
         rebuilding = true
         defer { rebuilding = false }
+        endWordsSaidSoFar()
         for wait in [0, 300, 900] {
             try? await Task.sleep(for: .milliseconds(wait))
             guard isCurrentSession(token), !interrupted, let cont = continuation else { return }
-            clearCaptureBuffers(keepingCapacity: true)
-            gate?.reset()
             if (try? restartEngineGraph(cont: cont)) != nil { return }
         }
         continuation?.yield(.error("The microphone stopped when the audio device changed."))
