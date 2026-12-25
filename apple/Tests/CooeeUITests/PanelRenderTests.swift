@@ -80,6 +80,15 @@
             #expect(img.width == 1366 && img.height == 1024)
         }
 
+        // The routine sheet, on a schedule and waiting for a web request
+        for id in ["rt-3", "rt-2"] {
+            let sheet = try await service.routine(id: id)
+            let routine = RoutineEditor(sheet: sheet, thread: nil, bot: "Chief", service: service, changed: { _ in })
+            for scheme in [ColorScheme.dark, .light] {
+                #expect(renderView(RoutineSheetView(routine: routine), width: 390, height: 800, scheme: scheme) != nil)
+            }
+        }
+
         // 2. Agent Picker (icon rail + amber Codex gaps)
         let picker = AgentPickerView(
             personaName: "Analyst", selectedAgent: "codex", selectedAccount: "personal",

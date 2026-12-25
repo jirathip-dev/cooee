@@ -35,6 +35,7 @@ impl Hub {
             files: q.files,
             routine: None,
             via: None,
+            aside: false,
         };
         let item = l.chat.said(now(), 0, OWNER.to_owned(), body);
         let idle = l.meta.round.is_empty();

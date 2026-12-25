@@ -7,6 +7,7 @@ mod make;
 mod routine;
 pub mod runtime;
 mod script;
+mod sheet;
 mod stall;
 #[cfg(test)]
 mod tests;
@@ -17,7 +18,7 @@ pub use end::{End, Ended};
 pub use file::{Routines, files};
 pub use github::{Delivery, Fields, Github, Hooks, Rejected, Skip};
 pub use guard::{Change, Held, Tally, Turns, day};
-pub use routine::{Ask, Outcome, Paused, Place, Routine, Run, Trigger, Who};
+pub use routine::{Ask, Outcome, Past, Paused, Place, Routine, Run, Trigger, Went, Who};
 pub use script::{Mode, Script};
 pub(crate) use stall::{FAILS, UNREAD};
 pub use stall::{Stall, Streak};
@@ -25,6 +26,9 @@ pub use webhook::{Inbound, Webhook};
 
 /// How many routines there may be.
 pub const MAX: usize = 50;
+
+/// How many past runs each routine keeps.
+pub const RUNS: usize = 10;
 
 /// How many times an event may run one routine in an hour.
 pub const RATE: usize = 6;

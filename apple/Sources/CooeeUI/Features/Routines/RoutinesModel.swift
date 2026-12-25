@@ -7,6 +7,8 @@ import Observation
 public final class RoutinesModel {
     public internal(set) var rows: [RoutineItem] = []
     public var problem: String?
+    /// The routine whose sheet is open.
+    public var open: RoutineEditor?
 
     @ObservationIgnored private let service: RoutineService?
     /// Loads the panel again after a change, for the next run the server works out.
@@ -27,12 +29,26 @@ public final class RoutinesModel {
         }
     }
 
-    public func delete(_ routine: RoutineItem) async {
-        guard let service else { return }
+    /// Opens a new routine's sheet, made in chat `thread`.
+    public func add(thread: String, bot: String) async {
+        await show(thread: thread, bot: bot) { try await $0.newRoutine(thread: thread) }
+    }
+
+    public func edit(_ routine: RoutineItem, bot: String) async {
+        await show(thread: nil, bot: bot) { try await $0.routine(id: routine.id) }
+    }
+
+    private func show(
+        thread: String?, bot: String, read: (RoutineService) async throws -> RoutineSheet
+    ) async {
+        guard let service, open == nil else { return }
         do {
-            try await service.deleteRoutine(id: routine.id)
-            rows.removeAll { $0.id == routine.id }
+            let sheet = try await read(service)
             problem = nil
+            open = RoutineEditor(sheet: sheet, thread: thread, bot: bot, service: service) { [weak self] done in
+                if done { self?.open = nil }
+                await self?.reload()
+            }
         } catch {
             problem = error.localizedDescription
         }

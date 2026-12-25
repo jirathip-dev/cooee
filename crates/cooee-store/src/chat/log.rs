@@ -253,6 +253,7 @@ mod tests {
                 files: Vec::new(),
                 routine: None,
                 via: None,
+                aside: false,
             },
         };
         let chat = Chat::from_versions((0..5).map(|i| you(&format!("v{i}"))).collect());

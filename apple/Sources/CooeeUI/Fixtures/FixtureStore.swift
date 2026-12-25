@@ -7,6 +7,7 @@ internal final class FixtureStore: @unchecked Sendable {
     var groups = [Fixtures.trip]
     var personas: [PersonaDetail] = Fixtures.personaDetails()
     var routines: [String: [RoutineItem]] = Fixtures.sampleRoutines()
+    var routineSheets: [String: RoutineSheet] = Fixtures.sampleRoutineSheets()
     var notes: [String: [MemoryNote]] = Fixtures.sampleNotes()
     var skills: [String: [SkillItem]] = Fixtures.sampleSkills()
     var library: [SkillItem] = Fixtures.sampleLibrary()

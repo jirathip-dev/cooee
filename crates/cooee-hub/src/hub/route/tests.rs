@@ -43,4 +43,5 @@ fn a_hand_off_that_fails_says_so_in_chiefs_chat() {
         items.len() == 2 && said.contains("leto can't start"),
         "{said}"
     );
+    assert!(said.contains("aside: true"), "starts no turn here: {said}");
 }

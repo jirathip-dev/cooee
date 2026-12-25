@@ -92,7 +92,7 @@ pub(super) async fn panel(app: &AppState, id: String) -> Result<PersonaPanel, Hu
     let all = on::runner(app, |r| {
         let t = now();
         let rows = r.list()?.into_iter().map(|x| {
-            let shown = (r.url(&x), r.heard(&x, t), r.when(&x, t));
+            let shown = (r.url(&x), r.heard(&x, t), r.says(&x, t));
             (row(&x, shown), x.place)
         });
         Ok(rows.collect::<Vec<_>>())

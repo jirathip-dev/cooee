@@ -116,8 +116,10 @@ fn the_file_round_trips_and_refuses_a_newer_format() {
         key: r.key(MON),
         outcome: Outcome::Ran {
             thread: "t-1".to_owned(),
+            broke: None,
         },
     });
+    r.runs.extend(r.last_run.as_ref().and_then(Run::past));
     let github = Ask {
         when: None,
         github: serde_json::from_value(serde_json::json!({

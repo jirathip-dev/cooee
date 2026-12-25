@@ -1,15 +1,22 @@
 use std::{
+    fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
 };
 
 use cooee_core::{
-    api::{RoutineGuards, Said},
+    agents::Agent,
+    api::{PersonaPanel, RoutineDraft, RoutineGuards, RoutineKey, RoutineSave, RoutineSheet, Said},
     routines::Routine,
+    write_private,
 };
 use serde_json::json;
 
-use crate::served;
+use super::threads::{chat, create};
+use crate::{
+    served,
+    support::{Cooee, Reply},
+};
 
 #[test]
 fn the_routines_start_empty_and_the_default_cap_is_set() {
@@ -41,17 +48,105 @@ fn a_routine_that_isnt_there_cant_be_edited_or_resumed() {
     assert_eq!(r.status, 400, "an edit is typed: {}", r.text());
 }
 
+fn bot(cooee: &Cooee) -> String {
+    let made: Agent = cooee.post("/personas", &json!({ "name": "Ada", "agent": "fake-acp" }));
+    made.id
+}
+
+fn save(cooee: &Cooee, sheet: &RoutineSheet) -> Reply {
+    let save = RoutineSave {
+        draft: sheet.draft.clone(),
+        on: sheet.on,
+    };
+    cooee.send("PUT", &format!("/routines/{}", sheet.id), &[], &save)
+}
+
 #[test]
-fn the_new_routine_form_needs_its_chat() {
+fn a_new_routine_needs_its_chat() {
     let (cooee, _shed) = served("api-routine-form", "");
     assert_eq!(cooee.get("/threads/nope/routine").status, 404);
-    let draft = json!({ "name": "Brief", "agent": "Ada", "prompt": "Brief me", "repeat": "Every day", "time": "08:00" });
-    assert_eq!(
-        cooee
-            .send("POST", "/threads/nope/routine", &[], &draft)
-            .status,
-        404
+    let draft = json!({ "name": "Brief", "agent": "ada", "prompt": "Brief me", "time": "8:00" });
+    let r = cooee.send("POST", "/threads/nope/routine", &[], &draft);
+    assert_eq!(r.status, 404);
+    assert_eq!(cooee.get("/routines/r-1").status, 400);
+}
+
+#[test]
+fn a_routine_is_made_listed_edited_and_still_there_after_a_restart() {
+    let (cooee, shed) = chat("api-routine-sheet");
+    let agent = bot(&cooee);
+    let path = format!("/threads/{}/routine", create(&cooee, "hi"));
+    let blank: RoutineSheet = cooee.typed(&path);
+    assert_eq!((blank.id.as_str(), blank.draft.time.as_str()), ("", "9:00"));
+    let draft = RoutineDraft {
+        name: "Morning plan".to_owned(),
+        prompt: "Read my calendar.".to_owned(),
+        time: "7.30".to_owned(),
+        agent: agent.clone(),
+        ..blank.draft
+    };
+    let r = cooee.send("POST", &path, &[], &draft);
+    assert_eq!(r.status, 400);
+    assert!(
+        r.text().contains("BAD_TIME: Write the time"),
+        "{}",
+        r.text()
     );
+    let time = "7:30".to_owned();
+    let mut made: RoutineSheet = cooee.post(&path, &RoutineDraft { time, ..draft });
+    assert!(made.next.starts_with("next run t"), "{}", made.next);
+    let panel: PersonaPanel = cooee.typed(&format!("/personas/{agent}/panel"));
+    let row = panel.routines.iter().find(|r| r.id == made.id).unwrap();
+    assert_eq!(row.when, "Every day at 7:30");
+
+    made.draft.time = "8:15".to_owned();
+    made.on = false;
+    let saved: RoutineSheet = save(&cooee, &made).typed();
+    assert_eq!((saved.draft.time.as_str(), saved.on), ("8:15", false));
+    made.draft.prompt.clear();
+    let r = save(&cooee, &made);
+    assert!(
+        r.text().contains("BAD_PROMPT: Say what to do."),
+        "{}",
+        r.text()
+    );
+
+    let dir = cooee.data.parent().unwrap().to_owned();
+    drop(cooee);
+    let again = Cooee::start(&dir, &shed.dir, "");
+    let kept: RoutineSheet = again.typed(&format!("/routines/{}", made.id));
+    assert_eq!(kept.draft, saved.draft);
+}
+
+#[test]
+fn a_webhooks_sheet_has_its_address_and_only_its_own_call_has_the_key() {
+    let hooks = "[hooks]\nbind = \"127.0.0.1:0\"\nurl = \"https://mac.example/hooks/github\"\n";
+    let (cooee, _shed) = served("api-routine-key", hooks);
+    let who = "{ agent = \"fake-acp\", account = \"\", profile = \"ada\", folder = \"/\", model = \"\", effort = \"\" }";
+    let one = |n: u8, secret: &str| {
+        format!(
+            "[[routine]]\nid = \"r-{n}\"\nname = \"Bell\"\nprompt = \"Look.\"\nplace = {{ in = \"new_thread\", who = {who} }}\nwebhook = {{ secret = \"{secret}\" }}\n"
+        )
+    };
+    let toml = one(1, "ROUTINE_1") + &one(2, "BELL");
+    fs::write(cooee.config.with_file_name("routines.toml"), toml).unwrap();
+    let secrets = cooee.data.join("secrets");
+    for name in ["ROUTINE_1", "BELL"] {
+        write_private(&secrets.join(name), b"s3cret").unwrap();
+    }
+    let r = cooee.get("/routines/r-1");
+    assert!(!r.text().contains("s3cret"), "{}", r.text());
+    let sheet: RoutineSheet = r.typed();
+    assert_eq!(
+        sheet.url.as_deref(),
+        Some("https://mac.example/hooks/in/r-1")
+    );
+    let key: RoutineKey = cooee.typed("/routines/r-1/key");
+    assert_eq!(key.key, "s3cret");
+    let named = cooee.get("/routines/r-2/key");
+    assert_eq!(named.status, 400, "a secret the owner named needs Face ID");
+    assert!(!named.text().contains("s3cret"), "{}", named.text());
+    assert_eq!(cooee.stranger().get("/routines/r-1/key").status, 401);
 }
 
 #[test]

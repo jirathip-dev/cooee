@@ -51,8 +51,7 @@ impl<H: Host> Runner<H> {
         if outside && self.hooks.is_none() {
             return Err("NO_HOOKS: [hooks] isn't set up on this Mac".to_owned());
         }
-        let inbox = self.hub.inbox(&from.profile);
-        if ask.mail && !inbox.is_some_and(|m| m.on && !m.hook.is_empty()) {
+        if ask.mail && !self.gets_mail(&from.profile) {
             return Err(
                 "BAD_TRIGGER: mail arrives only at a persona's catch-all inbox, and it is off"
                     .to_owned(),
@@ -139,6 +138,7 @@ impl<H: Host> Runner<H> {
         self.change(|b| {
             for r in b.routines.iter().filter(|r| r.id == id) {
                 self.forget(r);
+                self.drop_key(r);
             }
             b.routines.retain(|r| r.id != id);
             Ok(())

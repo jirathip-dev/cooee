@@ -640,6 +640,8 @@ notify level before sending it).
 
 - `Host::unseen` — Whether thread `id` has items the owner hasn't seen.
 
+- `Host::went` — How the run keyed `key` in thread `thread` went: running, done, or failed and why. A run is stored as running when it starts, and each tick settles it.
+
 **`Host::news`**
 
 What persona `persona`'s threads said after line `mark` (with `owner_only`, only when the owner spoke), and the newest line's time: see `crate::history::since`.
@@ -665,6 +667,16 @@ server stopped in-process frees its hub and files.
 **`create`**
 
 `create_routine` by thread `id`'s agent (`token`: its MCP token): a schedule is stored, then its chat gets the `Created routine` line. A GitHub, webhook or script one only raises a card, and is stored when the owner approves it with Face ID.
+
+## [`crates/cooee-routines/src/routines/runtime/sheet.rs`](../crates/cooee-routines/src/routines/runtime/sheet.rs)
+
+**`add` and `save`**
+
+The owner's own routine, from the sheet in either app. A wrong value is refused as `BAD_<FIELD>: <a sentence>`, which `RoutineFault::read` turns back into its field. Saving changes when it runs only if that was edited, so a rename keeps a webhook's key and a cron the sheet can't show.
+
+**`key`**
+
+A webhook routine made in the sheet gets a key of its own, the secret `ROUTINE_<number>`, dropped with the routine or its webhook. `GET /routines/{id}/key` shows only such a key. A secret the owner named needs Face ID, in `POST /secrets/view`.
 
 ## [`crates/cooee-server/src/stop.rs`](../crates/cooee-server/src/stop.rs)
 

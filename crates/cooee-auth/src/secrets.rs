@@ -37,6 +37,20 @@ fn io_err(e: Error) -> io::Error {
     }
 }
 
+/// Where a feature keeps the secrets it makes itself: the keychain, or a test's files.
+#[derive(Clone, Copy)]
+pub struct Vault {
+    /// Reads item `name`.
+    pub get: fn(&Path, &str) -> io::Result<Option<String>>,
+    /// Saves item `name`.
+    pub set: fn(&Path, &str, &str) -> io::Result<()>,
+    /// Removes item `name`; one already gone is no error.
+    pub remove: fn(&Path, &str) -> io::Result<()>,
+}
+
+/// The Mac's keychain.
+pub const KEYCHAIN: Vault = Vault { get, set, remove };
+
 /// Secret `name`: the keychain's (macOS), else its file (its last newline dropped).
 pub fn get(data: &Path, name: &str) -> io::Result<Option<String>> {
     Ok(store(data)

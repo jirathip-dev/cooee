@@ -5,13 +5,24 @@ import Testing
 
 @testable import CooeeUI
 
+/// The server's refusal, as the Rust client throws it.
+private let routineRefused = FfiError.Http(status: 400, text: "No room for it")
+
 extension FakeService: MemoryService, RoutineService {
     func addMemory(personaId: String, text: String) async throws -> MemoryNote? { throw Refused() }
     func editMemory(personaId: String, noteId: String, text: String) async throws -> MemoryNote? { throw Refused() }
     func deleteMemory(personaId: String, noteId: String) async throws { throw Refused() }
     func clearMemory(personaId: String) async throws { throw Refused() }
-    func setRoutinePaused(id: String, paused: Bool) async throws { throw Refused() }
-    func deleteRoutine(id: String) async throws { throw Refused() }
+    func setRoutinePaused(id: String, paused: Bool) async throws { throw routineRefused }
+    func deleteRoutine(id: String) async throws { throw routineRefused }
+    func newRoutine(thread: String) async throws -> RoutineSheet { throw routineRefused }
+    func createRoutine(thread: String, draft: RoutineDraft) async throws -> RoutineSheet { throw routineRefused }
+    func routine(id: String) async throws -> RoutineSheet { throw routineRefused }
+    func saveRoutine(id: String, draft: RoutineDraft, on: Bool) async throws -> RoutineSheet {
+        guard draft.repeat == .once else { throw routineRefused }
+        throw FfiError.Http(status: 400, text: "BAD_DATE: Pick a time later than now.")
+    }
+    func routineKey(id: String) async throws -> String { throw routineRefused }
 }
 
 private struct Refused: LocalizedError {
@@ -54,11 +65,13 @@ private struct Refused: LocalizedError {
 
 @MainActor @Test func aRefusedRoutineChangeKeepsTheRow() async {
     let routines = RoutinesModel(service: FakeService())
-    let row = RoutineItem(id: "r", name: "Digest", when: "Mon 09:00", on: true, url: nil, next: nil)
+    let row = RoutineItem(id: "r", name: "Digest", when: "Mon 09:00", on: true, url: nil, next: nil, opens: true)
     routines.rows = [row]
     await routines.toggle(row)
-    await routines.delete(row)
     #expect(routines.rows == [row] && routines.problem == "No room for it")
+    routines.problem = nil
+    await routines.edit(row, bot: "Chief")
+    #expect(routines.open == nil && routines.problem == "No room for it")
 }
 
 @MainActor @Test func aFreshPanelReachesMemoryAndRoutines() async {

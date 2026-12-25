@@ -44,6 +44,7 @@ mod surface;
 #[cfg(test)]
 mod tests;
 mod threads;
+mod went;
 mod workers;
 
 pub use chief::*;

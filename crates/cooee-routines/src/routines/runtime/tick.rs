@@ -17,6 +17,7 @@ impl<H: Host> Runner<H> {
             Ok(book) => book,
             Err(e) => return crate::note!("cooee: routines: {e}"),
         };
+        let settled = self.settle(&mut book.routines);
         let made = book.routines.iter().any(|r| r.made_at == 0);
         for r in book.routines.iter_mut().filter(|r| r.made_at == 0) {
             r.made_at = now;
@@ -26,7 +27,7 @@ impl<H: Host> Runner<H> {
             .iter_mut()
             .filter_map(|r| r.silence(now).map(|m| (r.clone(), m)))
             .collect();
-        if (made || !quiet.is_empty())
+        if (made || settled || !quiet.is_empty())
             && let Err(e) = self.file.save(&book)
         {
             crate::note!("cooee: routines: {e}");
@@ -94,16 +95,18 @@ impl<H: Host> Runner<H> {
                 crate::note!("cooee: routines: {}: {e}", r.id);
             }
         }
-        r.last_run = Some(Run {
+        let run = Run {
             at: now,
             key,
             outcome,
-        });
+        };
+        r.ran(&run);
+        r.last_run = Some(run);
     }
 
     pub(super) fn unread(self: &Arc<Self>, r: &mut Routine) -> bool {
         let Some(Run {
-            outcome: Outcome::Ran { thread },
+            outcome: Outcome::Ran { thread, .. },
             ..
         }) = &r.last_run
         else {
@@ -155,7 +158,10 @@ impl<H: Host> Runner<H> {
         };
         ran.map_or_else(
             |why| Outcome::Failed { why },
-            |thread| Outcome::Ran { thread },
+            |thread| Outcome::Ran {
+                thread,
+                broke: None,
+            },
         )
     }
 }

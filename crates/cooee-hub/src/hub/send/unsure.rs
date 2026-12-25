@@ -15,6 +15,7 @@ pub(in crate::hub) struct Unsure {
     pub(super) start: Instant,
     pub(super) at: u64,
     pub(super) told: bool,
+    pub(super) aside: bool,
 }
 
 #[derive(Default)]
@@ -55,7 +56,7 @@ impl Hub {
         if Self::sent(l, &u.q.random_id).is_some() {
             return;
         }
-        if let Err(e) = self.store_sent(l, u.q, u.start, &u.handover) {
+        if let Err(e) = self.store_sent(l, u) {
             cooee_core::note!("cooee: {e}");
         }
     }

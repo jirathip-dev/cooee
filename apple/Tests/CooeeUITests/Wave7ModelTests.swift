@@ -39,7 +39,8 @@ import Testing
     if let rt = model.routines.rows.first {
         await model.routines.toggle(rt)
         #expect(model.routines.rows.first?.on == !rt.on)
-        await model.routines.delete(rt)
+        await model.routines.edit(rt, bot: "Analyst")
+        await model.routines.open?.delete()
         #expect(model.routines.rows.count == 1)
     }
 

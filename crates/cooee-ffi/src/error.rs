@@ -1,5 +1,6 @@
 /// Why a call failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+#[uniffi::export(Display)]
 pub enum FfiError {
     #[error("{}", if text.is_empty() { format!("The server answered {status}.") } else { text.clone() })]
     Http { status: u16, text: String },

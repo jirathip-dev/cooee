@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
+use std::{fs, path::PathBuf, sync::Mutex};
 
 use cooee_core::{
     Body, Calls as _, Change, Item, Queued, ShedError,
@@ -56,6 +56,7 @@ impl Hub {
             start,
             at: now(),
             told: false,
+            aside: !was.1,
         };
         let stored = self.kept(&mut l, sent, sending);
         let after = self.let_go(&mut l);
@@ -74,9 +75,9 @@ impl Hub {
         let Err(e) = sent else {
             l.proof.untaken = false;
             if !l.proof.unsure.is_empty() || !l.sending.is_empty() {
-                l.proof.accepted.push(u.prompt);
+                l.proof.accepted.push(u.prompt.clone());
             }
-            return self.store_sent(l, u.q, u.start, &u.handover);
+            return self.store_sent(l, u);
         };
         if !matches!(e, HubError::Unsure(_)) {
             return Err(e);
@@ -120,15 +121,14 @@ impl Hub {
     pub(in crate::hub) fn store_sent(
         &self,
         live: &mut Live,
-        q: Queued,
-        start: Instant,
-        handover: &str,
+        sent: Unsure,
     ) -> Result<Item, HubError> {
-        if !handover.is_empty() && live.meta.handover == handover {
+        let q = sent.q;
+        if !sent.handover.is_empty() && live.meta.handover == sent.handover {
             live.meta.handover.clear();
             self.save(live)?;
         }
-        live.sent = Some(start);
+        live.sent = Some(sent.start);
         self.unlist(live, &q.random_id)?;
         if let Some(card) = card_of(live, &q) {
             return Ok(card);
@@ -140,6 +140,7 @@ impl Hub {
             files: q.files,
             routine: q.routine,
             via: q.via,
+            aside: sent.aside,
         };
         let item = live.chat.push(now(), 0, body);
         if first {

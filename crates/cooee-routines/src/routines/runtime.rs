@@ -6,6 +6,7 @@ mod end;
 mod guard;
 mod hooks;
 mod script;
+mod sheet;
 #[cfg(test)]
 mod tests;
 mod tick;
@@ -20,8 +21,12 @@ use std::{
 pub use crate::clock::unix_ms as now;
 pub use guard::{Guarded, Guards};
 
-use super::{Hooks, Mark, Routines, Who};
-use crate::{Body, Thread, mail::Inbox};
+use super::{Hooks, Mark, Routines, Went, Who};
+use crate::{
+    Body, Thread,
+    mail::Inbox,
+    secrets::{KEYCHAIN, Vault},
+};
 
 fn repeat<H: Host>(
     runner: &Arc<Runner<H>>,
@@ -86,6 +91,7 @@ pub trait Host: Send + Sync + 'static {
     fn ask_keep(&self, thread: &str, what: String, then: Picked) -> Result<(), String>;
     fn thread(&self, id: &str) -> Result<Thread, String>;
     fn unseen(&self, id: &str) -> bool;
+    fn went(&self, thread: &str, key: &str) -> Went;
     fn news(&self, persona: &str, since: (u64, bool)) -> Result<Option<(String, u64)>, String>;
     fn queue_as(&self, thread: &str, text: (&str, &str), routine: &Mark) -> Result<(), String>;
     fn start(&self, who: &Who, launch: Launch<'_>) -> Result<String, String>;
@@ -101,6 +107,7 @@ pub struct Runner<H: Host> {
     pub(super) config: Option<PathBuf>,
     pub(super) hooks: Option<Hooks>,
     pub(super) file: Routines,
+    pub(super) vault: Vault,
     pub(super) lock: Mutex<()>,
     pub(super) offset: Mutex<(i32, u64)>,
     pub(super) pinned: Option<i32>,
@@ -118,6 +125,7 @@ impl<H: Host> Runner<H> {
             config: config.map(ToOwned::to_owned),
             hooks,
             file: Routines::new(config.unwrap_or(data), data),
+            vault: KEYCHAIN,
             lock: Mutex::new(()),
             offset: Mutex::new((0, 0)),
             pinned: None,
@@ -131,6 +139,12 @@ impl<H: Host> Runner<H> {
             pinned: Some(minutes),
             ..self
         }
+    }
+
+    /// The same runner keeping its webhooks' keys in `vault`.
+    #[must_use]
+    pub fn keeping(self, vault: Vault) -> Self {
+        Self { vault, ..self }
     }
 
     /// Runs [`Runner::tick`] every `beat`, from now on; with `[hooks]`, [`Runner::catch_up`] every 15 minutes (the server serves the hooks' listener).

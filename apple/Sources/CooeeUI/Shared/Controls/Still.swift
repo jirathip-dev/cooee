@@ -31,18 +31,19 @@ internal struct StillField: View {
     let placeholder: String
     @Binding var text: String
     var fontSize: CGFloat = 15
+    var weight: Font.Weight = .regular
     var onSubmit: () -> Void = {}
 
     var body: some View {
         if look.still {
             Text(text.isEmpty ? placeholder : text)
-                .ui(fontSize, .regular, look)
+                .ui(fontSize, weight, look)
                 .foregroundStyle(text.isEmpty ? look.palette.mute : look.palette.foreground)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .ui(fontSize, .regular, look)
+                .ui(fontSize, weight, look)
                 .foregroundStyle(look.palette.foreground)
                 .onSubmit(onSubmit)
         }

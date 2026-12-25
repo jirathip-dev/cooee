@@ -2,6 +2,7 @@ mod alerts;
 mod beats;
 mod events;
 mod once;
+mod sheet;
 
 use std::{
     collections::HashMap,
@@ -30,6 +31,7 @@ pub(super) struct State {
     pub inboxes: HashMap<String, Inbox>,
     pub pages: HashMap<String, String>,
     pub fail: Option<String>,
+    pub went: HashMap<String, Went>,
 }
 
 #[derive(Default)]
@@ -68,6 +70,10 @@ impl Host for Fake {
     fn unseen(&self, id: &str) -> bool {
         self.with(|s| s.unseen.iter().any(|u| u == id))
     }
+    fn went(&self, _: &str, key: &str) -> Went {
+        self.with(|s| s.went.get(key).cloned())
+            .unwrap_or(Went::Running)
+    }
     fn news(&self, _: &str, _: (u64, bool)) -> Result<Option<(String, u64)>, String> {
         Ok(self.with(|s| s.news.clone()))
     }
@@ -87,6 +93,9 @@ impl Host for Fake {
     }
     fn start(&self, who: &Who, l: Launch<'_>) -> Result<String, String> {
         self.with(|s| {
+            if let Some(why) = &s.fail {
+                return Err(why.clone());
+            }
             let id = format!("t-new-{}", s.started.len());
             let policy = l.policy.map(ToOwned::to_owned);
             let run = (who.clone(), l.text.to_owned(), l.key.to_owned());
@@ -134,7 +143,11 @@ pub(super) fn runner(name: &str, hooks: bool) -> (Arc<Runner<Fake>>, Arc<Fake>, 
         url: "https://mac.example/hooks/github".to_owned(),
         api: "https://api.example".to_owned(),
     });
-    let r = Arc::new(Runner::new(Arc::clone(&fake), (Some(&d), &d), hooks).pinned(0));
+    let r = Arc::new(
+        Runner::new(Arc::clone(&fake), (Some(&d), &d), hooks)
+            .pinned(0)
+            .keeping(sheet::FILES),
+    );
     (r, fake, d)
 }
 
@@ -233,7 +246,8 @@ fn a_due_time_runs_once_in_its_chat_and_stop_routine_ends_it() {
     assert_eq!(
         last.outcome,
         Outcome::Ran {
-            thread: "t-1".to_owned()
+            thread: "t-1".to_owned(),
+            broke: None
         }
     );
     let e = r.stop(("t-1", "tok"), "r-nope", nine).unwrap_err();

@@ -8,12 +8,12 @@ use cooee_core::{
     logins::Logins,
     mail::Inbox,
     routines::{
-        Mark, Who,
+        Mark, Went, Who,
         runtime::{Alert, Approved, Host, Launch, Picked},
     },
 };
 
-use super::{Hub, HubError, Recipe};
+use super::{Hub, HubError, Recipe, now};
 use crate::{
     push::{Category, Level, Note},
     recipe::{profiles, recipe, refused},
@@ -132,6 +132,10 @@ impl Host for Hub {
 
     fn unseen(&self, id: &str) -> bool {
         self.has_unseen(id)
+    }
+
+    fn went(&self, thread: &str, key: &str) -> Went {
+        Self::went(self, thread, key, now())
     }
 
     fn news(&self, persona: &str, since: (u64, bool)) -> Result<Option<(String, u64)>, String> {

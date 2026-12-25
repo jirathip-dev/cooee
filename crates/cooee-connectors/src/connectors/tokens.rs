@@ -3,7 +3,7 @@ use std::{io, path::Path};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{HttpsUrl, Net, Reply, form};
+use super::{HttpsUrl, Net, Reply, Vault, form};
 
 #[derive(Deserialize)]
 #[serde(transparent)]
@@ -32,24 +32,6 @@ pub(super) enum Credential {
         expires: u64,
     },
 }
-
-/// Where the connectors keep their tokens and client secrets: the keychain, or a test's files.
-#[derive(Clone, Copy)]
-pub struct Vault {
-    /// Reads item `name`.
-    pub get: fn(&Path, &str) -> io::Result<Option<String>>,
-    /// Saves item `name`.
-    pub set: fn(&Path, &str, &str) -> io::Result<()>,
-    /// Removes item `name`; one already gone is no error.
-    pub remove: fn(&Path, &str) -> io::Result<()>,
-}
-
-/// The Mac's keychain ([`crate::secrets`]).
-pub const KEYCHAIN: Vault = Vault {
-    get: crate::secrets::get,
-    set: crate::secrets::set,
-    remove: crate::secrets::remove,
-};
 
 pub(super) fn item(connector: &str, account: &str) -> String {
     format!("connector.{connector}.{account}")

@@ -40,6 +40,9 @@ pub struct Routine {
     /// Its last run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_run: Option<Run>,
+    /// Its last [`RUNS`](super::RUNS) runs, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<Past>,
     /// When events ran it in the last hour (ms), for [`RATE`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<u64>,
@@ -116,9 +119,41 @@ pub struct Run {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
-    Ran { thread: String },
+    Ran {
+        thread: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        broke: Option<String>,
+    },
+    Failed {
+        why: String,
+    },
+    Skipped {
+        why: Skip,
+    },
+}
+
+/// A run the owner can look back on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    /// When, in Unix ms.
+    pub at: u64,
+    /// Its key, as [`Run::key`].
+    pub key: String,
+    /// The thread it ran in; empty when it reached none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub thread: String,
+    /// How it went.
+    #[serde(flatten)]
+    pub went: Went,
+}
+
+/// How a past run went: its agent may still be at it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "went", rename_all = "snake_case")]
+pub enum Went {
+    Running,
+    Done,
     Failed { why: String },
-    Skipped { why: Skip },
 }
 
 /// `create_routine`'s arguments: `when`, `github` or `webhook`, and a prompt or a script.

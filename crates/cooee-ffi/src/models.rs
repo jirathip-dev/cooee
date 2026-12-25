@@ -35,7 +35,10 @@ pub use home::{
 pub use memory::{MemoryNote, note_origin};
 pub use page::ThreadPage;
 pub use panel::{AgentGap, AgentOption, ModelEntry, ModelOffer, PersonaDetail, PersonaPanelData};
-pub use routines::RoutineItem;
+pub use routines::{
+    RoutineItem, happening_label, repeat_label, routine_faults, routine_hours, routine_refusal,
+    weekday_label,
+};
 pub use rules::{AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem};
 pub use signins::{AccountState, LoginScreen, SignInRow, UsageWindow};
 pub use skills::{SkillItem, TeachAction};

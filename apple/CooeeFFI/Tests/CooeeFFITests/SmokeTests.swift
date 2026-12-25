@@ -43,6 +43,16 @@ import Testing
     await #expect(throws: FfiError.self) { try await client.health() }
 }
 
+@Test func aFailedCallSaysItsOwnWords() {
+    let words: [(any Error, String)] = [
+        (FfiError.Http(status: 400, text: "BAD_DATE: Pick a time later than now."), "BAD_DATE: Pick a time later than now."),
+        (FfiError.Http(status: 502, text: ""), "The server answered 502."),
+        (FfiError.Network(why: "No route to the Mac.", offline: true), "No route to the Mac."),
+        (FfiError.BadUrl(url: "ftp://mac"), "bad URL ftp://mac"),
+    ]
+    for (error, said) in words { #expect(error.localizedDescription == said) }
+}
+
 /// A Swift listener the Rust stream calls back.
 final class Ear: EventListener, @unchecked Sendable {
     private let lock = NSLock()

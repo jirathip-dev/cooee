@@ -85,6 +85,22 @@ impl Schedule {
         })
     }
 
+    /// The first due time after `now` (ms), in UTC offset `offset_min`; None when it is over a year away.
+    #[must_use]
+    pub fn next(&self, now: u64, offset_min: i32) -> Option<u64> {
+        let offset = i64::from(offset_min);
+        let local = i64::try_from(now / 60_000).ok()? + offset;
+        let (today, minute) = (local.div_euclid(DAY), local.rem_euclid(DAY));
+        let times = self.times();
+        (0..=366).find_map(|ahead| {
+            let day = today + ahead;
+            let from = if ahead == 0 { minute } else { -1 };
+            let t = times.iter().find(|t| **t > from).filter(|_| self.on(day))?;
+            let at = (day * DAY + t - offset).checked_mul(60_000)?;
+            u64::try_from(at).ok()
+        })
+    }
+
     /// In words: "Mondays 09:00", "every day 18:30", else the cron text.
     #[must_use]
     pub fn describe(&self) -> String {
@@ -239,6 +255,16 @@ mod tests {
         let daily = Schedule::parse("30 18 * * *").unwrap();
         assert_eq!(daily.describe(), "every day 18:30");
         assert_eq!(daily.latest(MON, 0), Some(MON - 330 * MIN));
+    }
+
+    #[test]
+    fn next_is_the_first_due_time_still_to_come() {
+        let s = Schedule::parse("0 9 * * 1").unwrap();
+        let nine = MON + 2 * 60 * MIN;
+        assert_eq!(s.next(nine - MIN, 420), Some(nine));
+        assert_eq!(s.next(nine, 420), Some(nine + 7 * 1440 * MIN));
+        let never = Schedule::parse("0 0 29 2 *").unwrap();
+        assert_eq!(never.next(MON, 0), None);
     }
 
     #[test]

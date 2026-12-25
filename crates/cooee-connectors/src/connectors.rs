@@ -26,11 +26,12 @@ pub use entry::*;
 pub use net::{Net, Reply, Stream};
 pub use oauth::*;
 pub use rpc::Call;
-pub use tokens::{KEYCHAIN, Vault};
 
 const TEN_MINUTES: u64 = 600_000;
 const EARLY: u64 = 60_000;
 const IDLE: u64 = 3 * TEN_MINUTES;
+
+pub use crate::secrets::{KEYCHAIN, Vault};
 
 type Held = (Arc<upstream::Session>, u64);
 

@@ -7,8 +7,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Book, Cap, Ended, Github, Paused, Place, Routine, Run, Schedule, Script, Stall, Streak,
-    Trigger, Webhook,
+    Book, Cap, Ended, Github, Past, Paused, Place, Routine, Run, Schedule, Script, Stall, Streak,
+    Trigger, Webhook, Went,
 };
 
 const RUNS_FORMAT: u32 = 1;
@@ -65,6 +65,8 @@ struct State {
     last_due: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_run: Option<Run>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    runs: Vec<Past>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chat_gone: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -129,6 +131,7 @@ pub fn files(
             made_at: r.made_at,
             last_due: r.last_due,
             last_run: r.last_run.clone(),
+            runs: r.runs.clone(),
             chat_gone,
             ended,
             recent: r.recent.clone(),
@@ -141,6 +144,17 @@ pub fn files(
     }
     let toml = crate::toml_text(&serde_json::to_value(&settings).unwrap_or_default());
     (toml, serde_json::to_vec_pretty(&runs).unwrap_or_default())
+}
+
+fn past(runs: Vec<Past>, last: Option<&Run>) -> Vec<Past> {
+    if !runs.is_empty() {
+        return runs;
+    }
+    let mut seeded: Vec<Past> = last.and_then(Run::past).into_iter().collect();
+    for past in seeded.iter_mut().filter(|p| p.went == Went::Running) {
+        past.went = Went::Done;
+    }
+    seeded
 }
 
 fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -205,6 +219,7 @@ impl Routines {
                 made_in: s.made_in,
                 made_at: s.made_at,
                 last_due: s.last_due,
+                runs: past(s.runs, s.last_run.as_ref()),
                 last_run: s.last_run,
                 recent: s.recent,
                 heard: s.heard,

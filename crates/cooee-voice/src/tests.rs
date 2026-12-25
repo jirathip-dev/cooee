@@ -19,6 +19,7 @@ fn you(id: u64, at: u64, text: &str, via: Option<Via>) -> Item {
         files: Vec::new(),
         routine: None,
         via,
+        aside: false,
     };
     item(id, at, body)
 }

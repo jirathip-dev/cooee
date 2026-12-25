@@ -166,6 +166,7 @@ impl Hub {
             files: q.files,
             routine: None,
             via: None::<Via>,
+            aside: true,
         };
         let item = self.say(&from, you)?;
         match to.mode() {

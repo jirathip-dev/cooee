@@ -6,10 +6,10 @@ use axum::{
 use cooee_core::{
     Thread,
     api::{
-        AgentAsk, GuardRow, PausedBeat, PerDay, RoutineDraft, RoutineForm, RoutineGuards, Said,
-        paused_text,
+        AgentAsk, GuardRow, PausedBeat, PerDay, RoutineDraft, RoutineGuards, RoutineKey,
+        RoutineSave, RoutineSheet, Said, paused_text,
     },
-    routines::{Ask, Edit, Routine, local},
+    routines::{Ask, Edit, Routine, runtime::Runner},
 };
 use serde::Deserialize;
 
@@ -18,7 +18,7 @@ use crate::{
     Hub, HubError,
     http::{Answer, AppState, Json, Result, bearer, blocking, now},
     recipe::refused,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 
 async fn routine_list(State(app): State<AppState>) -> Result<Answer<Vec<Routine>>> {
@@ -93,33 +93,52 @@ async fn resume_beat(
     Ok(Answer(guards_of(&app).await))
 }
 
-fn form(app: &AppState, hub: &Hub, id: &str) -> Result<RoutineForm, HubError> {
-    let (meta, _) = hub.thread(id)?;
-    let all = hub.personas();
-    let own = all.iter().find(|p| p.id == meta.profile).or(all.first());
-    let agent = own.map_or_else(String::new, |p| p.name.clone());
-    let now = now();
-    let today = local(now, app.runner.offset(now));
-    let today = today.split(' ').next().unwrap_or_default().to_owned();
-    let names = all.iter().map(|p| p.name.clone()).collect();
-    Ok(RoutineForm::new(names, agent, today))
-}
-
-async fn new_form(
+async fn sheet(
     State(app): State<AppState>,
     Path(id): Path<String>,
-) -> Result<Answer<RoutineForm>> {
-    let a = app.clone();
+) -> Result<Answer<RoutineSheet>> {
+    Ok(Answer(on::runner(&app, move |r| r.sheet(&id, now())).await))
+}
+
+async fn save(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    Json(s): Json<RoutineSave>,
+) -> Result<Answer<RoutineSheet>> {
     Ok(Answer(
-        blocking(&app.hub, move |hub| form(&a, hub, &id)).await,
+        on::runner(&app, move |r| r.save(&id, s, now())).await,
     ))
 }
 
-fn create(app: &AppState, hub: &Hub, (id, d): (&str, RoutineDraft)) -> Result<Routine, HubError> {
+async fn key(State(app): State<AppState>, Path(id): Path<String>) -> Result<Answer<RoutineKey>> {
+    let key = on::runner(&app, move |r| r.key(&id)).await;
+    Ok(Answer(key.map(|key| RoutineKey { key })))
+}
+
+async fn new_sheet(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Answer<RoutineSheet>> {
+    let runner = app.runner.clone();
+    let blank = blocking(&app.hub, move |hub| {
+        let (meta, _) = hub.thread(&id)?;
+        let all = hub.personas();
+        let own = all.iter().find(|p| p.id == meta.profile).or(all.first());
+        let own = own.ok_or_else(|| refused("make a bot first"))?;
+        Ok(runner.blank(&own.id, now()))
+    });
+    Ok(Answer(blank.await))
+}
+
+fn create(
+    runner: &Runner<Hub>,
+    hub: &Hub,
+    (id, d): (&str, RoutineDraft),
+) -> Result<RoutineSheet, HubError> {
     let (meta, _) = hub.thread(id)?;
     let all = hub.personas();
-    let p = all.iter().find(|p| p.name == d.agent);
-    let p = p.ok_or_else(|| refused(format!("NO_PERSONA: no persona {}", d.agent)))?;
+    let p = all.iter().find(|p| p.id == d.agent);
+    let p = p.ok_or_else(|| refused(format!("NO_PERSONA: there is no bot {}", d.agent)))?;
     let from = Thread {
         id: meta.id,
         agent: p.agent.clone(),
@@ -129,31 +148,17 @@ fn create(app: &AppState, hub: &Hub, (id, d): (&str, RoutineDraft)) -> Result<Ro
         effort: p.effort.clone(),
         ..Thread::default()
     };
-    let now = now();
-    let (when, until) = d.when((now, app.runner.offset(now))).map_err(refused)?;
-    let ask = Ask {
-        name: d.name,
-        when: Some(when),
-        github: None,
-        webhook: None,
-        mail: false,
-        prompt: d.prompt,
-        script: None,
-        place: "new_thread".to_owned(),
-        until,
-    };
-    app.runner.make(id, ask, &from, now).map_err(refused)
+    runner.add(d, &from, now()).map_err(refused)
 }
 
 async fn new_routine(
     State(app): State<AppState>,
     Path(id): Path<String>,
     Json(d): Json<RoutineDraft>,
-) -> Result<Answer<Routine>> {
-    let a = app.clone();
-    Ok(Answer(
-        blocking(&app.hub, move |hub| create(&a, hub, (&id, d))).await,
-    ))
+) -> Result<Answer<RoutineSheet>> {
+    let runner = app.runner.clone();
+    let made = blocking(&app.hub, move |hub| create(&runner, hub, (&id, d)));
+    Ok(Answer(made.await))
 }
 
 async fn mcp_routine(
@@ -197,12 +202,16 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/routines/cap", post(set_cap))
         .route(
             "/routines/{id}",
-            post(routine_edit).merge(delete(routine_delete)),
+            get(sheet)
+                .merge(put(save))
+                .merge(post(routine_edit))
+                .merge(delete(routine_delete)),
         )
+        .route("/routines/{id}/key", get(key))
         .route("/routines/{id}/resume", post(resume))
         .route("/heartbeats/{persona}/resume", post(resume_beat))
         .route(
             "/threads/{id}/routine",
-            get(new_form).merge(post(new_routine)),
+            get(new_sheet).merge(post(new_routine)),
         )
 }

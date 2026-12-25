@@ -8,6 +8,7 @@ mod panels;
 mod personas;
 mod rooms;
 mod roundtrip;
+mod routines;
 mod search;
 mod streams;
 mod surfaces;

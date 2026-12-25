@@ -27,7 +27,13 @@ pub(crate) struct BotPanel {
     pub(crate) data: Option<PersonaPanelData>,
     bot: Option<String>,
     models: Vec<ModelOffer>,
-    problem: Option<String>,
+    pub(crate) problem: Option<String>,
+}
+
+impl BotPanel {
+    pub(crate) fn shows(&self, bot: &str) -> bool {
+        self.bot.as_deref() == Some(bot)
+    }
 }
 
 fn model_name(bot: &PersonaDetail, offers: &[ModelOffer]) -> String {

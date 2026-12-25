@@ -28,6 +28,7 @@ fn you(text: &str) -> Body {
         files: Vec::new(),
         routine: None,
         via: None,
+        aside: false,
     }
 }
 
@@ -203,6 +204,7 @@ fn new_history_is_the_newest_20000_characters_after_the_mark_and_none_without_an
             name: "Consolidation".to_owned(),
         }),
         via: None,
+        aside: false,
     };
     s.append("t1", &item(1, 10, you("old"))).unwrap();
     s.append("t1", &item(2, 20, prompt)).unwrap();

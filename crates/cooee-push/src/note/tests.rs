@@ -71,6 +71,7 @@ fn finished_chat() -> Chat {
             files: Vec::new(),
             routine: None,
             via: None,
+            aside: false,
         },
     );
     chat.push(

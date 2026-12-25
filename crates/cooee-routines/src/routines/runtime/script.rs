@@ -108,13 +108,14 @@ impl<H: Host> Runner<H> {
                 if let Err(why) = self.hub.say(&thread, Body::Note { text }) {
                     return Outcome::Failed { why };
                 }
-                if !ok {
+                let head = ran.said.lines().next().unwrap_or_default().to_owned();
+                let broke = (!ok).then_some(head);
+                if let Some(body) = broke.clone() {
                     let title = format!("Routine {} failed", r.name);
-                    let body = ran.said.lines().next().unwrap_or_default().to_owned();
                     self.hub
                         .alert(&alert(title, body, &r.id, format!("/t/{thread}")));
                 }
-                Outcome::Ran { thread }
+                Outcome::Ran { thread, broke }
             }
         }
     }

@@ -9,6 +9,7 @@ mod pairing;
 mod persona_rules;
 mod personas;
 mod rooms;
+mod routines;
 mod secrets;
 mod signins;
 mod status;
@@ -44,6 +45,10 @@ pub use personas::{
     TeachAsk,
 };
 pub use rooms::{NewRoom, RoomAsk, RoomStop, Seat};
+pub use routines::{
+    Happening, PastRun, Repeat, RoutineDraft, RoutineFault, RoutineField, RoutineKey, RoutineSave,
+    RoutineSheet, Weekday,
+};
 pub use secrets::{SecretCall, SecretList, SecretValue};
 pub use signins::{AccountRef, LoginCode, LoginStart, SignIn, WARN_PCT};
 pub use status::{Health, Status};

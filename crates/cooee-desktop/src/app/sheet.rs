@@ -22,6 +22,9 @@ pub(crate) trait Sheet: Any {
     fn back(&mut self) -> bool {
         false
     }
+    fn over(&self, _: &Desk, _: &mut Context<Desk>) -> Option<AnyElement> {
+        None
+    }
     fn busy(&self) -> bool;
     fn submit(&self) -> fn(&mut Desk, &mut Context<Desk>);
 }
@@ -31,6 +34,10 @@ impl Desk {
         if self.sheet.as_ref().is_none_or(|open| !open.busy()) {
             self.sheet = Some(Box::new(sheet));
         }
+    }
+
+    pub(crate) fn has_sheet(&self) -> bool {
+        self.sheet.is_some()
     }
 
     pub(crate) fn sheet<S: Sheet>(&mut self) -> Option<&mut S> {
@@ -80,8 +87,10 @@ impl Desk {
         true
     }
 
-    pub(super) fn sheet_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let sheet = self.sheet.as_ref()?;
+    pub(super) fn sheet_view(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(sheet) = &self.sheet else {
+            return Vec::new();
+        };
         let card = div()
             .occlude()
             .w(px(sheet.width()))
@@ -108,7 +117,8 @@ impl Desk {
             .justify_center()
             .bg(faded(0, 0.38))
             .child(card);
-        Some(deferred(veil).with_priority(1).into_any_element())
+        let veil = deferred(veil).with_priority(1).into_any_element();
+        [veil].into_iter().chain(sheet.over(self, cx)).collect()
     }
 
     pub(crate) fn sheet_title(

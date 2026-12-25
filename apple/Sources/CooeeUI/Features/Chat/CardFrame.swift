@@ -27,6 +27,8 @@ struct CardButton: View {
     let label: String
     var strong = false
     var faceId = false
+    /// The label's colour, when it isn't the usual one.
+    var tint: Color?
     let action: () -> Void
 
     var body: some View {
@@ -36,7 +38,7 @@ struct CardButton: View {
                 Text(label).multilineTextAlignment(.leading)
             }
             .ui(15, .semibold, look)
-            .foregroundStyle(strong ? look.palette.background : look.palette.foreground)
+            .foregroundStyle(tint ?? (strong ? look.palette.background : look.palette.foreground))
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(minHeight: 36)
             .background(strong ? look.palette.foreground : look.palette.raised, in: .rect(cornerRadius: 18))

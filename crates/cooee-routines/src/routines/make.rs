@@ -2,10 +2,10 @@ use super::{
     Ask, Cap, Delivery, Edit, Fields, HOUR, MAX, Mark, Mode, Paused, Place, RATE, Routine,
     Schedule, Script, Skip, Streak, Trigger, Turns, Who, end,
 };
-use crate::Thread;
+use crate::{Thread, api::RoutineDraft};
 
 impl Place {
-    fn asked(place: &str, from: &Thread) -> Result<Self, String> {
+    pub(super) fn asked(place: &str, from: &Thread) -> Result<Self, String> {
         Ok(match place {
             "" | "chat" => Self::Chat {
                 thread: from.id.clone(),
@@ -33,9 +33,7 @@ impl Routine {
         from: &Thread,
         (now, offset_min): (u64, i32),
     ) -> Result<Self, String> {
-        if list.len() >= MAX {
-            return Err(format!("TOO_MANY: there are {MAX} routines already"));
-        }
+        let id = Self::next_id(list, now)?;
         let ends_at = end::ends_at(ask.until.as_deref(), (now, offset_min))?;
         let place = Place::asked(&ask.place, from)?;
         let trigger = match (ask.when, ask.github, ask.webhook, ask.mail) {
@@ -53,28 +51,11 @@ impl Routine {
             }
         };
         let script = ask.script.map(Script::checked).transpose()?;
-        let mut stamp = now;
-        while list.iter().any(|r| r.id == format!("r-{stamp}")) {
-            stamp += 1;
-        }
         let mut r = Self {
-            id: format!("r-{stamp}"),
-            name: String::new(),
-            trigger,
             place,
-            prompt: String::new(),
             script,
-            paused: None,
             ends_at,
-            per_day: None,
-            made_in: from.id.clone(),
-            made_at: now,
-            last_due: 0,
-            last_run: None,
-            recent: Vec::new(),
-            heard: None,
-            silent: false,
-            streak: Streak::default(),
+            ..Self::blank(id, trigger, &from.id, now)
         };
         r.edit(
             Edit {
@@ -87,19 +68,49 @@ impl Routine {
         Ok(r)
     }
 
+    pub(super) fn next_id(list: &[Self], now: u64) -> Result<String, String> {
+        if list.len() >= MAX {
+            return Err(format!("TOO_MANY: there are {MAX} routines already"));
+        }
+        let mut stamp = now;
+        while list.iter().any(|r| r.id == format!("r-{stamp}")) {
+            stamp += 1;
+        }
+        Ok(format!("r-{stamp}"))
+    }
+
+    pub(super) fn blank(id: String, trigger: Trigger, thread: &str, now: u64) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            trigger,
+            place: Place::Chat {
+                thread: thread.to_owned(),
+            },
+            prompt: String::new(),
+            script: None,
+            paused: None,
+            ends_at: None,
+            per_day: None,
+            made_in: thread.to_owned(),
+            made_at: now,
+            last_due: 0,
+            last_run: None,
+            runs: Vec::new(),
+            recent: Vec::new(),
+            heard: None,
+            silent: false,
+            streak: Streak::default(),
+        }
+    }
+
     /// Changes what `e` gives; a new schedule runs from `now` on.
     pub fn edit(&mut self, e: Edit, now: u64) -> Result<(), String> {
         let name = e.name.map(|n| n.trim().to_owned());
-        if name
-            .as_ref()
-            .is_some_and(|n| n.is_empty() || n.chars().count() > 60)
-        {
-            return Err("BAD_NAME: a name is 1 to 60 characters".to_owned());
-        }
         let prompt = e.prompt.map(|p| p.trim().to_owned());
-        let unclosed = |p: &str| p.rsplit_once("{{").is_some_and(|(_, t)| !t.contains("}}"));
-        if prompt.as_ref().is_some_and(|p| p.is_empty() || unclosed(p)) {
-            return Err("BAD_PROMPT: a prompt is not empty and closes each {{".to_owned());
+        let wrong = name.as_deref().and_then(RoutineDraft::name_fault);
+        if let Some(fault) = wrong.or_else(|| RoutineDraft::prompt_fault(prompt.as_deref()?)) {
+            return Err(fault.to_string());
         }
         let trigger = e.when.map(|w| Schedule::parse(&w)).transpose()?;
         let per_day = match e.per_day.as_deref().map(str::trim) {

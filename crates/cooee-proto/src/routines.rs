@@ -1,4 +1,7 @@
 mod cron;
+mod draft;
+mod fault;
+mod words;
 
 use serde::{Deserialize, Serialize};
 

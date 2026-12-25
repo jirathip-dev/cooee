@@ -55,6 +55,8 @@ pub enum Body {
         routine: Option<crate::routines::Mark>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         via: Option<Via>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        aside: bool,
     },
     Agent {
         text: String,

@@ -1,0 +1,3 @@
+[bindings.swift]
+# apple/CooeeFFI/Sources/CooeeFFI/FfiError+Words.swift says an error in its own words instead of dumping its case.
+omit_localized_error_conformance = true

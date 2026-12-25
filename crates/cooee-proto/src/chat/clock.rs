@@ -46,6 +46,18 @@ impl Clock {
         format!("{day} {}", self.time(at))
     }
 
+    /// A time still to come: `today at 18:00`, `tomorrow at 7:30`, `Tue at 7:30`, then `12 Dec at 7:30`.
+    #[must_use]
+    pub fn ahead(self, at: u64) -> String {
+        let day = match self.day(at).saturating_sub(self.day(self.now_ms)) {
+            0 => "today".to_owned(),
+            1 => "tomorrow".to_owned(),
+            2..7 => self.weekday(at).to_owned(),
+            _ => self.date(at),
+        };
+        format!("{day} at {}", self.time(at))
+    }
+
     /// The day in a sentence: `today`, `yesterday`, `on Monday`, `last week`, then `on 12 Dec`.
     #[must_use]
     pub fn on(self, at: u64) -> String {
@@ -116,6 +128,10 @@ mod tests {
         assert_eq!(clock.divider(FRI - 2 * HOUR), "Yesterday 23:00");
         assert_eq!(clock.row(FRI - 3 * DAY), "Tue");
         assert_eq!(clock.row(FRI - 20 * DAY), "5 Dec");
+        assert_eq!(clock.ahead(FRI + 17 * HOUR), "today at 18:00");
+        assert_eq!(clock.ahead(FRI + 30 * HOUR), "tomorrow at 7:00");
+        assert_eq!(clock.ahead(FRI + 4 * DAY), "Tue at 1:00");
+        assert_eq!(clock.ahead(FRI + 7 * DAY), "1 Jan at 1:00");
     }
 
     #[test]
