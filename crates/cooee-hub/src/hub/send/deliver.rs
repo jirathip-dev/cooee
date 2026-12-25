@@ -1,6 +1,9 @@
 use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
-use cooee_core::{Body, Calls as _, Change, Item, Queued, ShedError, shed_proto::Reported};
+use cooee_core::{
+    Body, Calls as _, Change, Item, Queued, ShedError,
+    shed_proto::{ErrorCode, Reported},
+};
 
 use crate::hub::{Hub, HubError, live::Live, lock, now, refused};
 
@@ -40,20 +43,21 @@ impl Hub {
         l.sending.retain(|r| *r != q.random_id);
         let mismatch = match &sent {
             Ok(()) => self.shed_seen(None),
-            Err(HubError::Shed(e)) => self.shed_seen(Some(e)),
+            Err(HubError::Shed(e) | HubError::Unsure(e)) => self.shed_seen(Some(e)),
             Err(_) => false,
         };
-        if let (true, Err(e)) = (mismatch, &sent) {
-            let item = l.chat.push(
-                now(),
-                0,
-                Body::Note {
-                    text: e.to_string(),
-                },
-            );
-            if let Err(e) = l.publish(self, vec![Change::Item(item)]) {
-                cooee_core::note!("cooee: {e}");
-            }
+        if let (true, Err(e)) = (mismatch, &sent)
+            && let Err(e) = l.note(self, e.to_string())
+        {
+            cooee_core::note!("cooee: {e}");
+        }
+        if let Err(e) = &sent
+            && l.meta
+                .queue
+                .iter()
+                .any(|queued| queued.random_id == q.random_id)
+        {
+            l.again.failed(now(), e);
         }
         let stored = sent.and_then(|()| self.store_sent(&mut l, q, start, &handover));
         let held = if l.sending.is_empty() {
@@ -113,7 +117,7 @@ impl Hub {
     ) -> Result<(), HubError> {
         let got = (was == "ended").then(|| self.shed.get(terminal));
         match got {
-            Some(Err(e)) if e.code() == Some(cooee_core::shed_proto::ErrorCode::NoSuchTerminal) => {
+            Some(Err(e)) if e.code() == Some(ErrorCode::NoSuchTerminal) => {
                 return Err(e.into());
             }
             Some(t) if !t.as_ref().is_ok_and(crate::hub::terminal_alive) => {
@@ -139,7 +143,9 @@ impl Hub {
                 })?;
             attachments.push(handle);
         }
-        let sent = self.shed.prompt_with(terminal, prompt, attachments);
+        let working = self.shed.working(terminal).map_err(HubError::from);
+        let given = || self.shed.give(terminal, prompt, attachments);
+        let sent = working.and_then(|()| given().map_err(unsure));
         if sent.is_err() && !matches!(was, "working" | "blocked") {
             let idle = Reported {
                 state: "done".to_owned(),
@@ -147,6 +153,13 @@ impl Hub {
             };
             self.shed.state(terminal, &idle).ok();
         }
-        Ok(sent?)
+        sent
+    }
+}
+
+fn unsure(e: ShedError) -> HubError {
+    match e.code() {
+        Some(ErrorCode::Internal) | None => HubError::Unsure(e),
+        Some(_) => HubError::Shed(e),
     }
 }

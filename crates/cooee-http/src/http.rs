@@ -141,6 +141,11 @@ impl From<HubError> for ApiError {
                 let doctor = "shed couldn't do that: run cooee doctor on the Mac.";
                 (StatusCode::BAD_GATEWAY, doctor.to_owned())
             }
+            HubError::Unsure(e) => {
+                cooee_core::note!("cooee: {e}");
+                let unsure = "This message may not have reached the agent.";
+                (StatusCode::BAD_GATEWAY, unsure.to_owned())
+            }
             e @ HubError::Shed(_) => (StatusCode::BAD_GATEWAY, e.to_string()),
             e @ HubError::Store(_) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         };

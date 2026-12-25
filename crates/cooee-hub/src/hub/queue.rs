@@ -2,7 +2,33 @@ use std::sync::Mutex;
 
 use cooee_core::{Queued, Via, api::StreamEvent, routines::Mark};
 
-use super::{Hub, HubError, Upload, live::Live, lock};
+use super::{Hub, HubError, Upload, live::Live, lock, now, start::opening};
+
+const FIRST_WAIT: u64 = 30_000;
+
+const MOST_WAITS: u32 = 5;
+
+#[derive(Debug, Default)]
+pub(super) struct Again {
+    tries: u32,
+    at: u64,
+}
+
+impl Again {
+    pub(super) fn failed(&mut self, now: u64, why: &HubError) {
+        let wait = FIRST_WAIT << self.tries.min(MOST_WAITS);
+        self.tries += 1;
+        self.at = if asks_owner(why) {
+            u64::MAX
+        } else {
+            now + wait
+        };
+    }
+}
+
+const fn asks_owner(why: &HubError) -> bool {
+    matches!(why, HubError::Unsure(_) | HubError::Refused(_))
+}
 
 impl Hub {
     /// Queues the owner's message, sent `via` voice or typed, for when the turn ends (between turns it goes at once); once per `random_id`.
@@ -55,14 +81,14 @@ impl Hub {
             l.meta.queue.push(q);
             self.queued(&mut l)?;
         }
-        let next = Self::drain(&mut l);
+        let next = Self::drain(&mut l, now());
         drop(l);
-        let new = next.as_ref().is_some_and(|q| q.random_id == random_id) && !have;
-        if let Err(e) = self.send_next(&live, next) {
-            if new {
+        if !have && next.as_ref().is_some_and(|q| q.random_id == random_id) {
+            if let Err(e) = self.send_next(&live, next) {
                 self.unlist(&mut lock(&live), random_id)?;
                 return Err(e);
             }
+        } else if let Err(e) = self.send_queued(&live, next) {
             cooee_core::note!("cooee: {id}: kept in the queue: {e}");
         }
         Ok(lock(&live).meta.queue.clone())
@@ -90,12 +116,12 @@ impl Hub {
         Ok(lock(&live).meta.queue.clone())
     }
 
-    pub(super) fn drain(live: &mut Live) -> Option<Queued> {
+    pub(super) fn drain(live: &mut Live, now: u64) -> Option<Queued> {
         let between = !matches!(
             live.chat.turn.state.as_str(),
             "working" | "blocked" | "ended"
         );
-        if !between || live.meta.closed || !live.sending.is_empty() {
+        if !between || live.meta.closed || !live.sending.is_empty() || now < live.again.at {
             return None;
         }
         let next = live.meta.queue.first().cloned()?;
@@ -111,8 +137,28 @@ impl Hub {
         next.map_or(Ok(()), |q| self.deliver(live, q, "").map(drop))
     }
 
-    pub(super) fn send_waiting(&self) {
-        let ready = |l: &Live| !l.meta.queue.is_empty() && l.chat.turn.state == "done";
+    pub(super) fn send_queued(
+        &self,
+        live: &Mutex<Live>,
+        next: Option<Queued>,
+    ) -> Result<(), HubError> {
+        let what = next.as_ref().map_or_else(String::new, |q| opening(&q.text));
+        let sent = self.send_next(live, next);
+        let why = match &sent {
+            Err(HubError::Unsure(_)) => "may not have reached the bot".to_owned(),
+            Err(HubError::Refused(why)) => {
+                format!("couldn’t be sent: {}", why.trim_end_matches('.'))
+            }
+            _ => return sent,
+        };
+        let text = format!("“{what}” {why}. It waits in the queue: send it again or remove it.");
+        lock(live).note(self, text)?;
+        sent
+    }
+
+    pub(super) fn send_waiting(&self, now: u64) {
+        let ready =
+            |l: &Live| !l.meta.queue.is_empty() && l.chat.turn.state == "done" && now >= l.again.at;
         let mut waiting = self.all();
         waiting.retain(|live| ready(&lock(live)));
         if waiting.is_empty() || self.shed.hello().is_err() {
@@ -124,11 +170,11 @@ impl Hub {
                 self.load(&mut l).map(|()| {
                     Some(())
                         .filter(|()| ready(&l))
-                        .and_then(|()| Self::drain(&mut l))
+                        .and_then(|()| Self::drain(&mut l, now))
                 })
             };
             let sent = next.map_err(HubError::from);
-            if let Err(e) = sent.and_then(|q| self.send_next(&live, q)) {
+            if let Err(e) = sent.and_then(|q| self.send_queued(&live, q)) {
                 cooee_core::note!("cooee: kept in the queue: {e}");
             }
         }
@@ -140,6 +186,7 @@ impl Hub {
         if live.meta.queue.len() == before {
             return Ok(());
         }
+        live.again = Again::default();
         self.queued(live)
     }
 

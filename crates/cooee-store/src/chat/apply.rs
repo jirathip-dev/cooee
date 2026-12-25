@@ -150,7 +150,12 @@ impl Chat {
                 self.turn.context = Some(u);
                 vec![Change::State(self.turn.clone())]
             }
-            EventKind::State(r) => vec![self.state(&r.state, r.note)],
+            EventKind::State(r) => {
+                let over = matches!(r.state.as_str(), "done" | "error");
+                let mut changes = if over { self.moved_on(seq) } else { Vec::new() };
+                changes.push(self.state(&r.state, r.note));
+                changes
+            }
             EventKind::Text { text, .. } => {
                 self.turn.text.push_str(&text);
                 self.turn.doing = Some(Self::TYPING.to_owned());
@@ -260,17 +265,7 @@ impl Chat {
 
     /// Records `by`'s tap of `option` on approval `id` at `now`.
     pub fn tap(&mut self, id: u64, option: &str, by: &str, now: u64) -> Option<Item> {
-        let open = |b: &Body| {
-            matches!(
-                b,
-                Body::Approval {
-                    tapped: None,
-                    chosen: None,
-                    ..
-                }
-            )
-        };
-        if !self.items.iter().any(|i| i.id == id && open(&i.body)) {
+        if !self.items.iter().any(|i| i.id == id && i.waits()) {
             return None;
         }
         self.update(id, 0, |b| {

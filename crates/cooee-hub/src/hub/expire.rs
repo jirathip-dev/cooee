@@ -43,11 +43,8 @@ impl Hub {
 }
 
 fn unattended(live: &Live, card: &Item) -> bool {
-    let open = matches!(
-        &card.body,
-        Body::Approval { tapped: None, chosen: None, card, .. } if matches!(card.form.as_deref(), None | Some("tool"))
-    );
-    if !open {
+    let tool = matches!(&card.body, Body::Approval { card, .. } if matches!(card.form.as_deref(), None | Some("tool")));
+    if !tool || !card.waits() {
         return false;
     }
     let sent = live.chat.items.iter().rev().find_map(|i| match &i.body {

@@ -132,12 +132,7 @@ pub fn note(
     let say = matches!(change, Change::Item(i) if i.sayable().is_some());
     let (key, line, item) = match change {
         Change::Item(i) => match &i.body {
-            Body::Approval {
-                tool,
-                tapped: None,
-                chosen: None,
-                ..
-            } => ("needs", tool.clone(), i.id),
+            Body::Approval { tool, .. } if i.waits() => ("needs", tool.clone(), i.id),
             _ => return None,
         },
         Change::State(t) if t.state == was => return None,

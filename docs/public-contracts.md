@@ -372,6 +372,8 @@ of the config's `allowed_hosts`. Devices are paired in the data folder. `/status
 
 - `HubError::Shed` — shed refused it or is unreachable.
 
+- `HubError::Unsure` — shed took the message but its answer was lost or failed, so the agent may have it (HTTP 502).
+
 - `HubError::Store` — The store failed.
 
 - `Hub::discarded` — Terminals cooee is done with that shed wouldn't close yet (see `discard`).

@@ -38,6 +38,8 @@ pub enum HubError {
     Stale(String),
     #[error(transparent)]
     Shed(#[from] ShedError),
+    #[error("The message may not have reached the agent: {0}")]
+    Unsure(ShedError),
     #[error(transparent)]
     Store(#[from] StoreError),
 }

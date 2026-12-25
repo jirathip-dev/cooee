@@ -7,7 +7,7 @@ use cooee_core::{
     Body, Chat, Item, Providers, Store, StoreError, Thread, agents::AUTO, api::RoomAsk,
 };
 
-use super::{glance::summary, live::Live, lock, rooms::waits_in_room};
+use super::{glance::summary, live::Live, lock};
 
 pub(super) type Threads = BTreeMap<String, Arc<Mutex<Live>>>;
 pub(super) type Terminals = HashMap<String, Arc<Mutex<Live>>>;
@@ -63,7 +63,7 @@ fn open_asks(meta: &Thread, items: &[Item]) -> Vec<(String, RoomAsk)> {
     }
     let asked = items.iter().rfind(|i| matches!(i.body, Body::You { .. }));
     let asked = asked.map_or(0, |i| i.id);
-    let open = items.iter().filter(|i| i.id > asked && waits_in_room(i));
+    let open = items.iter().filter(|i| i.id > asked && i.waits());
     open.map(|item| {
         let ask = RoomAsk {
             member: meta.profile.clone(),

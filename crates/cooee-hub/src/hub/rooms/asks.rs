@@ -1,4 +1,4 @@
-use cooee_core::{Body, Item, Thread, api::RoomAsk, api::StreamEvent};
+use cooee_core::{Item, Thread, api::RoomAsk, api::StreamEvent};
 
 use crate::hub::{Hub, live::Live, lock, now};
 
@@ -6,10 +6,6 @@ use crate::hub::{Hub, live::Live, lock, now};
 pub(in crate::hub) struct OpenAsks {
     pub(in crate::hub) open: Vec<RoomAsk>,
     pub(in crate::hub) paused: u64,
-}
-
-pub(in crate::hub) fn waits_in_room(item: &Item) -> bool {
-    matches!(&item.body, Body::Approval { tapped: None, chosen: None, card, .. } if card.line.is_none())
 }
 
 impl Live {
@@ -47,7 +43,7 @@ impl Hub {
             return;
         };
         let mut l = lock(&room);
-        let open = waits_in_room(&item);
+        let open = item.waits();
         let (was, before) = (l.turn().state, l.asks.open.len());
         l.asks
             .open

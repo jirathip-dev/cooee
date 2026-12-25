@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use cooee_core::shed_proto::{ErrorCode, Method, RpcError};
 use serde_json::{Value, json};
 
-use super::super::super::tests::{followed, hub, scratch};
+use super::super::super::tests::{event, followed, hub, hub_on, scratch, state};
 use super::super::super::*;
 
 fn stored(dir: &Path, id: &str, extra: &Value, lines: &[Value]) {
@@ -128,4 +128,39 @@ fn a_chat_that_cant_be_read_is_left_out_and_the_rest_open() {
     assert!(hub.thread("room").is_ok() && hub.thread("s1").is_ok());
     assert!(matches!(hub.thread("broken"), Err(HubError::NoThread(_))));
     assert!(dir.join("data/threads/broken.json").exists());
+}
+
+#[test]
+fn a_bot_whose_agent_is_gone_gives_up_its_question_and_its_turn() {
+    let dir = scratch("room-gone");
+    group(&dir, &[]);
+    let you = json!({ "id": 1, "at": 1, "kind": "you", "text": "go", "random_id": "r" });
+    member(&dir, &[you, ask(2, now())]);
+    let server = shed_client::fake::Server::start().unwrap();
+    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    hub.reattach().unwrap();
+    let slice = hub.slice("room", None, 50, 0).unwrap();
+    assert!(slice.asks.is_empty() && slice.taking.is_none());
+    assert_eq!(slice.turn.state, "done");
+    let said = format!("{:?}", slice.items);
+    assert!(
+        said.contains("ada couldn’t reply. The agent stopped."),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_bot_that_fails_takes_its_question_with_it() {
+    let dir = scratch("room-failed-asking");
+    group(&dir, &[]);
+    let you = json!({ "id": 1, "at": 1, "kind": "you", "text": "go", "random_id": "r" });
+    member(&dir, &[you, ask(2, now())]);
+    let hub = hub(&dir);
+    assert_eq!(hub.slice("room", None, 50, 0).unwrap().asks.len(), 1);
+    hub.apply(event("s1", 3, state("working", None)));
+    hub.apply(event("s1", 4, state("error", Some("the network dropped"))));
+    let slice = hub.slice("room", None, 50, 0).unwrap();
+    assert!(slice.asks.is_empty() && slice.taking.is_none());
+    let card = hub.slice("s1", None, 50, 0).unwrap().items.remove(1);
+    assert!(!card.waits(), "{card:?}");
 }

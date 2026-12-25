@@ -12,7 +12,7 @@ use cooee_core::{
 use tokio::sync::broadcast;
 
 use super::glance::{Glance, glance};
-use super::{Hub, HubError, Out, now, rooms};
+use super::{Hub, HubError, Out, now, queue::Again, rooms};
 use crate::push::note;
 
 pub(super) static REV: AtomicU64 = AtomicU64::new(0);
@@ -43,6 +43,7 @@ pub(super) struct Live {
     pub(super) used: u64,
     pub(super) unloaded: Option<Glance>,
     pub(super) sending: Vec<String>,
+    pub(super) again: Again,
     pub(super) held: Vec<Event>,
     pub(super) doing: String,
 }
@@ -77,6 +78,7 @@ impl Live {
             used: now(),
             unloaded: None,
             sending: Vec::new(),
+            again: Again::default(),
             held: Vec::new(),
             doing: String::new(),
         }
@@ -190,6 +192,11 @@ impl Live {
         if let Some(tx) = &self.tx {
             tx.send(out).ok();
         }
+    }
+
+    pub(super) fn note(&mut self, hub: &Hub, text: String) -> Result<(), StoreError> {
+        let item = self.chat.push(now(), 0, Body::Note { text });
+        self.publish(hub, vec![Change::Item(item)])
     }
 
     pub(super) fn publish(&mut self, hub: &Hub, changes: Vec<Change>) -> Result<(), StoreError> {

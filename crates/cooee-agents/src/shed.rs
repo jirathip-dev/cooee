@@ -168,18 +168,17 @@ impl Shed {
         Ok(saved.handle)
     }
 
-    /// # Errors [`ShedError`] when terminal `name` can't be marked working or take prompt `text` with its `attachments` (`upload` handles).
-    pub fn prompt_with(
-        &self,
-        name: &str,
-        text: &str,
-        attachments: Vec<String>,
-    ) -> Result<(), ShedError> {
+    /// # Errors [`ShedError`] when terminal `name` can't be marked working.
+    pub fn working(&self, name: &str) -> Result<(), ShedError> {
         let working = Reported {
             state: "working".to_owned(),
             ..Reported::default()
         };
-        self.state(name, &working)?;
+        self.state(name, &working).map(drop)
+    }
+
+    /// # Errors [`ShedError`] when terminal `name`, marked working, can't take prompt `text` with its `attachments` (`upload` handles).
+    pub fn give(&self, name: &str, text: &str, attachments: Vec<String>) -> Result<(), ShedError> {
         self.send(&SendParams {
             name: name.to_owned(),
             text: frame(&Input::Prompt(text.to_owned())),
@@ -217,7 +216,8 @@ impl Calls for Shed {
     }
 
     fn prompt(&self, name: &str, text: &str) -> Result<(), ShedError> {
-        self.prompt_with(name, text, Vec::new())
+        self.working(name)?;
+        self.give(name, text, Vec::new())
     }
 }
 

@@ -171,7 +171,7 @@ impl Hub {
         let next = live
             .publish(self, changes)
             .map_err(HubError::from)
-            .map(|()| Self::drain(live));
+            .map(|()| Self::drain(live, now()));
         Some(After {
             next,
             reply,
@@ -210,7 +210,7 @@ impl Hub {
         else {
             return;
         };
-        let done = next.and_then(|q| self.send_next(live, q));
+        let done = next.and_then(|q| self.send_queued(live, q));
         let done = match reply {
             Some(body) if !seat.0.is_empty() => done.and(self.replied(&seat.0, &seat.1, body)),
             None if let Some(why) = failure
@@ -230,7 +230,7 @@ impl Hub {
     pub fn watch(&self, now: u64) {
         self.deadlines(now);
         self.expire(now);
-        self.send_waiting();
+        self.send_waiting(now);
         for live in self.all() {
             let mut live = lock(&live);
             if live.stuck || live.chat.turn.state != "working" || now < live.moved + STUCK {

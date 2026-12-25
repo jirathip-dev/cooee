@@ -11,6 +11,8 @@ pub enum Change {
     State(Turn),
 }
 
+const MOVED_ON: &str = "stale: the agent moved on";
+
 /// A thread's items and its turn in progress.
 #[derive(Debug, Clone, Default)]
 pub struct Chat {
@@ -153,9 +155,24 @@ impl Chat {
             })
             .map(Change::Item)
             .chain(plain)
-            .collect();
+            .collect::<Vec<_>>();
         self.start = self.items.len();
-        changes
+        self.moved_on(seq).into_iter().chain(changes).collect()
+    }
+
+    pub(super) fn moved_on(&mut self, seq: u64) -> Vec<Change> {
+        let theirs =
+            |i: &&Item| matches!(&i.body, Body::Approval { card, .. } if card.form.is_none());
+        let open = self.items.iter().filter(|i| i.waits());
+        let open: Vec<u64> = open.filter(theirs).map(|i| i.id).collect();
+        let closed = open.into_iter().filter_map(|id| {
+            self.update(id, seq, |b| {
+                if let Body::Approval { card, .. } = b {
+                    card.line = Some(MOVED_ON.to_owned());
+                }
+            })
+        });
+        closed.map(Change::Item).collect()
     }
 }
 

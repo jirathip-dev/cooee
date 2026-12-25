@@ -23,8 +23,13 @@ fn queued(hub: &Hub) -> Vec<String> {
     queue.into_iter().map(|q| q.text).collect()
 }
 
-fn down() -> RpcError {
-    RpcError::new(ErrorCode::Internal, "down")
+fn refused() -> RpcError {
+    RpcError::new(ErrorCode::NoLink, "not now")
+}
+
+fn sends(server: &shed_client::fake::Server) -> usize {
+    let seen = server.seen();
+    seen.iter().filter(|(m, _)| *m == Method::Send).count()
 }
 
 #[test]
@@ -35,7 +40,7 @@ fn a_queued_message_that_cant_be_sent_stays_first_and_goes_once_shed_takes_it() 
     hub.apply(event("t", 1, state("working", None)));
     hub.queue("t", "first", "q1", &[], None).unwrap();
     hub.queue("t", "second", "q2", &[], None).unwrap();
-    server.fail(Method::Send, down());
+    server.fail(Method::Send, refused());
     hub.apply(event("t", 2, state("done", None)));
     assert_eq!(queued(&hub), ["first", "second"]);
     assert_eq!(said(&hub), [""; 0]);
@@ -51,8 +56,14 @@ fn a_queued_message_that_cant_be_sent_stays_first_and_goes_once_shed_takes_it() 
     let kept = fs::read_to_string(dir.join("data/threads/t.json")).unwrap();
     assert!(kept.contains("\"first\""), "{kept}");
 
-    server.answer(Method::Send, json!({}));
+    hub.apply(event("t", 3, state("done", None)));
     hub.watch(now());
+    assert_eq!(sends(&server), 1, "it waits before it goes again");
+    hub.watch(now() + 31_000);
+    hub.watch(now() + 45_000);
+    assert_eq!(sends(&server), 2, "and longer each time");
+    server.answer(Method::Send, json!({}));
+    hub.watch(now() + 5 * 60_000);
     assert_eq!(said(&hub), ["first"]);
     assert_eq!(queued(&hub), ["second"]);
 }
@@ -62,9 +73,10 @@ fn a_new_message_that_cant_be_sent_is_the_senders_again_and_an_older_one_keeps_i
     let dir = scratch("queue-own");
     seed(&dir, "t", "");
     let (hub, server) = followed("cooee-t", &dir);
-    server.fail(Method::Send, down());
+    server.fail(Method::Send, refused());
     assert!(hub.queue("t", "mine", "q1", &[], None).is_err());
     assert_eq!(queued(&hub), [""; 0]);
+    assert_eq!(sends(&server), 1);
 
     hub.apply(event("t", 1, state("working", None)));
     hub.queue("t", "older", "q2", &[], None).unwrap();
@@ -81,10 +93,36 @@ fn a_message_sent_into_the_turn_stays_queued_when_it_cant_be() {
     let (hub, server) = followed("cooee-t", &dir);
     hub.apply(event("t", 1, state("working", None)));
     hub.queue("t", "now", "q1", &[], None).unwrap();
-    server.fail(Method::Send, down());
+    server.fail(Method::Send, refused());
     assert!(hub.unqueue("t", "q1", true).is_err());
     assert_eq!(queued(&hub), ["now"]);
     server.answer(Method::Send, json!({}));
     assert_eq!(hub.unqueue("t", "q1", true).unwrap(), []);
     assert_eq!(said(&hub), ["now"]);
+}
+
+#[test]
+fn a_queued_message_that_may_have_arrived_goes_again_only_when_the_owner_says_so() {
+    let dir = scratch("queue-unsure");
+    seed(&dir, "t", "");
+    let (hub, server) = followed("cooee-t", &dir);
+    hub.apply(event("t", 1, state("working", None)));
+    hub.queue("t", "pay the invoice", "q1", &[], None).unwrap();
+    server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "stuck"));
+    hub.apply(event("t", 2, state("done", None)));
+    server.answer(Method::Send, json!({}));
+    hub.apply(event("t", 3, state("done", None)));
+    hub.watch(now() + 60 * 60_000);
+    assert_eq!(sends(&server), 1);
+    assert_eq!(queued(&hub), ["pay the invoice"]);
+    let items = hub.slice("t", None, 50, 0).unwrap().items;
+    let Body::Note { text } = &items.last().unwrap().body else {
+        panic!("{items:?}");
+    };
+    assert!(
+        text.contains("“pay the invoice” may not have reached"),
+        "{text}"
+    );
+    assert_eq!(hub.unqueue("t", "q1", true).unwrap(), []);
+    assert_eq!(said(&hub), ["pay the invoice"]);
 }

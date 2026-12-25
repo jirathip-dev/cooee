@@ -156,7 +156,14 @@ impl Hub {
                 Err(e) if e.code() == Some(shed_proto::ErrorCode::NoLink) => Vec::new(),
                 Err(e) => return Err(e),
             };
-            if let Err(e) = live.publish(self, changes) {
+            let was = live.was.clone();
+            let done = live.publish(self, changes).map_err(HubError::from);
+            let seat = (live.meta.room.clone(), live.meta.profile.clone());
+            let why = live.failure(&was).filter(|_| !seat.0.is_empty());
+            drop(live);
+            let lost = why.map_or(Ok(()), |why| self.failed(&seat.0, &seat.1, &why));
+            let done = done.and(lost);
+            if let Err(e) = done {
                 cooee_core::note!("cooee: {e}");
             }
         }

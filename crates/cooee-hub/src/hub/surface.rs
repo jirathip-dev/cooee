@@ -82,13 +82,7 @@ impl Hub {
         let live = self.live(id).ok()?;
         let live = lock(&live);
         live.chat.items.iter().find_map(|i| match &i.body {
-            Body::Approval {
-                tool,
-                options,
-                tapped: None,
-                chosen: None,
-                ..
-            } => Some(Pending {
+            Body::Approval { tool, options, .. } if i.waits() => Some(Pending {
                 item: i.id,
                 tool: tool.clone(),
                 options: options.clone(),

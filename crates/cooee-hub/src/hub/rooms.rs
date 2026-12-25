@@ -14,7 +14,7 @@ mod asks;
 mod round;
 mod turn;
 
-pub(super) use asks::{OpenAsks, waits_in_room};
+pub(super) use asks::OpenAsks;
 
 fn stop(reason: &str) -> StreamEvent {
     StreamEvent::RoomStop(RoomStop {
