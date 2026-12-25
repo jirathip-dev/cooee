@@ -226,6 +226,7 @@ async fn pick(
         let servers = hub.mcp()?;
         let had =
             agents::find(config.as_deref(), &data, &id).map_or_else(|_| Vec::new(), |a| a.mcp);
+        let picks: Vec<Pick> = picks.into_iter().map(|p| p.within(&had)).collect();
         let unknown = picks
             .iter()
             .filter(|p| !had.contains(p))

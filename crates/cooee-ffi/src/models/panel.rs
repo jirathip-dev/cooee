@@ -1,6 +1,7 @@
 use cooee_proto::PersonaBird;
 use cooee_proto::action::Kind;
-use cooee_proto::agents::{Agent, Role};
+use cooee_proto::agents::route::WhoCanMessage;
+use cooee_proto::agents::{Agent, Role, Style};
 use cooee_proto::api::{AgentRow, GapRow, ModelList, PersonaPanel, RoutineRow, SkillRow, Teach};
 use cooee_proto::mcp::Pick;
 use cooee_proto::memory::Note;
@@ -12,6 +13,9 @@ use super::settings::AccountState;
 pub struct ConnectorPick {
     pub server: String,
     pub account: Option<String>,
+    /// The tools it may use; none: every tool, or the limit the server already holds for it.
+    #[uniffi(default = None)]
+    pub tools: Option<Vec<String>>,
 }
 
 impl From<Pick> for ConnectorPick {
@@ -19,6 +23,7 @@ impl From<Pick> for ConnectorPick {
         Self {
             server: p.server,
             account: p.account,
+            tools: p.tools,
         }
     }
 }
@@ -28,7 +33,7 @@ impl From<ConnectorPick> for Pick {
         Self {
             server: p.server,
             account: p.account,
-            tools: None,
+            tools: p.tools,
         }
     }
 }
@@ -43,6 +48,8 @@ pub struct PersonaDetail {
     pub avatar: Option<String>,
     pub character: String,
     pub instructions: String,
+    pub style: Style,
+    pub who_can_message: WhoCanMessage,
     pub folder: String,
     pub agent: String,
     pub model: String,
@@ -64,6 +71,8 @@ impl From<Agent> for PersonaDetail {
             avatar: a.avatar,
             character: a.character,
             instructions: a.instructions,
+            style: a.style,
+            who_can_message: a.who_can_message,
             folder: a.folder,
             agent: a.agent,
             model: a.model,
@@ -90,12 +99,14 @@ impl PersonaDetail {
             avatar: self.avatar,
             character: self.character,
             instructions: self.instructions,
+            style: self.style,
+            who_can_message: self.who_can_message,
             folder: self.folder,
             agent: self.agent,
             model: self.model,
             effort: self.effort,
             pinned: self.pinned,
-            account: self.account,
+            account: Some(self.account.unwrap_or_default()),
             mcp: self.mcp.into_iter().map(Into::into).collect(),
             version: self.version,
             ..Agent::default()

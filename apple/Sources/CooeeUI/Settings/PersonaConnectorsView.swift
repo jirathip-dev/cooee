@@ -70,7 +70,9 @@ internal struct PersonaConnectorsView: View {
                     set: { on in
                         picks.removeAll { $0.server == connector.name }
                         if on {
-                            picks.append(ConnectorPick(server: connector.name, account: connector.accounts.first?.name))
+                            let saved = model.panel?.persona.mcp.first { $0.server == connector.name }
+                            picks.append(
+                                saved ?? ConnectorPick(server: connector.name, account: connector.accounts.first?.name))
                         }
                     }
                 ))
@@ -81,7 +83,8 @@ internal struct PersonaConnectorsView: View {
                     ForEach(connector.accounts, id: \.name) { account in
                         ActionPill(title: account.name, prominent: current.account == account.name) {
                             picks.removeAll { $0.server == connector.name }
-                            picks.append(ConnectorPick(server: connector.name, account: account.name))
+                            picks.append(
+                                ConnectorPick(server: connector.name, account: account.name, tools: current.tools))
                         }
                     }
                 }

@@ -75,9 +75,12 @@ pub fn save(config: &Path, data: &Path, mut a: Agent) -> io::Result<Agent> {
     find(Some(config), data, &a.id)
 }
 
-/// Replaces agent `id`'s `[[mcp]]` picks (#524: the phone's attach and detach), changing no other key.
+/// Replaces agent `id`'s `[[mcp]]` picks (#524: the phone's attach and detach), each [`mcp::Pick::within`] the old ones, changing no other key.
 pub fn pick(config: &Path, data: &Path, id: &str, mcp: Vec<mcp::Pick>) -> io::Result<Agent> {
-    patched(config, data, id, |old| Agent { mcp, ..old })
+    patched(config, data, id, |old| {
+        let mcp = mcp.into_iter().map(|p| p.within(&old.mcp)).collect();
+        Agent { mcp, ..old }
+    })
 }
 
 /// Puts agent `id` on ACP agent `agent` with its default model, effort and account; errors on an unknown id.

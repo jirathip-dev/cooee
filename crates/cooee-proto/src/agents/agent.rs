@@ -102,7 +102,7 @@ pub struct Agent {
     /// Its one chat's thread (#996, #1269), made on its first message; a save never changes it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub main: String,
-    /// Its provider's account (none: the one the chat names).
+    /// Its provider's account (none: the one the chat names); a save that leaves it out keeps it, an empty one clears it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
     /// The ACP agent's settings file (its hooks are the agent's guard).

@@ -1,6 +1,9 @@
+use std::fs;
+
 use cooee_core::{
-    agents::Agent,
+    agents::{Agent, Style, route::WhoCanMessage},
     api::{AgentRow, ModelList, PersonaPanel, Said, Teach},
+    mcp::Pick,
     memory::Note,
 };
 use serde_json::json;
@@ -137,4 +140,74 @@ fn the_panels_actions_refuse_what_they_cannot_do() {
     assert_eq!(picked.typed::<Agent>().mcp, []);
     let r = cooee.send("POST", "/personas/ada/routines/nope/test", &[], &json!({}));
     assert_eq!(r.status, 400, "{}", r.text());
+}
+
+const LIMITED: &str = r#"name = "Ada"
+agent = "fake-acp"
+account = "home"
+style = "detailed"
+who_can_message = "none"
+
+[[mcp]]
+server = "gmail"
+account = "main"
+tools = ["search"]
+"#;
+
+fn limited(cooee: &Cooee) -> Agent {
+    let home = cooee.config.parent().unwrap().join("agents/ada");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("agent.toml"), LIMITED).unwrap();
+    fs::write(home.join("INSTRUCTIONS.md"), "").unwrap();
+    cooee.typed("/personas/ada")
+}
+
+#[test]
+fn a_persona_save_takes_the_new_account_and_keeps_who_may_ask_its_style_and_tool_limits() {
+    let (cooee, _shed) = served("api-persona-kept", "");
+    let was = limited(&cooee);
+    assert_eq!(
+        (was.style, was.who_can_message),
+        (Style::Detailed, WhoCanMessage::Nobody)
+    );
+    let put = |account: Option<&str>| {
+        let now: Agent = cooee.typed("/personas/ada");
+        let edit = Agent {
+            account: account.map(str::to_owned),
+            mcp: Vec::new(),
+            ..now
+        };
+        let r = cooee.send("PUT", "/personas/ada", &[], &edit);
+        assert_eq!(r.status, 200, "{}", r.text());
+        let saved: Agent = cooee.typed("/personas/ada");
+        assert_eq!(
+            (saved.style, saved.who_can_message, &saved.mcp),
+            (was.style, was.who_can_message, &was.mcp)
+        );
+        saved.account
+    };
+    assert_eq!(put(Some("work")).as_deref(), Some("work"));
+    assert_eq!(put(None).as_deref(), Some("work"), "left out: kept");
+    assert_eq!(put(Some("")), None, "empty: cleared");
+}
+
+#[test]
+fn a_connector_save_never_widens_a_picks_tools() {
+    let (cooee, _shed) = served("api-picks-kept", "");
+    let was = limited(&cooee);
+    let picks = json!([{ "server": "gmail", "account": "main" }]);
+    let r = cooee.send("PUT", "/personas/ada/connectors", &[], &picks);
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(r.typed::<Agent>().mcp, was.mcp);
+    let saved: Agent = cooee.typed("/personas/ada");
+    let limit = Pick {
+        server: "gmail".to_owned(),
+        account: Some("main".to_owned()),
+        tools: Some(vec!["search".to_owned()]),
+    };
+    assert_eq!(saved.mcp, [limit]);
+    assert_eq!(
+        (saved.account, saved.style, saved.who_can_message),
+        (was.account, was.style, was.who_can_message)
+    );
 }

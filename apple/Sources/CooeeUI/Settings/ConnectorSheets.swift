@@ -139,7 +139,10 @@ internal struct AttachConnectorSheet: View {
         Task {
             guard let service else { return }
             var picks = persona.mcp.filter { $0.server != connectorName }
-            if enable { picks.append(ConnectorPick(server: connectorName, account: nil)) }
+            if enable {
+                let saved = persona.mcp.first { $0.server == connectorName }
+                picks.append(saved ?? ConnectorPick(server: connectorName, account: nil))
+            }
             _ = try? await service.setPersonaConnectors(personaId: persona.id, picks: picks)
         }
     }

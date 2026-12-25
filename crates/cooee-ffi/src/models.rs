@@ -31,6 +31,8 @@ pub use settings::{
 pub use surfaces::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 
 use cooee_proto::action::Kind;
+use cooee_proto::agents::Style;
+use cooee_proto::agents::route::WhoCanMessage;
 use cooee_proto::api::{self, Challenge, Health, PairAsked, Status};
 use cooee_proto::pairing::{Assertion, NewPasskey};
 use cooee_proto::shed_proto::{Capabilities, Policy};
@@ -186,6 +188,21 @@ pub enum Kind {
     Fetch,
     Tool,
     Other,
+}
+
+/// How a persona's chat reads.
+#[uniffi::remote(Enum)]
+pub enum Style {
+    Chat,
+    Detailed,
+}
+
+/// Who may ask a persona: any persona, only Chief, or none.
+#[uniffi::remote(Enum)]
+pub enum WhoCanMessage {
+    Anyone,
+    Chief,
+    Nobody,
 }
 
 /// How a chart card draws.

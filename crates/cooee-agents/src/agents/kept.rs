@@ -3,7 +3,7 @@ use super::Agent;
 pub(super) fn kept(a: Agent, old: Agent) -> Agent {
     Agent {
         lent: old.lent,
-        account: old.account,
+        account: a.account.or(old.account).filter(|n| !n.is_empty()),
         settings: old.settings,
         env: old.env,
         mcp: old.mcp,

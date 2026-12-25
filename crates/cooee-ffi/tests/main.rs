@@ -4,6 +4,7 @@ mod common;
 mod lints;
 mod pairing;
 mod panels;
+mod personas;
 mod roundtrip;
 mod search;
 mod streams;

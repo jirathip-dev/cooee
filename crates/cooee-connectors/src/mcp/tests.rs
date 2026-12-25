@@ -25,6 +25,29 @@ fn a_pick_with_no_tools_allows_every_tool_and_names_are_variables() {
     );
 }
 
+#[test]
+fn a_new_pick_that_names_no_tools_keeps_its_servers_old_limit() {
+    let pick = |server: &str, account: &str, tools: Option<&[&str]>| Pick {
+        server: server.to_owned(),
+        account: Some(account.to_owned()),
+        tools: tools.map(|t| t.iter().map(|&t| t.to_owned()).collect()),
+    };
+    let had = [
+        pick("gh", "open", None),
+        pick("gh", "work", Some(&["read"])),
+        pick("mail", "work", Some(&[])),
+    ];
+    let tools = |p: Pick| p.within(&had).tools;
+    let read = Some(vec!["read".to_owned()]);
+    assert_eq!(tools(pick("gh", "work", None)), read);
+    assert_eq!(tools(pick("gh", "other", None)), read, "a changed account");
+    assert_eq!(tools(pick("gh", "open", None)), None, "never limited");
+    assert_eq!(tools(pick("mail", "work", None)), Some(Vec::new()));
+    assert_eq!(tools(pick("web", "work", None)), None, "a new server");
+    let named = tools(pick("gh", "work", Some(&["write"])));
+    assert_eq!(named, Some(vec!["write".to_owned()]));
+}
+
 fn server(text: &str) -> Result<(), String> {
     toml::from_str::<Server>(&format!("name = \"gh\"\n{text}"))
         .map_err(|e| e.to_string())?
