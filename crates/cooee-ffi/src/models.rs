@@ -32,7 +32,7 @@ pub use file::{ChatFile, file_from, own_file, sealed_page, text_page};
 pub use home::{
     ChatAbout, PersonaCard, PinnedBird, Seated, SessionRow, Sessions, Tone, mention_parts, mood,
 };
-pub use memory::MemoryNote;
+pub use memory::{MemoryNote, note_origin};
 pub use page::ThreadPage;
 pub use panel::{AgentGap, AgentOption, ModelEntry, ModelOffer, PersonaDetail, PersonaPanelData};
 pub use routines::RoutineItem;

@@ -97,7 +97,11 @@ public struct PersonaPanelView: View {
                 RoutinesSection(model: model, panel: panel)
                 SkillsSection(model: model, panel: panel)
                 ConnectorsSection(model: model, persona: panel.persona)
-                RulesSection(model: model, persona: panel.persona)
+                GroupCard {
+                    RulesSection(model: model)
+                    Hairline(inset: 0)
+                    MemorySection(model: model.memory, name: panel.persona.name)
+                }
             } else if model.loading {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
             }
@@ -157,7 +161,6 @@ public struct PersonaPanelView: View {
                 if let p = model.panel?.persona { onNewChat(p) }
             }
             Spacer(minLength: 4)
-            MemoryButton(model: model.memory, name: model.panel?.persona.name ?? "Persona")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

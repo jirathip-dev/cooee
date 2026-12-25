@@ -292,3 +292,41 @@ fn concurrent_remembers_keep_every_note() {
     });
     assert_eq!(notes(&h).len(), 80);
 }
+
+#[test]
+fn a_refused_change_tells_the_owner_in_words_and_a_persona_the_ids() {
+    let dir = crate::scratch::owned(
+        std::env::temp_dir().join(format!("memory-words-{}", std::process::id())),
+    );
+    let folder = dir.join("agents/ada");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("agent.toml"), "").unwrap();
+    let h = crate::agents::home(&dir, "ada").unwrap();
+    let edit = |by: By, text: &str, replaces: Option<&str>| {
+        let e = Edit {
+            text: Some(text.to_owned()),
+            replaces: replaces.map(str::to_owned),
+            ..Edit::default()
+        };
+        remember(&h, by, &e, 1).map_err(|e| e.to_string())
+    };
+    let kept = edit(By::Owner, "Likes tea", None).unwrap().unwrap();
+    assert_eq!(
+        edit(By::Owner, "Likes milk", Some("nope")).unwrap_err(),
+        "That note is already gone."
+    );
+    let long = "x".repeat(CAP);
+    let why = edit(By::Owner, &long, None).unwrap_err();
+    assert!(
+        why.starts_with("Memory holds 2000 characters and this would make 2009.")
+            && !why.contains(&kept.id),
+        "{why}"
+    );
+    for why in [
+        edit(By::Persona, "Likes milk", Some("nope")).unwrap_err(),
+        edit(By::Persona, &long, None).unwrap_err(),
+    ] {
+        assert!(why.contains(&kept.id), "{why}");
+    }
+    assert_eq!(notes(&h), [kept]);
+}

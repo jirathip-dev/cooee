@@ -2,6 +2,15 @@ use crate::routines::local;
 
 const DAY: u64 = 86_400_000;
 const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+const DAYS: [&str; 7] = [
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+];
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -37,6 +46,18 @@ impl Clock {
         format!("{day} {}", self.time(at))
     }
 
+    /// The day in a sentence: `today`, `yesterday`, `on Monday`, `last week`, then `on 12 Dec`.
+    #[must_use]
+    pub fn on(self, at: u64) -> String {
+        match self.days_ago(at) {
+            0 => "today".to_owned(),
+            1 => "yesterday".to_owned(),
+            2..7 => format!("on {}", self.named(at, DAYS)),
+            7..14 => "last week".to_owned(),
+            _ => format!("on {}", self.date(at)),
+        }
+    }
+
     /// Whether a line is due between messages: an hour passed, or the day turned.
     #[must_use]
     pub fn breaks(self, before: u64, at: u64) -> bool {
@@ -52,8 +73,12 @@ impl Clock {
     }
 
     fn weekday(self, at: u64) -> &'static str {
+        self.named(at, WEEKDAYS)
+    }
+
+    fn named(self, at: u64, days: [&'static str; 7]) -> &'static str {
         let index = usize::try_from(self.day(at) % 7).unwrap_or(0);
-        WEEKDAYS.get(index).copied().unwrap_or_default()
+        days.get(index).copied().unwrap_or_default()
     }
 
     fn time(self, at: u64) -> String {
@@ -91,6 +116,28 @@ mod tests {
         assert_eq!(clock.divider(FRI - 2 * HOUR), "Yesterday 23:00");
         assert_eq!(clock.row(FRI - 3 * DAY), "Tue");
         assert_eq!(clock.row(FRI - 20 * DAY), "5 Dec");
+    }
+
+    #[test]
+    fn a_day_in_a_sentence_is_named_until_it_is_two_weeks_old() {
+        let clock = Clock {
+            now_ms: FRI + 9 * HOUR,
+            offset_min: 0,
+        };
+        let said = [0, 1, 4, 6, 7, 13, 14, 20].map(|days| clock.on(FRI - days * DAY));
+        assert_eq!(
+            said,
+            [
+                "today",
+                "yesterday",
+                "on Monday",
+                "on Saturday",
+                "last week",
+                "last week",
+                "on 11 Dec",
+                "on 5 Dec"
+            ]
+        );
     }
 
     #[test]

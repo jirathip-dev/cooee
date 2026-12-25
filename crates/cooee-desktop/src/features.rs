@@ -12,7 +12,7 @@ pub(crate) mod groups;
 pub mod home;
 #[cfg(target_os = "macos")]
 mod look;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 mod memory;
 #[cfg(target_os = "macos")]
 mod routines;

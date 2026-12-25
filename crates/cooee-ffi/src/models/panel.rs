@@ -91,6 +91,7 @@ impl PersonaDetail {
 pub struct PersonaPanelData {
     pub persona: PersonaDetail,
     pub routines: Vec<RoutineItem>,
+    /// What it remembers, newest first.
     pub notes: Vec<MemoryNote>,
     pub skills: Vec<SkillItem>,
     pub library: Vec<SkillItem>,
@@ -102,7 +103,7 @@ impl From<PersonaPanel> for PersonaPanelData {
         Self {
             persona: p.persona.into(),
             routines: p.routines.into_iter().map(Into::into).collect(),
-            notes: p.notes.into_iter().map(Into::into).collect(),
+            notes: p.notes.into_iter().rev().map(Into::into).collect(),
             skills: p.skills.into_iter().map(Into::into).collect(),
             library: p.library.into_iter().map(Into::into).collect(),
             teach: p.teach.into_iter().map(Into::into).collect(),

@@ -195,6 +195,24 @@ pub fn owner_edit(config: &Path, by: By, e: &Edit, at: u64) -> io::Result<Option
     )
 }
 
+fn missing(by: By, gone: &str, ids: &str) -> io::Error {
+    refused(match by {
+        By::Owner => "That note is already gone.".to_owned(),
+        By::Persona => format!("no note {gone}; the notes are: {ids}"),
+    })
+}
+
+fn full(by: By, (before, after, cap): (usize, usize, usize), ids: &str) -> io::Error {
+    refused(match by {
+        By::Owner => format!(
+            "Memory holds {cap} characters and this would make {after}. Shorten the note, or forget another one first."
+        ),
+        By::Persona => format!(
+            "memory full: {before} of {cap} characters used, this makes {after}; merge or forget notes first ({ids})"
+        ),
+    })
+}
+
 fn apply(
     path: &Path,
     mut notes: Vec<Note>,
@@ -208,20 +226,18 @@ fn apply(
     let ids = ids.join(", ");
     let mut named = e.forget.iter().chain(&e.replaces);
     if let Some(gone) = named.find(|f| notes.iter().all(|n| n.id != **f)) {
-        return Err(refused(format!("no note {gone}; the notes are: {ids}")));
+        return Err(missing(by, gone, &ids));
     }
     notes.retain(|n| !e.forget.contains(&n.id));
-    let (text, by) = (
-        e.text.as_deref().unwrap_or_default().trim(),
-        by.as_str().to_owned(),
-    );
+    let text = e.text.as_deref().unwrap_or_default().trim();
+    let who = by.as_str().to_owned();
     let kept = match (text, &e.replaces) {
         ("", None) if !e.forget.is_empty() => None,
         ("", _) => return Err(refused("a note needs text".to_owned())),
         (text, Some(r)) => {
             let n = notes.iter_mut().find(|n| n.id == *r);
             let n = n.ok_or_else(|| refused(format!("note {r} is forgotten too")))?;
-            (n.text, n.by, n.at) = (text.to_owned(), by, at);
+            (n.text, n.by, n.at) = (text.to_owned(), who, at);
             Some(n.clone())
         }
         (text, None) => {
@@ -230,7 +246,7 @@ fn apply(
                 let mut n = Note {
                     id: String::new(),
                     text: text.to_owned(),
-                    by,
+                    by: who,
                     at,
                 };
                 n.id = fresh(&notes, &n);
@@ -241,9 +257,7 @@ fn apply(
     };
     let after = used(&notes);
     if after > cap && after > before {
-        return Err(refused(format!(
-            "memory full: {before} of {cap} characters used, this makes {after}; merge or forget notes first ({ids})"
-        )));
+        return Err(full(by, (before, after, cap), &ids));
     }
     write(path, &notes)?;
     Ok(kept)

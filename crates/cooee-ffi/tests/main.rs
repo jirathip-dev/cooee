@@ -2,6 +2,7 @@
 
 mod common;
 mod lints;
+mod memory;
 mod pairing;
 mod panels;
 mod personas;

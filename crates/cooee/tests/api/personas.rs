@@ -43,37 +43,6 @@ fn a_persona_is_made_read_changed_and_deleted() {
 }
 
 #[test]
-fn a_personas_memory_and_the_owners_facts_are_added_replaced_dropped_and_cleared() {
-    let (cooee, _shed) = served("api-memory", "");
-    ada(&cooee);
-    let note: Option<Note> = cooee.post("/personas/ada/memory", &json!({ "text": "Likes tea." }));
-    let note = note.expect("a note");
-    let path = format!("/personas/ada/memory/{}", note.id);
-    let r = cooee.send("PUT", &path, &[], &json!({ "text": "Likes green tea." }));
-    assert_eq!(r.status, 200, "{}", r.text());
-    let notes: Vec<Note> = cooee.typed("/personas/ada/memory");
-    assert_eq!(
-        notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(),
-        ["Likes green tea."]
-    );
-    let id = notes[0].id.clone();
-    let r = cooee.send(
-        "DELETE",
-        &format!("/personas/ada/memory/{id}"),
-        &[],
-        &json!({}),
-    );
-    assert_eq!(r.status, 200, "{}", r.text());
-    assert_eq!(cooee.typed::<Vec<Note>>("/personas/ada/memory"), []);
-    let _: Option<Note> = cooee.post("/owner/memory", &json!({ "text": "Lives in Sydney." }));
-    let facts: Vec<Note> = cooee.typed("/owner/memory");
-    assert_eq!(facts.len(), 1);
-    let r = cooee.send("DELETE", "/owner/memory", &[], &json!({}));
-    assert_eq!(r.typed::<Said>().text, "cleared");
-    assert_eq!(cooee.typed::<Vec<Note>>("/owner/memory"), []);
-}
-
-#[test]
 fn the_agents_are_shed_s_and_no_model_is_offered_yet() {
     let (cooee, _shed) = served("api-agents", "");
     let agents: Vec<AgentRow> = cooee.typed("/agents");

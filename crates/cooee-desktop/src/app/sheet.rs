@@ -19,6 +19,9 @@ pub(crate) trait Sheet: Any {
         false
     }
     fn next(&mut self) {}
+    fn back(&mut self) -> bool {
+        false
+    }
     fn busy(&self) -> bool;
     fn submit(&self) -> fn(&mut Desk, &mut Context<Desk>);
 }
@@ -42,7 +45,7 @@ impl Desk {
     }
 
     pub(crate) fn dismiss_sheet(&mut self) {
-        if self.sheet.as_ref().is_some_and(|s| !s.busy()) {
+        if self.sheet.as_mut().is_some_and(|s| !s.busy() && !s.back()) {
             self.sheet = None;
         }
     }

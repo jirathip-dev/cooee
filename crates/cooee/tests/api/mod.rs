@@ -4,6 +4,7 @@ mod connectors;
 mod devices;
 mod events;
 mod mcp;
+mod memory;
 mod meta;
 mod ops_instances;
 mod pairing;

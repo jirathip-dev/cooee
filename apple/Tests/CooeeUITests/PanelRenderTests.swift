@@ -94,6 +94,14 @@
         await rulesModel.load()
         #expect(renderView(RulesView(model: rulesModel), width: 640, height: 640, scheme: .dark) != nil)
 
+        // Memory: the notes, and one to edit
+        let memory = panelModel.memory
+        for scheme in [ColorScheme.dark, .light] {
+            #expect(renderView(MemorySheet(model: memory, name: "Analyst"), width: 390, height: 800, scheme: scheme) != nil)
+            let note = NoteSheet(model: memory, name: "Analyst", note: memory.notes.first)
+            #expect(renderView(note, width: 390, height: 400, scheme: scheme) != nil)
+        }
+
         // 4. Settings v2: Sign-ins, Devices, Connectors
         let settings = SettingsModel(service: service)
         await settings.loadAll()
