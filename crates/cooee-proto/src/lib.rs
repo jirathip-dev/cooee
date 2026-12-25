@@ -14,6 +14,7 @@ pub mod mcp;
 pub mod memory;
 mod mention;
 pub mod pairing;
+mod plain;
 pub mod provider;
 mod push;
 mod queue;
@@ -33,6 +34,7 @@ pub use chat::{
 pub use devices::{Asking, Peek};
 pub use env::env_var;
 pub use mention::{mention_handle, mention_key, mentions};
+pub use plain::plain;
 pub use push::ApnsEnv;
 pub use queue::Queued;
 pub use retired::Retired;

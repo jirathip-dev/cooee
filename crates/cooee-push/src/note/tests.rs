@@ -77,7 +77,7 @@ fn finished_chat() -> Chat {
         2,
         1,
         Body::Agent {
-            text: "\nAll tests pass.\nMore.".to_owned(),
+            text: "\n**All** tests pass.\nMore.".to_owned(),
             stop_reason: "end_turn".to_owned(),
         },
     );

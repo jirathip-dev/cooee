@@ -1,4 +1,4 @@
-use cooee_core::{Body, Item, Thread};
+use cooee_core::{Body, Item, Thread, plain};
 
 use super::{live::Live, waits};
 
@@ -54,8 +54,15 @@ pub(super) fn summary(meta: &Thread, items: &[Item], unseen: usize) -> Glance {
     });
     Glance {
         ask,
-        last: waiting
-            .unwrap_or_else(|| text.lines().last().unwrap_or("").chars().take(80).collect()),
+        last: waiting.unwrap_or_else(|| {
+            plain(text)
+                .lines()
+                .last()
+                .unwrap_or("")
+                .chars()
+                .take(80)
+                .collect()
+        }),
         at: last.map(|i| i.at),
         speaker: last.map_or_else(String::new, |i| i.speaker.clone()),
         unseen,
@@ -70,4 +77,25 @@ fn routine_of(meta: &Thread, items: &[Item]) -> String {
     });
     let mark = meta.routine.as_ref().or_else(|| you?.as_ref());
     mark.map_or_else(String::new, |m| m.name.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rows_line_is_the_last_one_said_without_its_marks() {
+        let item = |text: &str| {
+            let item = serde_json::json!({ "id": 1, "at": 1, "seq": 1, "kind": "agent",
+                "text": text, "stop_reason": "end_turn" });
+            serde_json::from_value::<Item>(item).unwrap()
+        };
+        let last = |text: &str| summary(&Thread::default(), &[item(text)], 0).last;
+        assert_eq!(
+            last("Two work.\nThe **9:20** is quicker"),
+            "The 9:20 is quicker"
+        );
+        assert_eq!(last("| Fast | 9:20 |\n| Slow | 9:45 |"), "Slow · 9:45");
+        assert_eq!(last("```\nls\n```"), "ls");
+    }
 }

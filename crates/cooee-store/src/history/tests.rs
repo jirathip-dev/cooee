@@ -94,6 +94,19 @@ fn a_search_finds_a_past_message_newest_first_within_the_caps() {
 }
 
 #[test]
+fn a_hit_shows_its_words_without_their_marks() {
+    let s = store("search-plain");
+    s.append(
+        "t",
+        &item(1, 1, agent("## Ferries\n- The **9:20** is `quick`")),
+    )
+    .unwrap();
+    let found = hits(&s, &["t".to_owned()], "9:20", (1, 60)).unwrap();
+    assert_eq!(found[0].snippet, "Ferries The 9:20 is quick");
+    assert_eq!(found[0].marks, vec![[12, 16]]);
+}
+
+#[test]
 fn a_hit_after_a_letter_that_lowercases_longer_starts_and_marks_at_the_word() {
     let s = store("search-fold");
     let text = format!("{} the Kiwi pie", "İ".repeat(40));

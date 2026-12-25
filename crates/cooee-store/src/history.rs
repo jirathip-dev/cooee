@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 pub use cooee_proto::api::{HITS, Hit};
+use cooee_proto::plain;
 
 use crate::{Body, Item, Store, StoreError, redact, store::Page};
 
@@ -55,16 +56,21 @@ pub fn since(
 }
 
 pub(crate) fn said(i: &Item) -> Option<(&str, String)> {
-    let (who, text) = match &i.body {
+    let (who, text) = raw(i)?;
+    Some((who, one_line(text)))
+}
+
+fn raw(i: &Item) -> Option<(&str, &str)> {
+    Some(match &i.body {
         Body::You { text, .. } => ("owner", text),
         Body::Agent { text, .. } if i.speaker.is_empty() => ("reply", text),
         Body::Agent { text, .. } => (i.speaker.as_str(), text),
         _ => return None,
-    };
-    Some((
-        who,
-        redact(&text.split_whitespace().collect::<Vec<_>>().join(" ")),
-    ))
+    })
+}
+
+fn one_line(text: &str) -> String {
+    redact(&text.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
 pub(crate) fn date(ms: u64) -> String {
@@ -98,9 +104,10 @@ pub fn hits(
         if hits.len() >= want {
             return false;
         }
-        let Some((who, text)) = said(i) else {
+        let Some((who, text)) = raw(i) else {
             return true;
         };
+        let text = one_line(&plain(text));
         let lower = text.to_lowercase();
         if !words.iter().all(|w| lower.contains(w.as_str())) || !left.remove(id) {
             return true;

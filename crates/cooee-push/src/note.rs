@@ -1,4 +1,4 @@
-use cooee_core::{Body, Change, Chat, Thread};
+use cooee_core::{Body, Change, Chat, Thread, plain};
 use serde::Serialize;
 
 /// One notification: a line about a thread; tapping it opens `url`.
@@ -148,10 +148,17 @@ pub fn note(
                 && thread.room.is_empty() =>
         {
             let reply = chat.items.iter().rev().find_map(|i| match &i.body {
-                Body::Agent { text, .. } => text.lines().find(|l| !l.trim().is_empty()),
+                Body::Agent { text, .. } => plain(text)
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .map(str::to_owned),
                 _ => None,
             });
-            ("done", reply.unwrap_or("the turn ended").to_owned(), last)
+            (
+                "done",
+                reply.unwrap_or_else(|| "the turn ended".to_owned()),
+                last,
+            )
         }
         Change::State(t) if t.state == "error" => (
             "fail",
