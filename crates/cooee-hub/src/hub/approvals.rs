@@ -23,6 +23,7 @@ impl Hub {
         };
         let request = Request::of(&tool, call.as_ref());
         let action = self.providers.action(&live.meta.agent, &request.call());
+        let action = request.real(action);
         let persona = self.persona(&live.meta.profile);
         let place = self.place_of(&persona, &live.meta);
         let who = (live.meta.agent.as_str(), persona.policy.as_deref());

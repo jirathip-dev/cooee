@@ -10,11 +10,7 @@ pub fn commands(line: &str) -> Vec<String> {
     parts(&script(line).text)
 }
 
-pub(super) fn given_text(line: &str) -> bool {
-    script(line).given
-}
-
-pub(super) fn parts(line: &str) -> Vec<String> {
+fn parts(line: &str) -> Vec<String> {
     let mut escaped = false;
     let arrow = |c| {
         let held = escaped && matches!(c, '>' | '<');
@@ -90,7 +86,7 @@ pub fn reached(line: &str) -> Vec<String> {
     reached_in(&script(line).text)
 }
 
-pub(super) fn reached_in(line: &str) -> Vec<String> {
+fn reached_in(line: &str) -> Vec<String> {
     let opened = |line: &str| {
         let line = line.replace("$(", " ; ");
         parts(&line.replace(['(', ')', '`', '\'', '"', '{', '}'], ";"))

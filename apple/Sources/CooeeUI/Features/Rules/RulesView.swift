@@ -118,7 +118,7 @@ public struct RulesView: View {
         GroupCard("Anything else") {
             asksOption(.all, title: "Ask for everything", detail: "Every action without a matching rule asks on a card.")
             Hairline()
-            asksOption(.risky, title: "Ask only for risky actions", detail: "Reads and searches run quietly; writes, runs and network ask.")
+            asksOption(.risky, title: "Ask unless it is known to be safe", detail: "Reading, editing, tests and builds in its folder run by themselves. Everything else asks.")
             Hairline()
             asksOption(.skip, title: "Skip all asks", detail: "Allow actions without asking unless a Deny or Ask rule matches.")
         }

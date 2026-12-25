@@ -10,7 +10,6 @@ const MOST: usize = 16;
 pub(super) struct Script {
     pub(super) text: String,
     pub(super) runs: bool,
-    pub(super) given: bool,
 }
 
 struct Here<'a> {
@@ -111,7 +110,6 @@ fn read(line: &str, depth: usize) -> Script {
         return Script {
             text: line.to_owned(),
             runs: true,
-            given: true,
         };
     };
     let (mut text, heres) = apart(line);
@@ -130,11 +128,7 @@ fn read(line: &str, depth: usize) -> Script {
         text.push_str(&body);
         runs |= run;
     }
-    Script {
-        text,
-        runs,
-        given: !heres.is_empty(),
-    }
+    Script { text, runs }
 }
 
 fn apart(line: &str) -> (String, Vec<Here<'_>>) {

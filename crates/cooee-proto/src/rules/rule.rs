@@ -10,7 +10,7 @@ use super::{
     glob::{glob, tails},
     host,
     place::at_home,
-    reach::{commands, given_text, redirects, spaced},
+    reach::{redirects, spaced},
 };
 use crate::action::{Action, Kind};
 
@@ -94,30 +94,13 @@ impl Rule {
         })
     }
 
-    /// What Always allow saves for `a` in `folder`: a command's words and `*` or the line, a folder, a host or itself.
+    /// What Always allow saves for `a` in `folder`: exactly a command, a folder, a host or itself.
     #[must_use]
     pub fn proposed(a: &Action, folder: &Path) -> Self {
         let pattern = match a.kind {
             Kind::Read | Kind::Edit | Kind::Search => "**".to_owned(),
             Kind::Fetch => host(&a.subject),
-            Kind::Run
-                if a.subject.contains('*')
-                    || given_text(&a.subject)
-                    || commands(&a.subject).len() > 1
-                    || strays(&a.subject, folder) =>
-            {
-                exactly(&a.subject)
-            }
-            Kind::Run => {
-                let first = commands(&a.subject).into_iter().next().unwrap_or_default();
-                let plain = |w: &&str| !w.starts_with('-') && !w.contains(['/', '.']);
-                let lead: Vec<&str> = first.split(' ').take_while(plain).collect();
-                if lead.is_empty() || lead.len() == first.split(' ').count() {
-                    first
-                } else {
-                    format!("{} *", lead.join(" "))
-                }
-            }
+            Kind::Run => exactly(&a.subject),
             Kind::Tool | Kind::Other => a.subject.clone(),
         };
         Self {

@@ -7,8 +7,8 @@ use crate::action::Kind;
 mod ansi;
 mod approve;
 mod asks;
-mod fills;
 mod glob;
+mod known;
 mod place;
 mod programs;
 mod reach;
@@ -17,6 +17,7 @@ mod script;
 
 pub use approve::{Request, approval, harness_option};
 pub use asks::Asks;
+pub use known::runs_alone;
 pub use place::Place;
 pub use reach::{commands, hidden, reached, spaced};
 pub use rule::{exactly, strays};

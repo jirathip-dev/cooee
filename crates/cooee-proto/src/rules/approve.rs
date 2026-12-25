@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Asked, Effect, Rule, Verdict, hidden, place::at_home};
+use super::{Asked, Effect, Rule, Verdict, hidden, place::at_home, programs::installed};
 use crate::{
     Body, Card,
     action::{Action, Call, Kind},
@@ -141,16 +141,37 @@ impl Request {
         self.raw_input.as_ref()?.get(key)
     }
 
-    /// The command its input runs, which its title may put in other words: a shell's `-c` text alone.
+    /// The command its input runs, which its title may put in other words: a shell's `-c` text alone, and a list's words each quoted, so none of them reads as more than itself.
     #[must_use]
     pub fn command(&self) -> Option<String> {
         let command = self.input("command").or_else(|| self.input("cmd"))?;
-        let words = texts(command);
+        let args = self.input("args").and_then(Value::as_array);
+        let args = args.into_iter().flatten().map(word);
+        let first = command.as_array().map_or_else(
+            || command.as_str().map(str::to_owned).into_iter().collect(),
+            |words| words.iter().map(word).collect::<Vec<_>>(),
+        );
+        let words: Vec<String> = first.into_iter().chain(args).collect();
         match words.as_slice() {
-            [_, flag, text] if flag.starts_with('-') && flag.ends_with('c') => Some(text.clone()),
             [] => None,
-            words => Some(words.join(" ")),
+            [line] => Some(line.clone()),
+            [shell, flag, text] if runs_text(shell, flag) => Some(text.clone()),
+            words => Some(
+                words
+                    .iter()
+                    .map(|w| quoted(w))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
         }
+    }
+
+    /// `a` with the command its input runs as the subject of a run, where its title puts it in other words.
+    #[must_use]
+    pub fn real(&self, a: Action) -> Action {
+        let line = self.command().filter(|_| a.kind == Kind::Run);
+        let subject = line.unwrap_or_else(|| a.subject.clone());
+        Action { subject, ..a }
     }
 
     /// Whether it asks for more than the agent's sandbox gives: files, the network or a page.
@@ -173,6 +194,26 @@ impl Request {
     pub fn deletes(&self) -> bool {
         self.kind.as_deref() == Some("delete")
     }
+}
+
+fn word(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
+}
+
+fn runs_text(shell: &str, flag: &str) -> bool {
+    let letters = flag.strip_prefix('-').and_then(|f| f.strip_suffix('c'));
+    let plain = letters.is_some_and(|l| l.chars().all(|c| "leux".contains(c)));
+    plain && matches!(installed(shell), Some("sh" | "bash" | "zsh" | "dash"))
+}
+
+fn quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
 }
 
 fn texts(value: &Value) -> Vec<String> {

@@ -103,7 +103,8 @@ impl Gap {
             Self::StillOn(b) => format!("Its own {} stays on.", b.words()),
             Self::AsksNot(k) => format!("It doesn't ask before it {}.", k.verb()),
             Self::AsksAll => {
-                "It can't tell risky actions apart, so it asks before every action.".to_owned()
+                "It doesn't say enough about what it does, so it asks before every action."
+                    .to_owned()
             }
         }
     }

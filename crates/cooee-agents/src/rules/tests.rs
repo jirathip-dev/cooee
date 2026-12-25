@@ -6,6 +6,7 @@ use crate::action::{Action, Kind};
 mod approve;
 mod asks;
 mod bypass;
+mod known;
 mod lines;
 
 fn rule(effect: Effect, kind: Kind, pattern: &str) -> Rule {
@@ -173,7 +174,7 @@ fn always_allow_proposes_a_rule_that_matches_the_action_and_reads_in_plain_words
     let cases = [
         (
             act(Kind::Run, "cargo test -p export"),
-            "Allow running cargo test … in /code/cooee",
+            "Allow running cargo test -p export in /code/cooee",
         ),
         (
             act(Kind::Run, "drover status 2>&1 | tail -5"),

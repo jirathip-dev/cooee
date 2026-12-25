@@ -94,7 +94,7 @@ fn the_card_offers_allow_always_allow_and_deny_and_a_tap_maps_to_the_harness() {
         names,
         [
             "Allow",
-            "Always allow running cargo test … in /code/cooee",
+            "Always allow running cargo test -p export in /code/cooee",
             "Deny"
         ]
     );
@@ -126,7 +126,7 @@ fn the_card_offers_allow_always_allow_and_deny_and_a_tap_maps_to_the_harness() {
         (
             "card",
             9,
-            "Allow running cargo test … in /code/cooee".to_owned()
+            "Allow running cargo test -p export in /code/cooee".to_owned()
         )
     );
 }
@@ -161,4 +161,83 @@ fn a_deny_rule_refuses_an_mcp_tool_in_its_words() {
         rules.denied_tool(folder, ("github", "create_issue")),
         Ok(())
     );
+}
+
+fn judged(input: &serde_json::Value) -> (Effect, String) {
+    let call = json!({ "title": "ls", "kind": "execute", "rawInput": input });
+    let request = Request::of("tool", Some(&call));
+    let a = request.real(Action::plain(&request.call()));
+    (Asks::Risky.unmatched(&a, Path::new("/w"), false), a.subject)
+}
+
+#[test]
+fn a_command_given_as_a_list_is_judged_word_by_word_as_it_runs() {
+    for (input, effect, line) in [
+        (
+            json!({ "command": ["bash", "-c", "find . -delete", "x"] }),
+            Effect::Ask,
+            "bash -c 'find . -delete' x",
+        ),
+        (
+            json!({ "command": ["python3", "-c", "ls"] }),
+            Effect::Ask,
+            "python3 -c ls",
+        ),
+        (
+            json!({ "command": "find", "args": [".", "-delete"] }),
+            Effect::Ask,
+            "find . -delete",
+        ),
+        (
+            json!({ "command": "echo a\nrm -rf src" }),
+            Effect::Ask,
+            "echo a\nrm -rf src",
+        ),
+        (
+            json!({ "command": ["echo", "it's; $(x)", ""] }),
+            Effect::Ask,
+            "echo 'it'\\''s; $(x)' ''",
+        ),
+        (
+            json!({ "command": ["echo", "a; $(x)", ""] }),
+            Effect::Allow,
+            "echo 'a; $(x)' ''",
+        ),
+        (
+            json!({ "command": ["bash", "-lc", "cargo test | tail -5"] }),
+            Effect::Allow,
+            "cargo test | tail -5",
+        ),
+        (
+            json!({ "command": ["bash", "-lc", "cargo test > a"] }),
+            Effect::Ask,
+            "cargo test > a",
+        ),
+        (
+            json!({ "command": ["head", "-n", 5, "a.txt"] }),
+            Effect::Allow,
+            "head -n 5 a.txt",
+        ),
+        (
+            json!({ "command": ["/bin/zsh", "-lc", "cargo test"] }),
+            Effect::Allow,
+            "cargo test",
+        ),
+    ] {
+        assert_eq!(judged(&input), (effect, line.to_owned()));
+    }
+}
+
+#[test]
+fn a_list_naming_a_shell_that_may_be_any_program_keeps_its_name() {
+    for (shell, flag) in [
+        ("./bash", "-c"),
+        ("/tmp/x/sh", "-c"),
+        ("/bin/../w/bash", "-lc"),
+        ("bash", "-ic"),
+    ] {
+        let line = format!("{shell} {flag} ls");
+        let input = json!({ "command": [shell, flag, "ls"] });
+        assert_eq!(judged(&input), (Effect::Ask, line));
+    }
 }

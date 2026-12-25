@@ -1,4 +1,6 @@
-use super::{Asks, Effect, Place, Request, Rules, Verdict, exactly, spaced, strays};
+use std::path::Path;
+
+use super::{Asks, Effect, Place, Request, Rules, Verdict, exactly, runs_alone, spaced, strays};
 use crate::{
     Providers,
     action::{Action, Kind},
@@ -19,9 +21,8 @@ fn loosely(v: &Verdict, a: &Action, place: &Place) -> bool {
 }
 
 fn runs(a: &Action, request: &Request) -> Option<Action> {
-    let line = request.command().filter(|_| a.kind != Kind::Tool)?;
-    let same = a.kind == Kind::Run && spaced(&line) == spaced(&a.subject);
-    (!same).then(|| Action {
+    let line = request.command()?;
+    (!matches!(a.kind, Kind::Tool | Kind::Run)).then(|| Action {
         kind: Kind::Run,
         subject: line,
         ..a.clone()
@@ -29,6 +30,18 @@ fn runs(a: &Action, request: &Request) -> Option<Action> {
 }
 
 impl Rules {
+    fn fills_in(&self, a: &Action, place: &Place) -> bool {
+        let saved = |line: &str, at: &Path| {
+            let line = spaced(line);
+            self.rule.iter().any(|r| {
+                let here = r.folder.as_ref().is_none_or(|f| at.starts_with(f));
+                let allows = r.effect == Effect::Allow && r.kind == Kind::Run && here;
+                allows && r.matches(&line, &place.folder)
+            })
+        };
+        runs_alone(a, place.space(), &saved)
+    }
+
     /// The verdict on `a`, `request`'s action, at `place` in a session of ACP agent `agent` for a persona with old `policy`: its mode, [`Asks::Risky`](super::Asks::Risky) asking every action where `agent`'s provider can't tell risky ones apart ([`Providers::asks`]), `deny` denying the unmatched, then the rules; the strictest answer over every path it touches, and never an allow on cooee's own folders.
     #[must_use]
     pub fn judge(
@@ -39,9 +52,14 @@ impl Rules {
         place: &Place,
     ) -> Verdict {
         let asks = providers.asks(agent, self.asks(policy));
+        let a = &request.real(a.clone());
         let one = |a: &Action, asks: Asks| {
             let unmatched = Self::unmatched(asks, policy, (a, place.space()), request.deletes());
-            let v = self.decide(a, &place.folder, unmatched);
+            let mut v = self.decide(a, &place.folder, unmatched);
+            let open = v == ASK && asks == Asks::Risky && !request.deletes();
+            if open && a.kind == Kind::Run && self.fills_in(a, place) {
+                v.effect = Effect::Allow;
+            }
             let held = place.guards(a) || loosely(&v, a, place);
             if v.effect == Effect::Allow && held {
                 ASK
@@ -62,7 +80,7 @@ impl Rules {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use serde_json::{Value, json};
 
@@ -250,6 +268,24 @@ mod tests {
         ] {
             assert_eq!(asks(&none, title, kind, &input), Effect::Allow, "{title}");
         }
+    }
+
+    #[test]
+    fn a_saved_command_runs_among_known_ones_but_not_past_a_mode_or_a_deny_rule() {
+        let rule = |effect: &str, pattern: &str| Rule::parse(effect, "run", pattern, None).unwrap();
+        let rules = |asks: Asks, more: &[Rule]| Rules {
+            asks: Some(asks),
+            rule: [&[rule("allow", "npm run deploy")], more].concat(),
+        };
+        let line = json!({ "command": "cd web && npm run deploy | tail -5" });
+        let asks = |rules: &Rules| asks(rules, "deploy", "execute", &line);
+        assert_eq!(asks(&rules(Asks::Risky, &[])), Effect::Allow);
+        assert_eq!(asks(&rules(Asks::All, &[])), Effect::Ask);
+        let deny = rule("deny", "npm run *");
+        assert_eq!(asks(&rules(Asks::Risky, &[deny])), Effect::Deny);
+        let ask = rule("ask", "tail *");
+        assert_eq!(asks(&rules(Asks::Risky, &[ask])), Effect::Ask);
+        assert_eq!(asks(&Rules::default()), Effect::Ask);
     }
 
     fn act(kind: Kind, subject: &str) -> Action {
