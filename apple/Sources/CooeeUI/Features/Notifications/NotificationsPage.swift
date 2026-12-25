@@ -13,10 +13,9 @@ internal struct NotificationsPage: View {
                     isOn: Binding(
                         get: { push.enabled },
                         set: { enabled in
-                            push.enabled = enabled
                             Task {
                                 if enabled {
-                                    await push.onRequest?()
+                                    await push.turnOn()
                                 } else {
                                     await push.unregister()
                                 }

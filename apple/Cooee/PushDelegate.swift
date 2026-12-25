@@ -56,8 +56,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
     ) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in
-            guard !Self.notificationsDisabled else { return }
-            await Launch.shared.push.register(token: hex)
+            await Launch.shared.push.arrived(token: hex)
         }
     }
 
@@ -119,7 +118,6 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
 
         center.setNotificationCategories([approval, replyCategory])
         Task { @MainActor in
-            guard !Self.notificationsDisabled else { return }
             let settings = await center.notificationSettings()
             if settings.authorizationStatus == .authorized {
                 UIApplication.shared.registerForRemoteNotifications()

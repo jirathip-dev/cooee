@@ -196,6 +196,28 @@ func aVoiceNoteFinishesAfterItsChatCloses(fails: Bool) async {
     #expect(service.apnsUnregistered == ["phone"] && !push.enabled)
 }
 
+@MainActor @Test func notificationsTurnedOffWhileTheServerWasDownStayOffAfterARestart() async {
+    let service = RecordingSurfaceService()
+    let push = PushModel(service: service)
+    push.restore(off: true)
+    await push.refresh()
+    #expect(!push.enabled, "the server still lists this device")
+    await push.arrived(token: "phone")
+    #expect(service.apnsUnregistered == ["phone"] && service.apnsRegistered.isEmpty && !push.enabled)
+
+    push.onRequest = { await push.arrived(token: "phone") }
+    await push.turnOn()
+    #expect(service.apnsRegistered == ["phone"] && push.enabled)
+}
+
+@MainActor @Test func turningOffBeforeTheTokenArrivesStillTellsTheServer() async {
+    let service = RecordingSurfaceService()
+    let push = PushModel(service: service)
+    await push.unregister()
+    await push.arrived(token: "phone")
+    #expect(service.apnsUnregistered == ["phone"] && service.apnsRegistered.isEmpty)
+}
+
 @MainActor @Test func onlyTheNewestLiveActivityTokenIsSentAgain() async {
     let service = RecordingSurfaceService()
     let push = PushModel(service: service)

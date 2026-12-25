@@ -70,6 +70,26 @@ public final class PushModel {
         for server in left { await server.tried() }
     }
 
+    /// Takes up the choice saved when the app last ran.
+    public func restore(off: Bool) {
+        turnedOff = off
+        enabled = !off
+    }
+
+    /// Turns notifications on, asking the system first; its token registers this device.
+    internal func turnOn() async {
+        (turnedOff, alertsUnsent, enabled) = (false, false, true)
+        await onRequest?()
+    }
+
+    /// The system gave this device its alert token. With notifications off, the server is told again to forget it.
+    public func arrived(token: String) async {
+        guard turnedOff else { return await register(token: token) }
+        apnsToken = token
+        for server in left { server.leave(token: token) }
+        await unregister()
+    }
+
     /// Registers this device's APNs hex token with the hub (`POST /push/apns`).
     public func register(token: String, env: ApnsEnvironment? = PushModel.defaultEnv) async {
         apnsToken = token
@@ -98,7 +118,8 @@ public final class PushModel {
         turnedOff = true
         enabled = false
         onEnabledChange?(false)
-        guard let service, let token = apnsToken else { return }
+        guard let service else { return }
+        guard let token = apnsToken else { return alertsUnsent = true }
         do {
             let said = try await service.unregisterApns(token: token, env: env)
             let registered = try? await service.pushEndpoints()
@@ -140,7 +161,7 @@ public final class PushModel {
         guard let service else { return }
         if let registered = try? await service.pushEndpoints(), self.service === service {
             endpoints = registered
-            if !alertsUnsent { enabled = !registered.isEmpty }
+            if !alertsUnsent, !turnedOff { enabled = !registered.isEmpty }
         }
     }
 

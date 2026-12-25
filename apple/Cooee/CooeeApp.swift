@@ -56,7 +56,7 @@ internal enum Launch {
         app.glanceFolder = GlanceCache.sharedFolder
         app.icon.onChange = { AppIconLive.apply($0) }
         app.onMissedAnswer = { await PushDelegate.tell($0) }
-        app.push.enabled = !PushDelegate.notificationsDisabled
+        app.push.restore(off: PushDelegate.notificationsDisabled)
         app.push.onRequest = { await PushDelegate.requestAuthorization() }
         app.push.onEnabledChange = { PushDelegate.notificationsDisabled = !$0 }
         app.push.onMoved = { PushDelegate.endActivities() }
