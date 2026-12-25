@@ -1,5 +1,5 @@
-// Persona Panel state (`@Observable`): panel sections (routines, memory, skills, connectors), persona edit draft,
-// and agent/model picker selection.
+// The bot panel's state (`@Observable`): what the server sent, the edit draft and the agent and model picker.
+// Each feature's calls sit in its own folder, as `PersonaPanelModel+<Feature>.swift`.
 import CooeeFFI
 import Foundation
 import Observation
@@ -14,9 +14,9 @@ public final class PersonaPanelModel {
     public var busy = false
     public var problem: String?
     public var draft: PersonaDetail?
-    public private(set) var rulesModel: RulesModel?
+    public internal(set) var rulesModel: RulesModel?
 
-    @ObservationIgnored private let service: PanelService?
+    @ObservationIgnored let service: PanelService?
     public let personaId: String
     @ObservationIgnored public internal(set) var threadId: String?
 
@@ -85,26 +85,6 @@ public final class PersonaPanelModel {
         }
     }
 
-    /// Prepares a stable `RulesModel` for the active Rules sheet presentation so parent re-renders
-    /// never recreate it mid-session.
-    @discardableResult
-    public func openRules(service overrideService: PanelService? = nil) -> RulesModel? {
-        guard let persona = panel?.persona else { return nil }
-        let created = RulesModel(
-            personaId: persona.id,
-            personaName: persona.name,
-            agent: currentAgent,
-            service: overrideService ?? service
-        )
-        rulesModel = created
-        return created
-    }
-
-    /// Clears the active `RulesModel` once the Rules sheet finishes dismissing.
-    public func clearRules() {
-        rulesModel = nil
-    }
-
     @discardableResult
     public func deletePersona() async -> Bool {
         guard let service, let persona = panel?.persona, !persona.chief else { return false }
@@ -142,37 +122,6 @@ public final class PersonaPanelModel {
         }
     }
 
-    public func toggleRoutine(_ routine: RoutineItem) async {
-        guard let service else { return }
-        do {
-            try await service.setRoutinePaused(id: routine.id, paused: routine.on)
-            await load()
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func deleteRoutine(_ routine: RoutineItem) async {
-        guard let service else { return }
-        do {
-            try await service.deleteRoutine(id: routine.id)
-            panel?.routines.removeAll { $0.id == routine.id }
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func addLibrarySkill(_ skill: SkillItem) async {
-        guard let service else { return }
-        do {
-            panel = try await service.addLibrarySkill(personaId: personaId, name: skill.name)
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
     public func teach(_ action: TeachAction) async {
         guard let service, let threadId else { return }
         do {
@@ -183,49 +132,4 @@ public final class PersonaPanelModel {
         }
     }
 
-    public func addMemory(_ text: String) async {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let service, !trimmed.isEmpty else { return }
-        do {
-            if let note = try await service.addMemory(personaId: personaId, text: trimmed) {
-                panel?.notes.insert(note, at: 0)
-            }
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func deleteMemory(_ note: MemoryNote) async {
-        guard let service else { return }
-        do {
-            try await service.deleteMemory(personaId: personaId, noteId: note.id)
-            panel?.notes.removeAll { $0.id == note.id }
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func clearMemory() async {
-        guard let service else { return }
-        do {
-            try await service.clearMemory(personaId: personaId)
-            panel?.notes = []
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func setConnectors(_ picks: [ConnectorPick]) async {
-        guard let service else { return }
-        do {
-            let saved = try await service.setPersonaConnectors(personaId: personaId, picks: picks)
-            panel?.persona = saved
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
 }

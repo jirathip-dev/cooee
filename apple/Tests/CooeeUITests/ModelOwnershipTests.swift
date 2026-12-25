@@ -167,7 +167,7 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     let panel = app.panelModel(for: "analyst", threadId: row.id)
     await panel.load()
 
-    let rules = try #require(panel.openRules(service: service))
+    let rules = try #require(panel.openRules())
     await rules.load()
     #expect(!rules.rules.isEmpty)
     #expect(rules.agentName == "Codex")
@@ -178,7 +178,6 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     #if os(macOS)
         let panelView = PersonaPanelView(
             model: panel,
-            service: service,
             onNewChat: { _ in },
             onOpenSignIns: {},
             onChanged: {}
@@ -212,7 +211,7 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     #expect(panel.rulesModel == nil)
 
     #expect(await panel.pickAgent(agent: "claude", account: "work", model: "claude-opus-5-5"))
-    let reopened = try #require(panel.openRules(service: service))
+    let reopened = try #require(panel.openRules())
     #expect(reopened !== rules)
     #expect(reopened.agentName == "Claude Code")
 }

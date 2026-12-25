@@ -4,41 +4,10 @@
 import CooeeFFI
 import SwiftUI
 
-public enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case look
-    case notifications
-    case signins
-    case devices
-    case connectors
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .look: "Look"
-        case .notifications: "Notifications"
-        case .signins: "Sign-ins"
-        case .devices: "Devices"
-        case .connectors: "Connectors"
-        }
-    }
-
-    public var symbol: String {
-        switch self {
-        case .look: "paintbrush"
-        case .notifications: "bell"
-        case .signins: "person.badge.key"
-        case .devices: "laptopcomputer.and.iphone"
-        case .connectors: "puzzlepiece.extension"
-        }
-    }
-}
-
 public struct SettingsView: View {
     @Environment(\.look) private var look
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("cooee.appearance") private var appearance = ""
     @State private var refreshing = false
     @Bindable var app: AppModel
     let settings: SettingsModel
@@ -206,105 +175,12 @@ public struct SettingsView: View {
 
     @ViewBuilder private func detailView(_ section: SettingsSection) -> some View {
         switch section {
-        case .look: lookPage
-        case .notifications: notificationsPage
+        case .look: LookPage(icon: app.icon)
+        case .notifications: NotificationsPage(push: app.push)
         case .signins: SignInsView(model: settings.signIns)
         case .devices: DevicesView(model: settings.devices) { app.unpair(); dismiss() }
         case .connectors: ConnectorsView(model: settings.connectors, service: app.panelService)
         }
-    }
-
-    private var lookPage: some View {
-        SettingsPage {
-            Text("Look").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
-            GroupCard("Theme") {
-                ForEach(AppAppearance.allCases, id: \.rawValue) { choice in
-                    if choice == .dark { Hairline() }
-                    Button { appearance = choice.rawValue } label: {
-                        HStack {
-                            Label(choice == .dark ? "Dark" : "Light", systemImage: choice == .dark ? "moon" : "sun.max")
-                            Spacer()
-                            if (choice == .dark) == look.palette.dark { Image(systemName: "checkmark") }
-                        }
-                        .ui(15, .medium, look).foregroundStyle(look.palette.foreground)
-                        .padding(14).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits((choice == .dark) == look.palette.dark ? .isSelected : [])
-                }
-            }
-            GroupCard("App Icon") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
-                    ForEach(AppIconChoice.allCases) { choice in
-                        let active = app.icon.choice == choice
-                        Button { app.icon.select(choice) } label: {
-                            VStack(spacing: 6) {
-                                AppIconPreview(choice: choice, size: 54)
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                            .strokeBorder(active ? look.palette.lead : .clear, lineWidth: 2)
-                                    }
-                                Text(choice.title).ui(12, active ? .semibold : .regular, look)
-                                    .foregroundStyle(active ? look.palette.foreground : look.palette.mute)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(
-                                active ? look.palette.lead.opacity(0.16) : .clear,
-                                in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(12)
-            }
-        }
-    }
-
-    private var notificationsPage: some View {
-        SettingsPage {
-            Text("Notifications").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
-            GroupCard("Alerts") {
-                Toggle(
-                    isOn: Binding(
-                        get: { app.push.enabled },
-                        set: { enabled in
-                            app.push.enabled = enabled
-                            Task {
-                                if enabled {
-                                    await app.push.onRequest?()
-                                } else {
-                                    await app.push.unregister()
-                                }
-                            }
-                        }
-                    )
-                ) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Allow notifications").ui(15, .medium, look).foregroundStyle(look.palette.foreground)
-                        Text("Alert when a persona needs approval or finishes a routine.")
-                            .ui(12, .regular, look).foregroundStyle(look.palette.mute)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                Hairline()
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Push delivery").ui(14, .medium, look).foregroundStyle(look.palette.foreground)
-                        Text(app.push.status ?? (app.push.endpoints.isEmpty ? "Not registered yet" : "\(app.push.endpoints.count) endpoint active"))
-                            .ui(12, .regular, look).foregroundStyle(look.palette.mute)
-                    }
-                    Spacer()
-                    ActionPill(title: "Send test alert") {
-                        Task { await app.push.sendTest() }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-            }
-        }
-        .task { await app.push.refresh() }
     }
 
     @ViewBuilder private var refreshControl: some View {

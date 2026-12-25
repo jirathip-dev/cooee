@@ -15,7 +15,7 @@ public final class AppModel {
     public let push: PushModel
     public var pendingCallPersonaId: String?
     public var problem: String?
-    private(set) var felt: Felt?
+    internal(set) var felt: Felt?
     public internal(set) var connection = ConnectionState.live
     let search = HomeSearch()
 
@@ -48,10 +48,10 @@ public final class AppModel {
     @ObservationIgnored public var onCredentialsChange: ((String?, String?) -> Void)?
     @ObservationIgnored private var subscription: Subscription?
     @ObservationIgnored private var listening: Task<Void, Never>?
-    @ObservationIgnored private var serviceGeneration: UInt64 = 0 {
+    @ObservationIgnored internal private(set) var serviceGeneration: UInt64 = 0 {
         didSet { hasLoadedHome = false }
     }
-    @ObservationIgnored private var pendingChat: ChatModel?
+    @ObservationIgnored var pendingChat: ChatModel?
     @ObservationIgnored private var panelModels: [String: PersonaPanelModel] = [:]
 
     /// Whether a server is set up (or `-fixtures` demo mode); not whether it answers.
@@ -74,7 +74,7 @@ public final class AppModel {
         search.source = { [weak self] in (self?.service as? SearchService, self?.connection == .offline) }
     }
 
-    private static func isUnauthorized(_ error: Error) -> Bool {
+    static func isUnauthorized(_ error: Error) -> Bool {
         if case let FfiError.Http(status, _) = error, status == 401 { return true }
         return false
     }
@@ -242,99 +242,6 @@ public final class AppModel {
             } else {
                 problem = error.localizedDescription
             }
-        }
-    }
-
-    /// Makes `what` from `row`'s menu, then shows Home as it is now.
-    public func move(_ row: SessionRow, _ what: ChatMove) async {
-        guard let service else { return }
-        do {
-            try await service.moveChat(thread: row.id, bot: row.about.bot, what: what)
-            if what == .hide, chat?.id == row.id {
-                chat?.close()
-                chat = nil
-            }
-            felt = .next(.picked, after: felt)
-            await refresh()
-        } catch {
-            problem = error.localizedDescription
-            felt = .next(.failed, after: felt)
-        }
-    }
-
-    /// Opens `row`'s chat.
-    public func open(_ row: SessionRow) {
-        chat?.close()
-        chat = chat(of: row)
-    }
-
-    /// Opens `row`'s chat once the sheet over it has gone.
-    func openNext(_ row: SessionRow) { pendingChat = chat(of: row) }
-
-    private func chat(of row: SessionRow) -> ChatModel {
-        let persona = sessions.personas.first { $0.id == row.persona }
-        return makeChat(id: row.id, title: row.title, persona: persona, service: service)
-    }
-
-    func feel(_ what: Feel) { felt = .next(what, after: felt) }
-
-    /// Opens a pinned bird's newest chat, or a new one with it.
-    public func open(_ bird: PinnedBird) {
-        if let row = sessions.rows.first(where: { $0.persona == bird.persona.id }) {
-            open(row)
-        } else {
-            newChat = bird.persona
-        }
-    }
-
-    /// Opens a chat queued while `NewChatSheet` was dismissing so iOS navigation pushes never race sheet dismissal.
-    public func openPendingChat() {
-        guard let next = pendingChat else { return }
-        pendingChat = nil
-        chat?.close()
-        chat = next
-    }
-
-    /// Starts a chat with `persona` saying `text`, and opens it (or queues it until `openPendingChat()` when
-    /// `deferOpen` is true). Returns whether the chat started.
-    @discardableResult
-    public func start(
-        with persona: PersonaCard,
-        saying text: String,
-        randomId: String? = nil,
-        deferOpen: Bool = false
-    ) async -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let captured = service, !trimmed.isEmpty else { return false }
-        let generation = serviceGeneration
-        let key = randomId ?? randomID()
-        do {
-            let id = try await captured.start(
-                persona: persona.id, agent: persona.agent, text: trimmed, randomId: key, files: [])
-            guard serviceGeneration == generation, service === captured else { return false }
-            felt = .next(.sent, after: felt)
-            let next = makeChat(id: id, title: persona.name, persona: persona, service: captured)
-            problem = nil
-            if deferOpen {
-                pendingChat = next
-                newChat = nil
-                await refresh()
-            } else {
-                newChat = nil
-                await refresh()
-                guard serviceGeneration == generation, service === captured else { return true }
-                chat?.close()
-                chat = next
-            }
-            return true
-        } catch {
-            guard serviceGeneration == generation, service === captured else { return false }
-            if Self.isUnauthorized(error) {
-                unpair()
-            } else {
-                problem = error.localizedDescription
-            }
-            return false
         }
     }
 }

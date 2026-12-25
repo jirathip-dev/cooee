@@ -71,7 +71,7 @@
                 if let chat = app.chat { ChatView(chat: chat, openPanel: {}, panelOpen: true) }
                 Rectangle().fill(look.palette.edge).frame(width: 1)
                 PersonaPanelView(
-                    model: panelModel, service: service,
+                    model: panelModel,
                     onNewChat: { _ in }, onOpenSignIns: {}, onChanged: {}
                 )
                 .frame(width: 360)
