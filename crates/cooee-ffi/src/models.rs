@@ -1,6 +1,8 @@
 mod body;
 mod card;
+mod clock;
 mod events;
+mod failure;
 mod home;
 mod page;
 mod panel;
@@ -8,11 +10,13 @@ mod rules;
 mod settings;
 mod surfaces;
 
-pub use body::{ItemBody, ToolStatus};
-pub use card::{AskCard, AskKind, AskOption, CardOption, CardView, ChartSeries, FormField};
+pub use body::{ItemBody, ToolStatus, step_phrase};
+pub use card::{AskCard, AskOption, CardAnswer, CardOption, CardView, ChartSeries, FormField};
+pub use clock::{DeviceClock, day_line, row_time};
 pub use events::{
     ChatItem, ContextUse, QueuedMessage, Reaction, RoomAskEvent, StreamEvent, TurnState,
 };
+pub use failure::{ChatFailure, chat_failure};
 pub use home::{PersonaCard, PinnedBird, SessionRow, Sessions, Tone, mood};
 pub use page::ThreadPage;
 pub use panel::{
@@ -33,7 +37,9 @@ use cooee_proto::agents::route::WhoCanMessage;
 use cooee_proto::api::{self, Challenge, Health, PairAsked, Status};
 use cooee_proto::pairing::{Assertion, NewPasskey};
 use cooee_proto::shed_proto::{Capabilities, Policy};
-use cooee_proto::{BirdMood, BirdSpecies, ChartKind, PersonaBird, Reason, RoomTurn};
+use cooee_proto::{
+    BirdMood, BirdSpecies, ChartKind, Detail, Ending, Folded, PersonaBird, Reason, RoomTurn,
+};
 
 /// A paired server: where it is and the token its cookie carries (the legacy `Server`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -208,6 +214,28 @@ pub enum ChartKind {
     Bar,
     Line,
     Pie,
+}
+
+/// A line under a card's title: words, or text to show exactly as it is.
+#[uniffi::remote(Enum)]
+pub enum Detail {
+    Say(String),
+    Code(String),
+}
+
+/// How an answered card ended.
+#[uniffi::remote(Enum)]
+pub enum Ending {
+    Done,
+    Denied,
+    Failed,
+}
+
+/// The line an answered card folds to.
+#[uniffi::remote(Record)]
+pub struct Folded {
+    pub text: String,
+    pub ending: Ending,
 }
 
 #[uniffi::remote(Enum)]

@@ -1,5 +1,5 @@
-// A thread's items as the chat draws them: the owner's messages, replies, cards and notes one row each, and each
-// run of tool calls folded into one group (#533: the header is its latest row with "N tools").
+// A chat's items as the rows it draws. Replies that follow each other share one run of bubbles, steps fold into
+// one line, and an answered card is one line too.
 import CooeeFFI
 import Foundation
 
@@ -11,60 +11,101 @@ public struct ToolLine: Equatable, Sendable, Identifiable {
     public var status: ToolStatus
 }
 
+/// One bubble of a reply.
+public struct ReplyPart: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var blocks: [MarkBlock]
+}
+
 /// One row of the chat.
 public enum ChatRow: Equatable, Sendable, Identifiable {
+    case day(id: UInt64, text: String)
     case you(id: UInt64, text: String, files: [String])
-    case agent(id: UInt64, text: String)
+    case reply(id: String, [ReplyPart])
     case tools(id: UInt64, [ToolLine])
     case card(id: UInt64, CardView)
+    case folded(id: UInt64, Folded)
+    case failed(ChatFailure)
     case note(id: UInt64, text: String)
-    /// The reply still streaming.
-    case streaming(text: String)
 
     public var id: String {
         switch self {
+        case .day(let id, _): "d\(id)"
         case .you(let id, _, _): "y\(id)"
-        case .agent(let id, _): "a\(id)"
+        case .reply(let id, _): id
         case .tools(let id, _): "t\(id)"
-        case .card(let id, _): "c\(id)"
+        case .card(let id, _), .folded(let id, _): "c\(id)"
+        case .failed: "failed"
         case .note(let id, _): "n\(id)"
-        case .streaming: "streaming"
         }
     }
 }
 
 public enum Timeline {
-    /// The rows for `items` (oldest first), then the streaming reply when there is one.
-    public static func rows(_ items: [ChatItem], streaming: String?) -> [ChatRow] {
+    /// The rows for `items` (oldest first), then the reply still being written, then why it stopped.
+    public static func rows(
+        _ items: [ChatItem], streaming: String? = nil, failure: ChatFailure? = nil, clock: DeviceClock = .now
+    ) -> [ChatRow] {
         var rows: [ChatRow] = []
-        for item in items {
-            if case .tool(let kind, let subject, let status) = item.body {
-                let line = ToolLine(id: item.id, kind: kind, subject: subject, status: status)
-                if case .tools(let first, let lines) = rows.last {
-                    rows[rows.count - 1] = .tools(id: first, lines + [line])
-                } else {
-                    rows.append(.tools(id: item.id, [line]))
-                }
-                continue
+        var before: UInt64?
+        for item in items where failure == nil || item.id != failure?.item {
+            if let day = dayLine(before: before, at: item.at, clock: clock) {
+                rows.append(.day(id: item.id, text: day))
             }
-            rows.append(row(item))
+            before = item.at
+            add(item, to: &rows)
         }
-        if let streaming, !streaming.isEmpty { rows.append(.streaming(text: streaming)) }
+        if let streaming, !streaming.isEmpty { say(streaming + "▍", as: "streaming", in: &rows) }
+        if let failure { rows.append(.failed(failure)) }
         return rows
     }
 
-    private static func row(_ item: ChatItem) -> ChatRow {
+    private static func add(_ item: ChatItem, to rows: inout [ChatRow]) {
         switch item.body {
-        case .you(let text, let files, _): .you(id: item.id, text: text, files: files)
-        case .agent(let text): .agent(id: item.id, text: text)
-        case .card(let card): .card(id: item.id, card)
-        case .note(let text): .note(id: item.id, text: text)
-        case .tool: .note(id: item.id, text: "")
+        case .you(let text, let files, _): rows.append(.you(id: item.id, text: text, files: files))
+        case .agent(let text), .card(.prose(let text), nil): say(text, as: "a\(item.id)", in: &rows)
+        case .card(.table(let title, let columns, let cells), nil):
+            let table = MarkBlock.table(MarkTable(header: columns, trailing: [], rows: cells))
+            reply(Markdown.blocks(title) + [table], as: "a\(item.id)", in: &rows)
+        case .card(_, let folded?): rows.append(.folded(id: item.id, folded))
+        case .card(let card, nil): rows.append(.card(id: item.id, card))
+        case .note(let text): if !text.isEmpty { rows.append(.note(id: item.id, text: text)) }
+        case .tool(_, _, .running): break
+        case .tool(let kind, let subject, let status):
+            let line = ToolLine(id: item.id, kind: kind, subject: subject, status: status)
+            if case .tools(let first, let lines) = rows.last {
+                rows[rows.count - 1] = .tools(id: first, lines + [line])
+            } else {
+                rows.append(.tools(id: item.id, [line]))
+            }
+        }
+    }
+
+    private static func say(_ text: String, as id: String, in rows: inout [ChatRow]) {
+        reply(Markdown.blocks(text), as: id, in: &rows)
+    }
+
+    private static func reply(_ blocks: [MarkBlock], as id: String, in rows: inout [ChatRow]) {
+        let parts = Markdown.bubbles(blocks).enumerated().map { ReplyPart(id: "\(id)-\($0)", blocks: $1) }
+        guard !parts.isEmpty else { return }
+        if case .reply(let first, let said) = rows.last {
+            rows[rows.count - 1] = .reply(id: first, said + parts)
+        } else {
+            rows.append(.reply(id: id, parts))
         }
     }
 }
 
-/// Times as rows and pills say them.
+extension DeviceClock {
+    /// This device's time now.
+    public static var now: DeviceClock {
+        DeviceClock(
+            nowMs: UInt64(Date.now.timeIntervalSince1970 * 1000),
+            offsetMin: Int32(TimeZone.current.secondsFromGMT() / 60))
+    }
+}
+
+/// Times as rows say them.
 public enum Clock {
     /// A row's time: `now`, `12m`, `3h`, `2d`, then the date.
     public static func since(_ ms: UInt64?, now: Date = .now) -> String {
@@ -78,13 +119,5 @@ public enum Clock {
         default:
             return Date(timeIntervalSince1970: Double(ms) / 1000).formatted(.dateTime.day().month(.abbreviated))
         }
-    }
-
-    /// The working pill's elapsed time: `12s`, `1m 12s`, `1h 4m`.
-    public static func elapsed(_ secs: TimeInterval) -> String {
-        let s = Int(max(0, secs))
-        if s < 60 { return "\(s)s" }
-        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
-        return "\(s / 3600)h \(s % 3600 / 60)m"
     }
 }

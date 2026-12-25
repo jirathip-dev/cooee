@@ -1,66 +1,104 @@
-// A persona's own cards: a choice (recommended first), a table, a chart (Swift Charts), a form, and prose.
+// A bot's own cards: a question with choices, a form and a chart.
 import Charts
 import CooeeFFI
 import SwiftUI
 
-internal struct ChatCardView: View {
-    let card: CardView
-    let answer: (AskCard, AskOption, String?) -> Void
-
-    var body: some View {
-        switch card {
-        case .prose(let markdown): MarkdownView(text: markdown)
-        case .ask(let ask): AskCardView(ask: ask) { answer(ask, $0, $1) }
-        case .choice(let question, let options, let recommended, let other, let answered):
-            ChoiceCard(question: question, options: options, recommended: recommended, other: other, answered: answered)
-        case .table(let title, let columns, let rows):
-            CardFrame(accent: .clear, symbol: "", word: "", title: title) {
-                TableBlockView(table: MarkTable(header: columns, trailing: [], rows: rows))
-            }
-        case .chart(let title, let kind, let x, let series): ChartCard(title: title, kind: kind, x: x, series: series)
-        case .form(let title, let fields, let submit, let answered):
-            FormCard(title: title, fields: fields, submit: submit, answered: answered)
-        }
-    }
-}
-
-/// A persona's choice. Its answer goes back through the server's card answer, which the HTTP API doesn't take yet,
-/// so its buttons stay disabled until it does.
-internal struct ChoiceCard: View {
+struct ChoiceCard: View {
     @Environment(\.look) private var look
     let question: String
     let options: [CardOption]
     let recommended: String?
     let other: String?
-    let answered: String?
-
-    private var ordered: [CardOption] {
-        options.filter { $0.value == recommended } + options.filter { $0.value != recommended }
-    }
+    let answer: (CardAnswer) -> Void
+    @State private var typed = ""
 
     var body: some View {
-        CardFrame(accent: look.palette.askBlue, symbol: "questionmark.bubble.fill", word: "choice", title: question) {
-            if let answered {
-                SettledLine(text: "✓ \(answered)")
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question).ui(16, .regular, look).foregroundStyle(look.palette.foreground)
+                .bubble(look.palette.card, joined: false, true)
+            Wrap {
+                ForEach(options, id: \.value) { option in
+                    CardButton(label: option.label, strong: option.value == recommended) {
+                        answer(.choice(value: option.value))
+                    }
+                }
+            }
+            if let other {
+                CardField(label: other, text: $typed)
+                    .onSubmit {
+                        let said = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !said.isEmpty { answer(.other(text: said)) }
+                    }
+                    .background(look.palette.card, in: .rect(cornerRadius: 12))
+            }
+        }
+        .frame(maxWidth: 480, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A text field in a card, or its picture in a still render.
+private struct CardField: View {
+    @Environment(\.look) private var look
+    let label: String
+    @Binding var text: String
+
+    var body: some View {
+        Group {
+            if look.still {
+                Text(label).foregroundStyle(look.palette.mute)
             } else {
-                VStack(spacing: 4) {
-                    ForEach(ordered, id: \.value) { option in
-                        if option.value == recommended {
-                            FilledButton(label: "\(option.label) · recommended", tint: look.palette.askBlue) {}
-                        } else {
-                            TextButton(label: option.label, tint: look.palette.askBlue) {}
+                TextField(label, text: $text).textFieldStyle(.plain).submitLabel(.send)
+            }
+        }
+        .ui(15, .regular, look)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct FormCard: View {
+    @Environment(\.look) private var look
+    let title: String
+    let fields: [FormField]
+    let submit: String
+    let answer: (CardAnswer) -> Void
+    @State private var typed: [String: String] = [:]
+    @State private var on: [String: Bool] = [:]
+
+    var body: some View {
+        CardFrame(title: title) {
+            ForEach(fields, id: \.name) { field in
+                if field.toggle {
+                    Toggle(field.label, isOn: Binding { on[field.name] ?? false } set: { on[field.name] = $0 })
+                        .ui(15, .regular, look).foregroundStyle(look.palette.foreground)
+                } else {
+                    Text(field.label).ui(13, .regular, look).foregroundStyle(look.palette.mute)
+                    if field.options.isEmpty {
+                        CardField(label: field.placeholder, text: Binding { typed[field.name] ?? "" } set: { typed[field.name] = $0 })
+                            .background(look.palette.background, in: .rect(cornerRadius: 10))
+                    } else {
+                        Wrap {
+                            ForEach(field.options, id: \.self) { option in
+                                CardButton(label: option, strong: typed[field.name] == option) {
+                                    typed[field.name] = option
+                                }
+                            }
                         }
                     }
-                    if let other { TextButton(label: other, tint: look.palette.mute) {} }
                 }
-                .disabled(true)
+            }
+            CardButton(label: submit, strong: true) {
+                let switches = fields.filter(\.toggle).map { ($0.name, on[$0.name] ?? false) }
+                answer(.form(typed: typed, on: Dictionary(switches) { first, _ in first }))
             }
         }
     }
 }
 
-internal struct ChartCard: View {
+struct ChartCard: View {
     @Environment(\.look) private var look
+    @Environment(\.bubble) private var bubble
     let title: String
     let kind: ChartKind
     let x: [String]
@@ -80,7 +118,7 @@ internal struct ChartCard: View {
     }
 
     var body: some View {
-        CardFrame(accent: look.palette.lead, symbol: "chart.bar.fill", word: "chart", title: title) {
+        CardFrame(title: title) {
             Chart(points) { point in
                 switch kind {
                 case .bar: BarMark(x: .value("x", point.x), y: .value(point.series, point.value))
@@ -88,45 +126,8 @@ internal struct ChartCard: View {
                 case .pie: SectorMark(angle: .value(point.series, point.value))
                 }
             }
-            .foregroundStyle(look.palette.lead)
+            .foregroundStyle(bubble ?? look.palette.foreground)
             .frame(height: 180)
         }
-    }
-}
-
-/// A persona's form: its fields and its submit button (disabled until the server takes card answers).
-internal struct FormCard: View {
-    @Environment(\.look) private var look
-    let title: String
-    let fields: [FormField]
-    let submit: String
-    let answered: String?
-    @State private var text: [String: String] = [:]
-    @State private var on: [String: Bool] = [:]
-
-    var body: some View {
-        CardFrame(accent: look.palette.askTeal, symbol: "list.bullet.rectangle", word: "form", title: title) {
-            ForEach(fields, id: \.name) { field in
-                if field.toggle {
-                    Toggle(field.label, isOn: Binding(get: { on[field.name] ?? false }, set: { on[field.name] = $0 }))
-                } else if !field.options.isEmpty {
-                    Picker(field.label, selection: binding(field.name)) {
-                        ForEach(field.options, id: \.self) { Text($0).tag($0) }
-                    }
-                } else {
-                    TextField(field.label, text: binding(field.name), prompt: Text(field.placeholder))
-                }
-            }
-            .ui(16, .regular, look)
-            if let answered {
-                SettledLine(text: "✓ \(answered)")
-            } else {
-                FilledButton(label: submit, tint: look.palette.askTeal) {}.disabled(true)
-            }
-        }
-    }
-
-    private func binding(_ name: String) -> Binding<String> {
-        Binding(get: { text[name] ?? "" }, set: { text[name] = $0 })
     }
 }

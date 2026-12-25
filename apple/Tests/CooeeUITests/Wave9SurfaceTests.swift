@@ -74,6 +74,8 @@ private final class RecordingSurfaceService: GlanceService, PushService, @unchec
         lock.withLock { _answers.append((thread, item, option, value)) }
         try await base.answer(thread: thread, item: item, option: option, value: value, passkey: passkey)
     }
+    func act(thread: String, item: UInt64, answer: CardAnswer) async throws {}
+    func retry(thread: String) async throws {}
     func markRead(thread: String, item: UInt64) async throws { try await base.markRead(thread: thread, item: item) }
     func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {
         try await base.pickModel(thread: thread, model: model, effort: effort)

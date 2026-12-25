@@ -202,21 +202,12 @@ private final class PasskeyStubState: @unchecked Sendable {
         deviceKey
     }
 
-    let run = Fixtures.ask(
-        .run, 5, "Install deps", "uv pip install -r requirements.txt",
-        [Fixtures.option("approve", "Approve", "allow_once", faceId: true)])
-    let secret = Fixtures.ask(
-        .secret, 4, "EDGAR_API_KEY", "EDGAR_API_KEY",
-        [Fixtures.option("approve", "Send", "allow_once", faceId: true)])
-    let plain = Fixtures.ask(
-        .approval, 2, "Allow?", "fetch",
-        [Fixtures.option("allow", "Allow once", "allow_once", faceId: false)])
-
-    await chat.answer(run, run.options[0])
+    let proves = Fixtures.option("approve", "Approve", "allow_once", faceId: true)
+    await chat.answer(5, proves, title: "Install deps")
     #expect(chat.problem == nil)
-    await chat.answer(secret, secret.options[0], value: "s3cret")
+    await chat.answer(4, proves, title: "EDGAR_API_KEY", value: "s3cret")
     #expect(chat.problem == nil)
-    await chat.answer(plain, plain.options[0])
+    await chat.answer(2, Fixtures.option("allow", "Allow once", "allow_once"), title: "Allow?")
     #expect(chat.problem == nil)
 
     let registrations = server.requests.filter { $0.path == "/api/v1/passkeys" }
@@ -259,8 +250,7 @@ private final class PasskeyStubState: @unchecked Sendable {
     let chat = ChatModel(id: "t-researcher", title: "Researcher", persona: nil, service: client) { _ in
         throw PasskeyError.notConfirmed
     }
-    let run = Fixtures.ask(.run, 5, "Run", "ls", [Fixtures.option("approve", "Approve", "allow_once", faceId: true)])
-    await chat.answer(run, run.options[0])
+    await chat.answer(5, Fixtures.option("approve", "Approve", "allow_once", faceId: true), title: "Run")
     #expect(chat.problem == PasskeyError.notConfirmed.errorDescription)
     #expect(server.requests.filter { $0.path.hasSuffix("/approve") }.isEmpty)
 }

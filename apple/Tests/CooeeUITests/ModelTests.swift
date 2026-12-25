@@ -10,25 +10,37 @@ import UIKit
 
 @testable import CooeeUI
 
-@Test func aRunOfToolCallsFoldsIntoOneGroupAndTheStreamingReplyComesLast() {
+/// The reply row that says `text` in one bubble.
+private func said(_ id: String, _ text: String) -> ChatRow {
+    .reply(id: id, [ReplyPart(id: "\(id)-0", blocks: [.paragraph(text)])])
+}
+
+@Test func stepsFoldIntoOneLineAndTheOneStillRunningStaysOut() {
     let rows = Timeline.rows(Fixtures.analystItems, streaming: "so far")
-    guard case .tools(_, let first) = rows[1], case .tools(_, let second) = rows[3] else {
-        Issue.record("no groups: \(rows)")
-        return
-    }
-    #expect(first.count == 3)
-    #expect(second.map(\.status) == [.done, .failed, .running])
-    #expect(rows.last == .streaming(text: "so far"))
+    let steps = rows.compactMap { if case .tools(_, let lines) = $0 { lines.map(\.status) } else { nil } }
+    #expect(steps == [[.done, .done, .done], [.done, .failed]])
+    #expect(rows.last == said("streaming", "so far▍"))
     #expect(Timeline.rows([], streaming: "").isEmpty)
 }
 
-@Test func theClockSaysRowTimesAndElapsedTurns() {
+@Test func repliesThatFollowEachOtherShareOneRunAndATableHasItsOwnBubble() {
+    let table = "Two work.\n\nPick one.\n\n| Ferry |\n|---|\n| Fast |"
+    let items = [
+        Fixtures.item(1, .you(text: "Hi", files: [], voice: false)), Fixtures.item(2, .agent(text: table)),
+        Fixtures.item(3, .agent(text: "Want seats?")),
+    ]
+    guard case .day = Timeline.rows(items).first, case .reply(_, let parts) = Timeline.rows(items).last else {
+        Issue.record("no day line or reply")
+        return
+    }
+    #expect(parts.map(\.blocks.count) == [2, 1, 1])
+}
+
+@Test func theClockSaysRowTimes() {
     let now = Date(timeIntervalSince1970: 10_000)
     #expect(Clock.since(9_990_000, now: now) == "now")
     #expect(Clock.since(10_000_000 - 12 * 60_000, now: now) == "12m")
     #expect(Clock.since(nil) == "")
-    #expect(Clock.elapsed(72) == "1m 12s")
-    #expect(Clock.elapsed(9) == "9s")
 }
 
 @Test func slashFiltersAsYouTypeAndStopsAtASpace() {
@@ -53,6 +65,8 @@ final class FakeService: ChatService, @unchecked Sendable {
     var queued: [String] = []
     var started: [String] = []
     var answered: [String] = []
+    var acts: [CardAnswer] = []
+    var retries = 0
     var read: [(thread: String, item: UInt64)] = []
     var eventsCalls = 0
     var subscribe: ((String) -> Subscription)?
@@ -131,6 +145,8 @@ final class FakeService: ChatService, @unchecked Sendable {
     func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {
         answered.append("\(item):\(option):\(value ?? ""):\(passkey != nil)")
     }
+    func act(thread: String, item: UInt64, answer: CardAnswer) async throws { acts.append(answer) }
+    func retry(thread: String) async throws { retries += 1 }
     func markRead(thread: String, item: UInt64) async throws {
         read.append((thread, item))
     }
@@ -156,12 +172,12 @@ final class FakeService: ChatService, @unchecked Sendable {
     #expect(chat.turn.working && chat.workingSince != nil)
     #expect(service.read.last?.thread == "t-analyst" && service.read.last?.item == 8)
     chat.apply(.text(text: " and Q2"))
-    #expect(chat.rows.last == .streaming(text: "Checking page 9 against the 10-Q now and Q2"))
+    #expect(chat.rows.last == said("streaming", "Checking page 9 against the 10-Q now and Q2▍"))
     // Updating an earlier agent reply must not clear the live streaming text.
     chat.apply(.item(item: Fixtures.item(5, .agent(text: "Edited earlier reply"))))
-    #expect(chat.rows.last == .streaming(text: "Checking page 9 against the 10-Q now and Q2"))
+    #expect(chat.rows.last == said("streaming", "Checking page 9 against the 10-Q now and Q2▍"))
     await chat.hear(.event(.item(item: Fixtures.item(9, .agent(text: "Done.")))))
-    #expect(chat.rows.last == .agent(id: 9, text: "Done."))
+    #expect(chat.rows.last == said("a9", "Done."))
     #expect(service.read.last?.item == 9)
     chat.apply(.state(turn: .idle))
     #expect(chat.workingSince == nil)
@@ -257,9 +273,23 @@ final class FakeService: ChatService, @unchecked Sendable {
 @MainActor @Test func aCardIsAnsweredWithItsOption() async {
     let service = FakeService()
     let chat = ChatModel(id: "t-researcher", title: "R", persona: nil, service: service)
-    let ask = Fixtures.ask(.approval, 2, "Allow?", "fetch", [Fixtures.option("allow", "Allow once", "allow_once")])
-    await chat.answer(ask, ask.options[0])
+    await chat.answer(2, Fixtures.option("allow", "Allow once", "allow_once"), title: "Allow?")
     #expect(service.answered == ["2:allow::false"])
+}
+
+@MainActor @Test func aFailedReplyOffersRetryAndTheOtherAccountUntilItWorksAgain() async throws {
+    let service = FakeService()
+    let chat = ChatModel(id: "t-researcher", title: "R", persona: nil, service: service)
+    await chat.open()
+    let failure = try #require(chat.failure)
+    #expect(failure.accounts.map(\.label) == ["ChatGPT · work"])
+    #expect(chat.rows.last == .failed(failure))
+    #expect(!chat.rows.contains { $0.id == "n5" }, "the account card is part of the failure")
+    await chat.retry()
+    await chat.act(3, .choice(value: "9:20 fast"))
+    #expect(service.retries == 1 && service.acts == [.choice(value: "9:20 fast")])
+    chat.apply(.state(turn: Fixtures.analystTurn))
+    #expect(chat.failure == nil)
 }
 
 @MainActor @Test func sessionsOpenARowsChatAndNewChatRejectsEmptyAndKeepsSheetOnFailure() async {

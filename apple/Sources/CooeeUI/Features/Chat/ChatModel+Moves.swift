@@ -78,6 +78,7 @@ extension ChatModel {
     }
 
     public func stop() async {
+        stopped = true
         await attempt { try await $0.stop(thread: self.id) }
     }
 
@@ -111,21 +112,30 @@ extension ChatModel {
         }
     }
 
-    /// Answers card `ask` with `option` (and a secret's value), proving with the device's Face ID passkey when
-    /// the option needs proof.
-    public func answer(_ ask: AskCard, _ option: AskOption, value: String? = nil) async {
+    /// Sends the last message again after it got no reply.
+    public func retry() async {
+        await attempt { try await $0.retry(thread: self.id) }
+    }
+
+    /// Answers a bot's own card.
+    public func act(_ item: UInt64, _ answer: CardAnswer) async {
+        await attempt { try await $0.act(thread: self.id, item: item, answer: answer) }
+    }
+
+    /// Answers card `item` with `option` (and a secret's value), after Face ID when the option needs it.
+    public func answer(_ item: UInt64, _ option: AskOption, title: String, value: String? = nil) async {
         await attempt { service in
             var passkey: Assertion?
             if option.faceId {
                 if service.serverURL != nil {
                     passkey = try await Passkey.prove(
-                        using: self.deviceKey, on: service, reason: "Answer \(ask.title)")
-                } else if await !Owner.confirm("Answer \(ask.title)") {
+                        using: self.deviceKey, on: service, reason: "Answer \(title)")
+                } else if await !Owner.confirm("Answer \(title)") {
                     throw PasskeyError.notConfirmed
                 }
             }
             try await service.answer(
-                thread: self.id, item: ask.item, option: option.id, value: value, passkey: passkey)
+                thread: self.id, item: item, option: option.id, value: value, passkey: passkey)
         }
     }
 

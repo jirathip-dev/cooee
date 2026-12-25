@@ -105,7 +105,7 @@ public struct ChatView: View {
                 Text("Ask anything, or poke me.").ui(15, .regular, look)
                     .foregroundStyle(look.palette.mute).frame(maxWidth: .infinity)
             }
-            ForEach(chat.rows) { row in rowView(row).id(row.id) }
+            ForEach(chat.rows) { row in ChatRowView(chat: chat, row: row).id(row.id) }
             if let pending = chat.pending { YouBubble(text: pending, files: []).opacity(0.6) }
             if let kept = chat.kept {
                 KeptBubble(text: kept.text, files: kept.files.map(\.name)) { Task { await chat.resend() } }
@@ -114,28 +114,9 @@ public struct ChatView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .environment(\.bubbleAccent, chat.accent(look))
+        .environment(\.bubble, chat.bubble(look))
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder private func rowView(_ row: ChatRow) -> some View {
-        switch row {
-        case .you(_, let text, let files):
-            YouBubble(
-                text: text,
-                files: files,
-                voiceNote: chat.voiceNote,
-                threadId: chat.id,
-                service: chat.service
-            )
-        case .agent(_, let text): MarkdownView(text: text)
-        case .streaming(let text): MarkdownView(text: text, streaming: true)
-        case .tools(_, let lines): ToolGroupView(lines: lines)
-        case .note(_, let text): if !text.isEmpty { NoteRow(text: text) }
-        case .card(_, let card):
-            ChatCardView(card: card) { ask, option, value in Task { await chat.answer(ask, option, value: value) } }
-        }
     }
 
     private var footer: some View {

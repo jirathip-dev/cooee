@@ -1,13 +1,13 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use cooee_proto::api::{
-    Approve, Challenge, Created, Empty, File, Home, Message, ModelPick, QueuedRef, ReadMark, Slice,
-    Start, Tag,
+    Act, Approve, Challenge, Created, Empty, File, Home, Message, ModelPick, QueuedRef, ReadMark,
+    Slice, Start, Tag,
 };
 use cooee_proto::pairing::{Assertion, NewPasskey};
 use cooee_proto::{Item, Queued};
 
 use super::{Conn, CooeeClient};
-use crate::models::{ChatItem, QueuedMessage, Sessions, ThreadPage};
+use crate::models::{CardAnswer, ChatItem, QueuedMessage, Sessions, ThreadPage};
 use crate::{FfiError, runtime};
 
 pub(crate) fn thread_path(id: &str, rest: &str) -> Result<String, FfiError> {
@@ -224,6 +224,19 @@ impl CooeeClient {
             passkey,
         };
         unit_call(self.conn.clone(), path, body).await
+    }
+
+    /// `POST /threads/{id}/act`: answers a bot's own card `item`.
+    pub async fn act(&self, thread: String, item: u64, answer: CardAnswer) -> Result<(), FfiError> {
+        let path = thread_path(&thread, "/act")?;
+        let answer = answer.into();
+        unit_call(self.conn.clone(), path, Act { item, answer }).await
+    }
+
+    /// `POST /threads/{id}/retry`: sends the last message again after a turn that failed.
+    pub async fn retry(&self, thread: String) -> Result<(), FfiError> {
+        let path = thread_path(&thread, "/retry")?;
+        unit_call(self.conn.clone(), path, Empty {}).await
     }
 
     /// `POST /threads/{id}/read`: seen up to `item`.

@@ -6,9 +6,8 @@ use cooee_birds::BirdLook;
 use cooee_ffi::StreamEvent;
 use cooee_ffi::models::QueuedMessage;
 use cooee_proto::api::{Pending, RoomAsk, Slice, codec};
-use cooee_proto::{BirdMood, Body, Item, Turn};
+use cooee_proto::{BirdMood, Body, Clock, Item, Turn};
 
-use crate::shared::clock::Clock;
 use crate::shared::lane::Lane;
 
 /// What an event asks of the window besides a redraw.

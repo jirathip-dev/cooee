@@ -1,11 +1,13 @@
 mod card;
 mod cards;
+mod clock;
 mod failure;
 mod item;
 mod summary;
 
 pub use card::*;
 pub use cards::*;
+pub use clock::Clock;
 pub use failure::Failure;
 pub use item::*;
 pub use summary::*;

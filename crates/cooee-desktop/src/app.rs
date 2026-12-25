@@ -3,6 +3,7 @@ pub(crate) mod jobs;
 mod markdown;
 pub(crate) mod portrait;
 
+use cooee_proto::Clock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
@@ -19,7 +20,7 @@ use crate::features::updates::updater::{
 use crate::features::updates::view as update;
 use crate::features::{search, settings};
 use crate::shared::birds::Birds;
-use crate::shared::clock::Clock;
+use crate::shared::clock::read_offset;
 use crate::shared::guard::NavGuard;
 use crate::shared::icons::Icons;
 use crate::shared::link::{Heard, Link};
@@ -117,7 +118,7 @@ impl Desk {
             error: None,
             offline: false,
             started: Instant::now(),
-            offset_min: Clock::read_offset().unwrap_or(0),
+            offset_min: read_offset().unwrap_or(0),
         };
         desk.maybe_startup_update_check();
         match server::load(&server::folder()) {
@@ -143,7 +144,7 @@ impl Desk {
             loop {
                 let timer = cx.background_executor().clone();
                 timer.timer(Duration::from_mins(30)).await;
-                let read = timer.spawn(async { Clock::read_offset() }).await;
+                let read = timer.spawn(async { read_offset() }).await;
                 let told = this.update(cx, |desk, _| {
                     desk.offset_min = read.unwrap_or(desk.offset_min);
                 });

@@ -1,8 +1,8 @@
 use cooee_birds::BirdLook;
+use cooee_proto::Clock;
 use cooee_proto::agents::Role;
 use cooee_proto::api::Home;
 
-use crate::shared::clock::Clock;
 use crate::shared::lane::Lane;
 
 /// A pinned persona.

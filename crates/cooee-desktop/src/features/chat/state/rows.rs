@@ -1,9 +1,8 @@
 use cooee_proto::action::Kind;
 use cooee_proto::agents::show::Reply;
-use cooee_proto::{Body, ChatCard, Failure, Folded, Item};
+use cooee_proto::{Body, ChatCard, Clock, Failure, Folded, Item};
 
 use super::Chat;
-use crate::shared::clock::Clock;
 use crate::shared::lane::Lane;
 use crate::shared::markdown::{Block, parse};
 

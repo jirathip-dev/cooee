@@ -1,4 +1,4 @@
-// The quiet composer keeps attachments, commands, dictation, hold-to-record and calls in one row.
+// The composer: +, the message, the microphone, then send, or stop while the bot works.
 import CooeeFFI
 import SwiftUI
 
@@ -99,8 +99,7 @@ public struct Composer: View {
                 }
                 .padding(.horizontal, 3)
                 .padding(.vertical, 2)
-                .background(look.palette.card, in: .rect(cornerRadius: 25))
-                .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(look.palette.edge, lineWidth: 0.6) }
+                .surface(look, radius: 25)
             }
     }
 
@@ -162,23 +161,25 @@ public struct Composer: View {
     }
 
     @ViewBuilder private var sendOrMic: some View {
-        let sendMode = typing && chat.voiceNote.phase == .idle
-        if !sendMode { microphone }
-        if chat.voiceNote.phase == .idle {
+        let idle = chat.voiceNote.phase == .idle
+        let stops = chat.turn.replying && !typing
+        if !typing || !idle { microphone }
+        if idle {
             Button {
-                if sendMode { send() } else { Task { await chat.startCall() } }
+                if stops { Task { await chat.stop() } } else { send() }
             } label: {
-                Image(systemName: sendMode ? "arrow.up" : "waveform")
+                Image(systemName: stops ? "stop.fill" : "arrow.up")
                     .contentTransition(.symbolEffect(.replace))
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(look.palette.background)
-                    .frame(width: 34, height: 34)
-                    .background(chat.accent(look), in: .circle)
+                    .font(.system(size: stops ? 13 : 17, weight: .semibold))
+                    .foregroundStyle(look.palette.onBubble)
+                    .frame(width: 36, height: 36)
+                    .background(chat.bubble(look), in: .circle)
+                    .opacity(typing || stops ? 1 : 0.45)
                     .frame(width: 44, height: 44).contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .disabled(!sendMode && !chat.call.active && (chat.call.starting || chat.isComposerCapturing))
-            .accessibilityLabel(sendMode ? "Send" : chat.call.active ? "Reopen voice call" : "Start voice call")
+            .disabled(!typing && !stops)
+            .accessibilityLabel(stops ? "Stop" : "Send")
         }
     }
 

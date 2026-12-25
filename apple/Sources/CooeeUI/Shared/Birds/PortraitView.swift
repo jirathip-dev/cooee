@@ -10,9 +10,10 @@ extension PersonaBird {
 }
 
 extension ChatModel {
-    func accent(_ look: Look) -> Color {
-        guard let bird = persona?.bird else { return look.palette.foreground }
-        return .hex(bird.portrait(dark: look.palette.dark).accent)
+    /// The owner's bubble here: the bot's colour, or grey in a chat without one.
+    func bubble(_ look: Look) -> Color {
+        guard let bird = persona?.bird else { return look.palette.raised }
+        return .hex(bird.portrait(dark: look.palette.dark).bubble)
     }
 }
 

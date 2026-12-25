@@ -24,8 +24,7 @@ internal struct CodeBlockView: View {
                 ScrollView(.horizontal) { lines }.scrollIndicators(.hidden)
             }
         }
-        .background(look.palette.card, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(look.palette.edge, lineWidth: 1))
+        .background(look.palette.background, in: .rect(cornerRadius: 12))
     }
 
     private var lines: some View {
@@ -84,40 +83,43 @@ internal struct CodeBlockView: View {
     }
 }
 
-/// A markdown table (#245 `TableView`): the header tinted and semibold, row rules, numeric columns right-aligned,
-/// natural widths that scroll sideways rather than wrap.
+/// A table: quiet column names, a line over each row, and the full width when it fits. A wide one scrolls sideways.
 internal struct TableBlockView: View {
     @Environment(\.look) private var look
     let table: MarkTable
 
     var body: some View {
-        if look.still {
-            grid.frame(maxWidth: .infinity, alignment: .leading).clipped()
-        } else {
-            ScrollView(.horizontal) { grid }.scrollIndicators(.hidden)
-        }
-    }
-
-    private var grid: some View {
-        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 0) {
-            row(table.header, head: true)
-            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, cells in
-                Divider().overlay(look.palette.edge)
-                row(cells, head: false)
+        ViewThatFits(in: .horizontal) {
+            grid(wide: true)
+            if look.still {
+                grid(wide: false).frame(maxWidth: .infinity, alignment: .leading).clipped()
+            } else {
+                ScrollView(.horizontal) { grid(wide: false) }.scrollIndicators(.hidden)
             }
         }
-        .padding(.vertical, 4)
     }
 
-    private func row(_ cells: [String], head: Bool) -> some View {
+    private func grid(wide: Bool) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 0) {
+            row(table.header, head: true, wide: wide)
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, cells in
+                Rectangle().fill(look.palette.edge).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                row(cells, head: false, wide: wide)
+            }
+        }
+    }
+
+    private func row(_ cells: [String], head: Bool, wide: Bool) -> some View {
         GridRow {
             ForEach(Array(cells.enumerated()), id: \.offset) { column, cell in
+                let side: Alignment = table.trailing.contains(column) ? .trailing : .leading
                 Text(Inline.attributed(cell))
-                    .ui(15, head ? .semibold : .regular, look)
-                    .foregroundStyle(head ? look.palette.lead : look.palette.foreground)
+                    .ui(head ? 13 : 15, .regular, look)
+                    .foregroundStyle(head ? look.palette.mute : look.palette.foreground)
                     .fixedSize()
-                    .gridColumnAlignment(table.trailing.contains(column) ? .trailing : .leading)
-                    .padding(.vertical, 7)
+                    .frame(maxWidth: wide ? .infinity : nil, alignment: side)
+                    .gridColumnAlignment(side.horizontal)
+                    .padding(.vertical, 8)
             }
         }
     }

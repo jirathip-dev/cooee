@@ -28,7 +28,7 @@ struct ChatHeader: View {
     let cue: BirdCue
     let reading: Bool
 
-    private var height: CGFloat { width == .compact ? 88 : 68 }
+    private var height: CGFloat { width == .compact ? 62 : 56 }
     private var name: String { chat.persona?.name ?? chat.title }
     private var mood: BirdMood {
         if chat.turn.state == "blocked" { return .needsYou }
@@ -37,11 +37,11 @@ struct ChatHeader: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            VStack(spacing: 2) {
+            VStack(spacing: -10) {
                 portraits
                 Button(action: profile) {
                     HStack(spacing: 6) {
-                        Text(name).lineLimit(1).ui(width == .compact ? 15 : 14, .medium, look)
+                        Text(name).lineLimit(1).ui(width == .compact ? 15 : 14, .semibold, look)
                         if cue == .waiting { Text("Loading…").ui(13, .regular, look).foregroundStyle(look.palette.mute) }
                     }
                     .foregroundStyle(look.palette.foreground)

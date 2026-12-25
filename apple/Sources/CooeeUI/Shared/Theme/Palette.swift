@@ -4,13 +4,13 @@ import SwiftUI
 /// One theme's colours.
 public struct Palette: Sendable, Hashable {
     public static let cooeeDark = Palette(
-        background: .hex(0x141414), card: .hex(0x232323), edge: .hex(0x333333), line: .hex(0x262626),
+        background: .hex(0x141414), card: .hex(0x232323), raised: .hex(0x303030), edge: .hex(0x333333), line: .hex(0x262626),
         foreground: .hex(0xf5f5f5), mute: .hex(0x9e9e9e), lead: .hex(0x1a8cff), link: .hex(0x1a8cff),
         green: .hex(0x30d158), amber: .hex(0xff9f0a), red: .hex(0xff453a), purple: .hex(0x1a8cff),
         cyan: .hex(0x1a8cff), dark: true
     )
     public static let cooeeLight = Palette(
-        background: .hex(0xfcfcfc), card: .hex(0xefefef), edge: .hex(0xdadada), line: .hex(0xe8e8e8),
+        background: .hex(0xfcfcfc), card: .hex(0xefefef), raised: .hex(0xe4e4e4), edge: .hex(0xdadada), line: .hex(0xe8e8e8),
         foreground: .hex(0x141414), mute: .hex(0x616161), lead: .hex(0x0062cc), link: .hex(0x0062cc),
         green: .hex(0x187a33), amber: .hex(0x995700), red: .hex(0xd70015), purple: .hex(0x0062cc),
         cyan: .hex(0x0062cc), dark: false
@@ -18,6 +18,8 @@ public struct Palette: Sendable, Hashable {
 
     public var background: Color
     public var card: Color
+    /// A quieter button.
+    public var raised: Color
     public var edge: Color
     public var line: Color
     public var foreground: Color
@@ -30,6 +32,9 @@ public struct Palette: Sendable, Hashable {
     public var purple: Color
     public var cyan: Color
     public var dark: Bool
+
+    /// Text on a bubble in a bot's colour.
+    public var onBubble: Color { dark ? .white : foreground }
 
     public static func cooee(_ scheme: ColorScheme) -> Palette { scheme == .dark ? cooeeDark : cooeeLight }
 }

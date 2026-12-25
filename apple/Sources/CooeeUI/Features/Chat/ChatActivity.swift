@@ -11,7 +11,7 @@ struct ReplyProgress: Equatable {
 
     @MainActor init(chat: ChatModel) {
         state = chat.turn.state
-        failed = chat.problem != nil
+        failed = chat.problem != nil || chat.stopped
         reply = chat.items.last { item in
             if case let .agent(text) = item.body { return !text.isEmpty }
             return false
@@ -62,7 +62,7 @@ struct ChatActivity: View {
         for item in chat.items.reversed() {
             if case .you = item.body { return nil }
             if case .tool(let kind, let subject, .running) = item.body {
-                return [kind.word, subject].filter { !$0.isEmpty }.joined(separator: " ")
+                return kind == .other ? subject : stepPhrase(kind: kind, subject: subject)
             }
         }
         return nil
@@ -76,26 +76,13 @@ struct ChatActivity: View {
             if working || landed {
                 HStack(spacing: 9) {
                     let bird = chat.persona?.bird ?? roster.row?.bird ?? PersonaBird(species: .galah, colorway: 0)
-                    PortraitView(bird: bird, mood: working ? .thinking : .idle, height: 28,
+                    PortraitView(bird: bird, mood: working ? .thinking : .idle, height: 22,
                         cue: landed ? .land : (task == nil ? .rest : .peck))
                     Text(landed ? "Done" : task ?? (chat.turn.state == "connecting" ? "Connecting…" : "Thinking…"))
-                        .ui(14, .regular, look).foregroundStyle(look.palette.mute).lineLimit(1)
+                        .ui(15, .regular, look).foregroundStyle(look.palette.mute).lineLimit(1)
                     Spacer(minLength: 4)
-                    if working {
-                        Button {
-                            tracker.stop()
-                            Task { await chat.stop() }
-                        } label: {
-                            Image(systemName: "stop.fill").font(.system(size: 11))
-                                .foregroundStyle(look.palette.background)
-                                .frame(width: 26, height: 26).background(look.palette.foreground, in: .circle)
-                                .frame(width: 44, height: 44).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Stop response")
-                    }
                 }
-                .frame(height: 44)
+                .frame(height: 34)
             }
         }
         .onChange(of: ReplyProgress(chat: chat), initial: true) { _, event in tracker.observe(event) }

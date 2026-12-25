@@ -1,100 +1,117 @@
-// A card's frame (`docs/design` chat-card, chat-cards-more): the card fill, a coloured bar down its left edge,
-// its kind's icon and word, the title, then its body.
+// What every card is made of: the grey frame, its buttons, and the line it folds to once answered.
 import CooeeFFI
 import SwiftUI
 
-internal struct CardFrame<Content: View>: View {
+struct CardFrame<Content: View>: View {
     @Environment(\.look) private var look
-    let accent: Color
-    let symbol: String
-    let word: String
     let title: String
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !word.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                    Text(word).ui(14, .semibold, look)
-                }
-                .foregroundStyle(accent)
-            }
+        VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty {
-                Text(title).ui(18, .semibold, look).foregroundStyle(look.palette.foreground)
+                Text(title).ui(16, .semibold, look).foregroundStyle(look.palette.foreground)
             }
             content
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .frame(maxWidth: 480, alignment: .leading)
         .background(look.palette.card, in: .rect(cornerRadius: 18))
-        .overlay(alignment: .leading) {
-            Rectangle().fill(accent).frame(width: 3).padding(.vertical, 18)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(look.palette.edge, lineWidth: 1)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// A card's main button: filled with `tint` and dark text, the full width (or its share of a row).
-internal struct FilledButton: View {
+/// A card's button. The strong one is the answer it suggests.
+struct CardButton: View {
     @Environment(\.look) private var look
     let label: String
-    let tint: Color
+    var strong = false
     var faceId = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if faceId { Image(systemName: "faceid") }
-                Text(label)
+                Text(label).multilineTextAlignment(.leading)
             }
-            .ui(17, .semibold, look)
-            .foregroundStyle(Color.black.opacity(0.85))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(tint, in: .capsule)
+            .ui(15, .semibold, look)
+            .foregroundStyle(strong ? look.palette.background : look.palette.foreground)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .frame(minHeight: 36)
+            .background(strong ? look.palette.foreground : look.palette.raised, in: .rect(cornerRadius: 18))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// A card's quieter option: its label in `tint`.
-internal struct TextButton: View {
-    @Environment(\.look) private var look
-    let label: String
-    let tint: Color
-    let action: () -> Void
+/// Buttons in a row that wraps when it runs out of room.
+struct Wrap: Layout {
+    var gap: CGFloat = 8
 
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .ui(17, .regular, look).foregroundStyle(tint)
-                .frame(maxWidth: .infinity, minHeight: 44)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let spots = place(subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: spots.map(\.maxX).max() ?? 0, height: spots.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for (view, spot) in zip(subviews, place(subviews, in: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + spot.minX, y: bounds.minY + spot.minY), proposal: .init(spot.size))
         }
-        .buttonStyle(.plain)
+    }
+
+    private func place(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var at = CGPoint.zero
+        var row: CGFloat = 0
+        return subviews.map { view in
+            let size = view.sizeThatFits(.init(width: width, height: nil))
+            if at.x > 0, at.x + size.width > width {
+                at = CGPoint(x: 0, y: at.y + row + gap)
+                row = 0
+            }
+            defer {
+                at.x += size.width + gap
+                row = max(row, size.height)
+            }
+            return CGRect(origin: at, size: size)
+        }
     }
 }
 
-/// A settled card's line.
-internal struct SettledLine: View {
+struct FoldedLine: View {
     @Environment(\.look) private var look
-    let text: String
-    var failed = false
+    let line: Folded
 
     var body: some View {
-        Text(text).ui(14, .medium, look).foregroundStyle(failed ? look.palette.red : look.palette.green)
+        HStack(spacing: 8) {
+            Image(systemName: line.ending == .done ? "checkmark" : "xmark").font(.system(size: 13, weight: .medium))
+            Text(line.text).ui(14, .regular, look).lineLimit(1)
+        }
+        .foregroundStyle(line.ending == .failed ? look.palette.red : look.palette.mute)
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Muted soft tints for the card buttons, as the design draws them over the card fill.
-extension Palette {
-    internal var askBlue: Color { dark ? .hex(0x8ab4f8) : .hex(0x4a86e8) }
-    internal var askRed: Color { dark ? .hex(0xc87368) : .hex(0xb3443a) }
-    internal var askGreen: Color { dark ? .hex(0x7ea372) : .hex(0x4e8a43) }
-    internal var askAmber: Color { dark ? .hex(0xc4a06c) : .hex(0x9a7337) }
-    internal var askTeal: Color { dark ? .hex(0x6aa3a6) : .hex(0x3a7f83) }
+/// A reply that failed: why, then the ways to go on.
+struct FailureCard: View {
+    @Environment(\.look) private var look
+    let failure: ChatFailure
+    let retry: () -> Void
+    let use: (AskOption) -> Void
+
+    var body: some View {
+        CardFrame(title: "") {
+            Text("\(Text("Couldn’t reply.").fontWeight(.semibold)) \(failure.why)")
+                .ui(16, .regular, look).foregroundStyle(look.palette.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+            Wrap {
+                CardButton(label: "Retry", strong: true, action: retry)
+                ForEach(failure.accounts, id: \.id) { account in
+                    CardButton(label: "Use \(account.label)") { use(account) }
+                }
+            }
+        }
+    }
 }

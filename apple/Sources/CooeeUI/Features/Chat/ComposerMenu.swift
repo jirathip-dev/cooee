@@ -35,6 +35,13 @@ internal struct ComposerMenu: View {
                     Label("Dictate", systemImage: "waveform.and.mic")
                 }
                 .disabled(chat.call.isCapturing || chat.voiceNote.isCapturing)
+                Button {
+                    close()
+                    Task { await chat.startCall() }
+                } label: {
+                    Label(chat.call.active ? "Back to the call" : "Call", systemImage: "phone")
+                }
+                .disabled(!chat.call.active && (chat.call.starting || chat.isComposerCapturing))
             }
             if chat.turn.effort != nil || chat.turn.policy != nil {
                 Section("Session") { SessionChips(turn: chat.turn) }

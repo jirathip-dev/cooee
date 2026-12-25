@@ -13,6 +13,13 @@ public enum MarkBlock: Equatable, Sendable {
     case code(lang: String, text: String)
     case table(MarkTable)
     case rule
+
+    fileprivate var alone: Bool {
+        switch self {
+        case .table, .code: true
+        default: false
+        }
+    }
 }
 
 /// One list item: its depth, its number (none: a bullet), its task mark (none: not a task) and its text.
@@ -38,6 +45,17 @@ public enum Markdown {
         var out: [MarkBlock] = []
         while let block = scan.next() { out.append(block) }
         return out
+    }
+
+    /// `blocks` as a reply's bubbles: a table or code has its own, the text around it shares one.
+    static func bubbles(_ blocks: [MarkBlock]) -> [[MarkBlock]] {
+        blocks.reduce(into: []) { bubbles, block in
+            if let last = bubbles.last?.last, !last.alone, !block.alone {
+                bubbles[bubbles.count - 1].append(block)
+            } else {
+                bubbles.append([block])
+            }
+        }
     }
 }
 

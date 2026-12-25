@@ -1,4 +1,8 @@
-use cooee_proto::{Asked, ChartKind, ChatCard, Input};
+use std::collections::HashMap;
+
+use cooee_proto::shed_proto::ApprovalOption;
+use cooee_proto::{Answer, ChartKind, ChatCard, Detail, Input};
+use serde_json::Value;
 
 /// A card in the chat.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -11,7 +15,6 @@ pub enum CardView {
         options: Vec<CardOption>,
         recommended: Option<String>,
         other: Option<String>,
-        answered: Option<String>,
     },
     Table {
         title: String,
@@ -28,7 +31,6 @@ pub enum CardView {
         title: String,
         fields: Vec<FormField>,
         submit: String,
-        answered: Option<String>,
     },
     Ask {
         ask: AskCard,
@@ -59,17 +61,6 @@ pub struct FormField {
     pub placeholder: String,
 }
 
-/// What kind of card waits on the owner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum AskKind {
-    Approval,
-    Run,
-    Secret,
-    Config,
-    Proposal,
-    Thread,
-}
-
 /// A button on an [`AskCard`]; `face_id` when answering with it takes Face ID.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AskOption {
@@ -80,32 +71,53 @@ pub struct AskOption {
     pub face_id: bool,
 }
 
-/// A card waiting on the owner, whatever its kind: `detail` is its body (the subject for an approval, the command for a run card, the secret's name, the diff for a config change, a proposal's or thread pick's detail).
+/// A card waiting on the owner: its title, the lines under it and its buttons.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AskCard {
-    pub kind: AskKind,
-    pub item: u64,
     pub title: String,
-    pub detail: String,
+    pub details: Vec<Detail>,
     pub options: Vec<AskOption>,
-    /// No one has answered it yet.
-    pub waits: bool,
-    pub picked: Option<String>,
-    /// Its line once settled, or why it can't be answered.
-    pub status: Option<String>,
-    pub failed: bool,
-    pub said: Option<String>,
-    pub folder: Option<String>,
-    pub why: Option<String>,
-    pub paths: Vec<String>,
-    /// A persona's own request, in words.
-    pub sentence: Option<String>,
-    /// It names a path outside the persona's space.
-    pub outside: bool,
+    /// It takes a typed value that only the app sees.
+    pub secret: bool,
+}
+
+/// The owner's answer to a bot's own card; a form's is what was typed or picked by field name, and each switch.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum CardAnswer {
+    Choice {
+        value: String,
+    },
+    Other {
+        text: String,
+    },
+    Form {
+        typed: HashMap<String, String>,
+        on: HashMap<String, bool>,
+    },
+}
+
+impl From<CardAnswer> for Answer {
+    fn from(answer: CardAnswer) -> Self {
+        match answer {
+            CardAnswer::Choice { value } => Self::Choice { choice: value },
+            CardAnswer::Other { text } => Self::Other { text },
+            CardAnswer::Form { typed, on } => {
+                let typed = typed
+                    .into_iter()
+                    .map(|(name, text)| (name, text.trim().to_owned()))
+                    .filter(|(_, text)| !text.is_empty())
+                    .map(|(name, text)| (name, Value::String(text)));
+                let on = on.into_iter().map(|(name, on)| (name, Value::Bool(on)));
+                Self::Form {
+                    values: typed.chain(on).collect(),
+                }
+            }
+        }
+    }
 }
 
 impl CardView {
-    pub(crate) fn new(card: &ChatCard, answered: Option<String>) -> Self {
+    pub(crate) fn new(card: &ChatCard) -> Self {
         match card {
             ChatCard::Prose { markdown } => Self::Prose {
                 markdown: markdown.clone(),
@@ -122,7 +134,6 @@ impl CardView {
                     .collect(),
                 recommended: c.recommended.clone(),
                 other: c.other.clone(),
-                answered,
             },
             ChatCard::Table(t) => Self::Table {
                 title: t.title.clone(),
@@ -146,7 +157,6 @@ impl CardView {
                 title: f.title.clone(),
                 fields: f.fields.iter().map(field).collect(),
                 submit: f.submit.clone(),
-                answered,
             },
             _ => Self::Ask {
                 ask: AskCard::new(card),
@@ -170,107 +180,52 @@ fn field(f: &cooee_proto::Field) -> FormField {
     }
 }
 
-#[derive(Default)]
-struct Parts {
-    folder: Option<String>,
-    why: Option<String>,
-    paths: Vec<String>,
-    sentence: Option<String>,
-    outside: bool,
-}
-
 impl AskCard {
     fn new(card: &ChatCard) -> Self {
-        let (kind, detail, parts) = Self::parts(card);
-        let empty = Asked {
-            item: 0,
-            title: String::new(),
-            options: vec![],
-            face_id: vec![],
-            waits: false,
-            picked: None,
-            status: None,
-            failed: false,
-            row: None,
-            said: None,
-        };
-        let ask = card.ask().unwrap_or(&empty);
+        let ask = card.ask();
+        let options = ask.map_or_default(|ask| {
+            let option = |o: &ApprovalOption| AskOption {
+                face_id: ask.face_id.contains(&o.id),
+                ..AskOption::new(o)
+            };
+            ask.options.iter().map(option).collect()
+        });
         Self {
-            kind,
-            item: ask.item,
-            title: ask.title.clone(),
-            detail,
-            options: ask
-                .options
-                .iter()
-                .map(|o| AskOption {
-                    id: o.id.clone(),
-                    label: o.name.clone(),
-                    kind: o.kind.clone(),
-                    face_id: ask.face_id.contains(&o.id),
-                })
-                .collect(),
-            waits: ask.waits,
-            picked: ask.picked.clone(),
-            status: ask.status.clone(),
-            failed: ask.failed,
-            said: ask.said.clone(),
-            folder: parts.folder,
-            why: parts.why,
-            paths: parts.paths,
-            sentence: parts.sentence,
-            outside: parts.outside,
+            title: ask.map_or_default(|a| a.title.clone()),
+            details: card.details(),
+            options,
+            secret: matches!(card, ChatCard::Secret { .. }),
         }
     }
+}
 
-    fn parts(card: &ChatCard) -> (AskKind, String, Parts) {
-        match card {
-            ChatCard::Approval {
-                persona,
-                subject,
-                folder,
-                why,
-                paths,
-                outside,
-                ..
-            } => (
-                AskKind::Approval,
-                subject.clone(),
-                Parts {
-                    folder: folder.clone(),
-                    why: why.clone(),
-                    paths: paths.clone(),
-                    sentence: persona.as_ref().map(|p| p.sentence.clone()),
-                    outside: *outside,
-                },
-            ),
-            ChatCard::Run {
-                command,
-                folder,
-                why,
-                paths,
-                ..
-            } => (
-                AskKind::Run,
-                command.clone(),
-                Parts {
-                    folder: folder.clone(),
-                    why: why.clone(),
-                    paths: paths.clone(),
-                    ..Parts::default()
-                },
-            ),
-            ChatCard::Secret { name, .. } => (AskKind::Secret, name.clone(), Parts::default()),
-            ChatCard::Config { diff, .. } => (AskKind::Config, diff.clone(), Parts::default()),
-            ChatCard::Thread { detail, .. } => (AskKind::Thread, detail.clone(), Parts::default()),
-            _ => (
-                AskKind::Proposal,
-                match card {
-                    ChatCard::Proposal { detail, .. } => detail.clone(),
-                    _ => String::new(),
-                },
-                Parts::default(),
-            ),
+impl AskOption {
+    pub(crate) fn new(o: &ApprovalOption) -> Self {
+        Self {
+            id: o.id.clone(),
+            label: o.name.clone(),
+            kind: o.kind.clone(),
+            face_id: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_form_answer_leaves_out_what_was_left_blank() {
+        let sent = CardAnswer::Form {
+            typed: [("when", " 9am "), ("note", " ")]
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .into(),
+            on: [("bag".to_owned(), false)].into(),
+        };
+        let Answer::Form { values } = sent.into() else {
+            panic!("not a form's answer")
+        };
+        let want = serde_json::json!({ "when": "9am", "bag": false });
+        assert_eq!(Value::Object(values), want);
     }
 }

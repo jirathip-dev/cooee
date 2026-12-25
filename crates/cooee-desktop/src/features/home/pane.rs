@@ -1,8 +1,8 @@
+use cooee_proto::Clock;
 use cooee_proto::api::{Home, PersonaRow};
 
 use crate::features::home::menu::ChatMenu;
 use crate::features::home::state::{Row, Sidebar};
-use crate::shared::clock::Clock;
 
 #[derive(Default)]
 pub(crate) struct HomePane {

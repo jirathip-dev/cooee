@@ -26,6 +26,8 @@ public final class ChatModel: Identifiable {
     public internal(set) var items: [ChatItem] = []
     public internal(set) var turn = TurnState.idle
     public internal(set) var queue: [QueuedMessage] = []
+    /// Why the last message got no reply.
+    public internal(set) var failure: ChatFailure?
     public internal(set) var pending: String?
     /// The message that didn't go, kept with its files and key to send again.
     public var kept: KeptMessage?
@@ -33,6 +35,8 @@ public final class ChatModel: Identifiable {
     /// Files picked to go with the next message.
     public var attached: [Attachment] = []
     public internal(set) var workingSince: Date?
+    /// The owner stopped the turn.
+    var stopped = false
     public internal(set) var connection = ConnectionState.live
     public var problem: String?
     internal var cursor = ""
@@ -86,7 +90,7 @@ public final class ChatModel: Identifiable {
     }
 
     /// The chat's rows, the streaming reply last.
-    public var rows: [ChatRow] { Timeline.rows(items, streaming: turn.working ? turn.text : nil) }
+    public var rows: [ChatRow] { Timeline.rows(items, streaming: turn.working ? turn.text : nil, failure: failure) }
 
     /// The composer's commands.
     public var commands: [SlashCommand] { Commands.cooee(model: persona?.model ?? "") }
@@ -231,6 +235,12 @@ public final class ChatModel: Identifiable {
             call.handleToolActivity(status == .running ? subject : nil)
         }
         if added, case .you = item.body { pending = nil }
+        settle()
+    }
+
+    private func settle() {
+        let failed = !turn.replying && !["", "done"].contains(turn.state)
+        failure = failed ? chatFailure(turn: turn, items: items) : nil
     }
 
     private func markReadIfNeeded(_ service: ChatService) async {
@@ -244,8 +254,10 @@ public final class ChatModel: Identifiable {
     private func setTurn(_ new: TurnState) {
         if new.working, !turn.working || workingSince == nil { workingSince = .now }
         if !new.working { workingSince = nil }
+        if new.working, !turn.working { stopped = false }
         turn = new
         call.handleTurnState(new)
+        settle()
     }
 }
 

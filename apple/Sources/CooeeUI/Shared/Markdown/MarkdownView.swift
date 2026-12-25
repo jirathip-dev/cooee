@@ -3,24 +3,24 @@
 import SwiftUI
 
 public struct MarkdownView: View {
-    @Environment(\.look) private var look
     public let text: String
-    /// Draws the streaming caret after the last block.
-    public var streaming = false
 
-    public init(text: String, streaming: Bool = false) {
-        self.text = text
-        self.streaming = streaming
-    }
+    public init(text: String) { self.text = text }
 
     public var body: some View {
-        let blocks = Markdown.blocks(text + (streaming ? "▍" : ""))
+        MarkdownBlocks(blocks: Markdown.blocks(text)).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct MarkdownBlocks: View {
+    let blocks: [MarkBlock]
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 BlockView(block: block)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -43,16 +43,16 @@ internal struct BlockView: View {
     private func heading(_ level: Int, _ text: String) -> some View {
         let (size, weight, color): (CGFloat, Font.Weight, Color) =
             switch level {
-            case 1: (21, .bold, look.palette.foreground)
-            case 2: (18, .semibold, look.palette.lead)
-            default: (16, .semibold, look.palette.mute)
+            case 1: (19, .semibold, look.palette.foreground)
+            case 2: (17, .semibold, look.palette.foreground)
+            default: (16, .semibold, look.palette.foreground)
             }
         return Text(Inline.attributed(text)).ui(size, weight, look).foregroundStyle(color)
     }
 
     private func quote(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Rectangle().fill(look.palette.lead)
+            Rectangle().fill(look.palette.edge)
                 .frame(width: 3)
             InlineText(text: text, size: 16).foregroundStyle(look.palette.mute)
         }
@@ -77,8 +77,7 @@ internal struct InlineText: View {
         var out = Inline.attributed(text)
         for run in out.runs where run.inlinePresentationIntent?.contains(.code) == true {
             out[run.range].font = .system(size: size * 0.94, design: .monospaced)
-            out[run.range].foregroundColor = look.palette.lead
-            out[run.range].backgroundColor = look.palette.lead.opacity(0.12)
+            out[run.range].backgroundColor = look.palette.raised
         }
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = look.palette.link
@@ -114,7 +113,7 @@ internal struct ListBlockView: View {
             Text("\(n).").ui(16, .regular, look).foregroundStyle(look.palette.mute)
         } else {
             let bullet = ["•", "◦", "▪︎"][min(item.level, 2)]
-            Text(bullet).ui(16, .bold, look).foregroundStyle(look.palette.lead)
+            Text(bullet).ui(16, .bold, look).foregroundStyle(look.palette.mute)
         }
     }
 }

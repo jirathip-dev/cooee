@@ -19,6 +19,8 @@ public protocol ChatService: AnyObject, Sendable {
     func passkeyChallenge() async throws -> Challenge
     func registerPasskey(passkey: NewPasskey) async throws
     func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws
+    func act(thread: String, item: UInt64, answer: CardAnswer) async throws
+    func retry(thread: String) async throws
     func markRead(thread: String, item: UInt64) async throws
     func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem
     func events(threadId: String, since: String, listener: EventListener) throws -> Subscription

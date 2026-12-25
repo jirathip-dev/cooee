@@ -1,5 +1,5 @@
 use cooee_proto::action::Kind;
-use cooee_proto::{Body, ChatCard, Item};
+use cooee_proto::{Body, ChatCard, Folded, Item};
 
 use super::card::CardView;
 
@@ -23,12 +23,19 @@ impl ToolStatus {
     }
 }
 
+/// What a step of `kind` on `subject` is doing now: `Reading notes.md`.
+#[uniffi::export]
+#[must_use]
+pub fn step_phrase(kind: Kind, subject: &str) -> String {
+    kind.doing(subject)
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 #[allow(
     clippy::large_enum_variant,
     reason = "UniFFI hands Swift the values, so a card can't be boxed"
 )]
-/// What a row holds.
+/// What a row holds. A card carries the line it folds to once answered.
 pub enum ItemBody {
     You {
         text: String,
@@ -45,6 +52,7 @@ pub enum ItemBody {
     },
     Card {
         card: CardView,
+        folded: Option<Folded>,
     },
     Note {
         text: String,
@@ -55,7 +63,8 @@ impl ItemBody {
     pub(crate) fn new(item: &Item) -> Self {
         if let Some(card) = ChatCard::asked(item) {
             return Self::Card {
-                card: CardView::new(&card, None),
+                card: CardView::new(&card),
+                folded: card.folded(None),
             };
         }
         match &item.body {
@@ -78,7 +87,8 @@ impl ItemBody {
                 status: ToolStatus::of(status),
             },
             Body::Card(reply) => Self::Card {
-                card: CardView::new(&reply.card, reply.sent.as_ref().map(|s| s.line.clone())),
+                card: CardView::new(&reply.card),
+                folded: reply.card.folded(reply.sent.as_ref()),
             },
             Body::Approval { tool, .. } => Self::Note { text: tool.clone() },
             Body::Plan { entries } => Self::Note {
@@ -154,14 +164,9 @@ mod tests {
         let card = r#"{"id":3,"at":1,"kind":"card","card":{"kind":"choice","question":"Go?","options":[
             {"value":"y","label":"Yes"},{"value":"n","label":"No"}],"recommended":"y"},
             "sent":{"answer":{"kind":"choice","choice":"y"},"line":"Yes","by":"iPhone","at":2}}"#;
-        let ItemBody::Card {
-            card: CardView::Choice {
-                options, answered, ..
-            },
-        } = body(card)
-        else {
-            panic!("not a choice");
+        let ItemBody::Card { folded, .. } = body(card) else {
+            panic!("not a card");
         };
-        assert_eq!((options.len(), answered.as_deref()), (2, Some("Yes")));
+        assert_eq!(folded.unwrap().text, "You picked Yes");
     }
 }

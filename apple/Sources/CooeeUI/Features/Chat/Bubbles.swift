@@ -1,0 +1,95 @@
+// What was said: the owner's bubble in the bot's colour, and a reply's grey bubbles, which join when they follow
+// each other.
+import CooeeFFI
+import SwiftUI
+
+extension EnvironmentValues {
+    /// The owner's bubble, in the colour of the bot they talk to.
+    @Entry var bubble: Color? = nil
+}
+
+extension View {
+    /// A bubble's fill: tight corners where it joins the one above or below.
+    func bubble(_ fill: Color, joined top: Bool = false, _ bottom: Bool = false) -> some View {
+        padding(.horizontal, 14).padding(.vertical, 10)
+            .background(
+                fill,
+                in: .rect(
+                    topLeadingRadius: top ? 6 : 18, bottomLeadingRadius: bottom ? 6 : 18, bottomTrailingRadius: 18,
+                    topTrailingRadius: 18))
+    }
+}
+
+struct YouBubble: View {
+    @Environment(\.bubble) private var bubble
+    @Environment(\.look) private var look
+    let text: String
+    let files: [String]
+    var voiceNote: VoiceNoteModel? = nil
+    var threadId: String = ""
+    var service: ChatService? = nil
+
+    var body: some View {
+        let voice = files.compactMap { name in parseVoiceNote(filename: name).map { (name, $0) } }.first
+        VStack(alignment: .trailing, spacing: 3) {
+            if let (filename, meta) = voice {
+                VoiceBubble(
+                    seconds: meta.seconds,
+                    playing: voiceNote?.playingFile == filename,
+                    progress: voiceNote?.progress(for: filename) ?? 0,
+                    transcript: text
+                ) {
+                    guard let voiceNote else { return }
+                    Task { await voiceNote.togglePlayback(filename: filename, threadId: threadId, chatService: service) }
+                }
+                .bubble(look.palette.card)
+            } else if !text.isEmpty {
+                Text(text).ui(16, .regular, look).foregroundStyle(look.palette.onBubble)
+                    .textSelection(.enabled)
+                    .bubble(bubble ?? look.palette.raised)
+            }
+            ForEach(files.filter { $0 != voice?.0 }, id: \.self) { FileCard(name: $0) }
+        }
+        .padding(.leading, 60)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+struct ReplyBubbles: View {
+    @Environment(\.look) private var look
+    let parts: [ReplyPart]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
+                MarkdownBlocks(blocks: part.blocks)
+                    .bubble(look.palette.card, joined: index > 0, index < parts.count - 1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct FileCard: View {
+    @Environment(\.look) private var look
+    let name: String
+
+    private var kind: String {
+        let kind = (name as NSString).pathExtension.uppercased()
+        return kind.isEmpty ? "FILE" : kind
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(kind).ui(10, .bold, look).foregroundStyle(look.palette.mute)
+                .frame(width: 44, height: 52)
+                .background(look.palette.background, in: .rect(cornerRadius: 7))
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(look.palette.edge, lineWidth: 1) }
+            Text(name).ui(15, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: 340)
+        .background(look.palette.card, in: .rect(cornerRadius: 16))
+    }
+}

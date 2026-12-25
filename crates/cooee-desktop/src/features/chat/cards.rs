@@ -1,6 +1,6 @@
 mod own;
 
-use cooee_proto::{Asked, ChatCard, Ending, Failure, Folded};
+use cooee_proto::{Asked, ChatCard, Detail, Ending, Failure, Folded};
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, px,
@@ -10,12 +10,6 @@ use crate::app::Desk;
 use crate::features::chat::fields::Field;
 use crate::shared::icons::icon;
 use crate::shared::style::{MONO, button, color};
-
-#[derive(Debug, PartialEq, Eq)]
-enum Detail {
-    Say(String),
-    Code(String),
-}
 
 impl Desk {
     pub(super) fn card(
@@ -64,7 +58,7 @@ impl Desk {
     ) -> AnyElement {
         let p = self.palette;
         let secret = matches!(card, ChatCard::Secret { .. });
-        let details = details(card).into_iter().map(|d| match d {
+        let details = card.details().into_iter().map(|d| match d {
             Detail::Say(text) => div()
                 .text_size(px(14.))
                 .text_color(color(p.mute))
@@ -182,72 +176,4 @@ impl Desk {
 
 fn buttons() -> Div {
     div().flex().flex_wrap().gap(px(8.))
-}
-
-fn details(card: &ChatCard) -> Vec<Detail> {
-    let say = |text: &Option<String>| text.clone().map(Detail::Say);
-    let place = |folder: &Option<String>| folder.as_ref().map(|f| Detail::Say(format!("In {f}")));
-    let touches = |paths: &[String]| {
-        (!paths.is_empty()).then(|| Detail::Say(format!("Touches {}", paths.join(", "))))
-    };
-    let code = |text: &str| (!text.is_empty()).then(|| Detail::Code(text.to_owned()));
-    let all = match card {
-        ChatCard::Approval {
-            persona,
-            folder,
-            why,
-            paths,
-            outside,
-            detail,
-            ..
-        } => vec![
-            persona
-                .as_ref()
-                .map(|p| Detail::Say(p.sentence.clone()))
-                .or_else(|| say(why)),
-            code(detail.as_deref().unwrap_or_default()),
-            place(folder),
-            touches(paths),
-            outside.then(|| Detail::Say("This is outside its own space.".to_owned())),
-        ],
-        ChatCard::Run {
-            command,
-            folder,
-            why,
-            paths,
-            ..
-        } => vec![say(why), code(command), place(folder), touches(paths)],
-        ChatCard::Secret { name, .. } => vec![
-            code(name),
-            Some(Detail::Say(
-                "It goes to the app only, never to the bot.".to_owned(),
-            )),
-        ],
-        ChatCard::Config { diff, .. } => vec![code(diff)],
-        ChatCard::Proposal { detail, .. } | ChatCard::Thread { detail, .. } => {
-            vec![(!detail.is_empty()).then(|| Detail::Say(detail.clone()))]
-        }
-        _ => Vec::new(),
-    };
-    all.into_iter().flatten().collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn an_ask_says_why_then_shows_the_command() {
-        let card: ChatCard = serde_json::from_value(json!({ "kind": "approval", "item": 3,
-            "title": "Use your Mini?", "options": [], "waits": true, "subject": "Use your Mini?",
-            "why": "It needs a file.", "detail": "ls ~/Travel" }))
-        .unwrap();
-        let shown = [
-            Detail::Say("It needs a file.".into()),
-            Detail::Code("ls ~/Travel".into()),
-        ];
-        assert_eq!(details(&card), shown);
-    }
 }
