@@ -78,7 +78,11 @@ struct ChatPeek: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                PortraitView(bird: row.bird, height: 28, still: true)
+                if row.members.isEmpty {
+                    PortraitView(bird: row.bird, height: 28, still: true)
+                } else {
+                    StackedBirds(seats: row.members, size: 38)
+                }
                 Text(row.title).ui(16, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(row.time).ui(13, .regular, look).foregroundStyle(look.palette.mute)

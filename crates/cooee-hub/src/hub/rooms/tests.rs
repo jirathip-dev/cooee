@@ -1,7 +1,7 @@
 use std::fs;
 
 use cooee_core::api::StreamEvent;
-use cooee_core::shed_proto::{ApprovalOption, EventKind};
+use cooee_core::shed_proto::{ApprovalOption, EventKind, Reported};
 use cooee_core::{Body, Reason, RoomTurn, Thread};
 use serde_json::json;
 
@@ -175,6 +175,56 @@ fn a_room_says_who_is_replying_and_what_it_does() {
     let slice = hub.slice("room", None, 50, 0).unwrap();
     assert_eq!((slice.taking, slice.turn.state.as_str()), (None, ""));
     assert_eq!(slice.items.len(), 0);
+}
+
+#[test]
+fn a_bot_that_fails_says_why_and_the_next_one_goes_on() {
+    let dir = scratch("room-failed");
+    let threads = dir.join("data/threads");
+    let turn = |m: &str| json!({ "member": m, "reason": "round" });
+    let room = json!({ "format": 1, "thread": { "id": "room", "title": "room", "messages": [], "kind": "room",
+        "members": [{ "persona": "ada", "session": "s1" }, { "persona": "bo" }], "round": [turn("ada"), turn("bo")], "asked_at": now() } });
+    fs::write(threads.join("room.json"), room.to_string()).unwrap();
+    fs::write(threads.join("room.jsonl"), "").unwrap();
+    let member = json!({ "format": 1, "thread": { "id": "s1", "title": "s1", "messages": [],
+        "terminal": "cooee-s1", "room": "room", "profile": "ada" } });
+    fs::write(threads.join("s1.json"), member.to_string()).unwrap();
+    let asked = json!({ "id": 1, "at": 1, "kind": "you", "text": "hi", "random_id": "r" });
+    fs::write(threads.join("s1.jsonl"), format!("{asked}\n")).unwrap();
+    let hub = hub(&dir);
+    let state = |state: &str, note: Option<&str>| {
+        EventKind::State(Box::new(Reported {
+            state: state.to_owned(),
+            note: note.map(str::to_owned),
+            ..Reported::default()
+        }))
+    };
+    hub.apply(event("s1", 1, state("working", None)));
+    hub.apply(event("s1", 2, state("error", Some("the network dropped"))));
+    let slice = hub.slice("room", None, 50, 0).unwrap();
+    assert_eq!(slice.taking.unwrap().member, "bo");
+    let Body::Note { text } = &slice.items[0].body else {
+        panic!("{:?}", slice.items);
+    };
+    assert_eq!(text, "ada couldn’t reply. The network dropped.");
+}
+
+#[test]
+fn taking_out_the_bot_that_has_the_turn_passes_it_on() {
+    let dir = scratch("room-out");
+    let threads = dir.join("data/threads");
+    let turn = |m: &str| json!({ "member": m, "reason": "round" });
+    let room = json!({ "format": 1, "thread": { "id": "room", "title": "room", "messages": [], "kind": "room",
+        "members": [{ "persona": "ada" }, { "persona": "bo" }, { "persona": "cy" }], "round": [turn("ada"), turn("bo")], "asked_at": now() } });
+    fs::write(threads.join("room.json"), room.to_string()).unwrap();
+    fs::write(threads.join("room.jsonl"), "").unwrap();
+    let hub = hub(&dir);
+    let left = hub.member("room", "ada", true, None).unwrap();
+    assert_eq!(left, ["bo", "cy"]);
+    let slice = hub.slice("room", None, 50, 0).unwrap();
+    assert_eq!(slice.taking.unwrap().member, "bo");
+    let last = hub.member("room", "bo", true, None);
+    assert!(matches!(last, Err(HubError::Refused(why)) if why.contains("at least 2")));
 }
 
 #[test]

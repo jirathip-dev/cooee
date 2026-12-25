@@ -8,7 +8,7 @@ extension ChatModel {
     public func submit() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attached.isEmpty else { return }
-        if attached.isEmpty, let command = Commands.parse(text) {
+        if attached.isEmpty, let command = Commands.parse(text), !isGroup || command == .stop {
             await runParsed(command, rawDraft: draft)
             return
         }
@@ -58,7 +58,7 @@ extension ChatModel {
         guard let service else { return }
         feel(.sent)
         do {
-            if turn.working {
+            if turn.working, !isGroup {
                 let updated = try await service.queue(
                     thread: id, text: message.text, randomId: message.randomId, files: message.files)
                 if !message.files.isEmpty { queuedFiles[message.randomId] = message.files }
@@ -127,12 +127,15 @@ extension ChatModel {
     }
 
     /// Answers a bot's own card.
-    public func act(_ item: UInt64, _ answer: CardAnswer) async {
-        if await attempt({ try await $0.act(thread: self.id, item: item, answer: answer) }) { feel(.approved) }
+    public func act(_ item: UInt64, _ answer: CardAnswer, in thread: String? = nil) async {
+        if await attempt({ try await $0.act(thread: thread ?? self.id, item: item, answer: answer) }) { feel(.approved) }
     }
 
-    /// Answers card `item` with `option` (and a secret's value), after Face ID when the option needs it.
-    public func answer(_ item: UInt64, _ option: AskOption, title: String, value: String? = nil) async {
+    /// Answers card `item` with `option` (and a secret's value), after Face ID when the option needs it. In a group,
+    /// `thread` is the asking bot's own.
+    public func answer(
+        _ item: UInt64, _ option: AskOption, title: String, value: String? = nil, in thread: String? = nil
+    ) async {
         let answered = await attempt { service in
             var passkey: Assertion?
             if option.faceId {
@@ -144,7 +147,7 @@ extension ChatModel {
                 }
             }
             try await service.answer(
-                thread: self.id, item: item, option: option.id, value: value, passkey: passkey)
+                thread: thread ?? self.id, item: item, option: option.id, value: value, passkey: passkey)
         }
         if answered { feel(option.refuses ? .picked : .approved) }
     }

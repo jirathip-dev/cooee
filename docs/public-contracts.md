@@ -211,6 +211,14 @@ again with the same `random_id` answers the first group.
 **`CooeeClient::seat_bot`** and **`CooeeClient::unseat_bot`**
 
 The place a bot has in the group is the order it answers in. Renaming and muting a group use `move_chat` without a bot.
+A group keeps at least two bots. Taking out the one that has the turn passes the turn on.
+
+## [`crates/cooee-ffi/src/models/home.rs`](../crates/cooee-ffi/src/models/home.rs)
+
+**`mention_parts`**
+
+Uses the server's own rule for `@name`, so a name is bold exactly when it picks who answers. `Seated::handle` is what to
+write after `@`: the bot's name without spaces, or its id when the name has marks the rule stops at.
 
 ## [`crates/cooee-ffi/src/client/search.rs`](../crates/cooee-ffi/src/client/search.rs)
 

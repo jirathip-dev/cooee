@@ -19,7 +19,9 @@ pub use events::{
 };
 pub use failure::{ChatFailure, chat_failure};
 pub use file::{ChatFile, file_from, own_file, sealed_page, text_page};
-pub use home::{ChatAbout, PersonaCard, PinnedBird, Seated, SessionRow, Sessions, Tone, mood};
+pub use home::{
+    ChatAbout, PersonaCard, PinnedBird, Seated, SessionRow, Sessions, Tone, mention_parts, mood,
+};
 pub use page::ThreadPage;
 pub use panel::{
     AgentGap, AgentOption, ConnectorPick, MemoryNote, ModelEntry, ModelOffer, PersonaDetail,

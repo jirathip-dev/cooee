@@ -25,6 +25,7 @@ extension View {
 struct YouBubble: View {
     @Environment(\.bubble) private var bubble
     @Environment(\.look) private var look
+    @Environment(\.named) private var named
     let text: String
     let files: [String]
     var mark: Mark? = nil
@@ -49,7 +50,8 @@ struct YouBubble: View {
                 }
                 .bubble(look.palette.card)
             } else if !text.isEmpty {
-                Text(text).ui(16, .regular, look).foregroundStyle(look.palette.onBubble)
+                Text(AttributedString(text).naming(named)).ui(16, .regular, look)
+                    .foregroundStyle(look.palette.onBubble)
                     .textSelection(.enabled)
                     .bubble(bubble ?? look.palette.raised, ring: found ? look.palette.lead : nil)
                     .reactable(mark, mine: true)

@@ -176,6 +176,7 @@ impl Hub {
         Some(After {
             next,
             reply,
+            failure: live.failure(&was),
             seat,
             asked,
         })
@@ -203,6 +204,7 @@ impl Hub {
         let Some(After {
             next,
             reply,
+            failure,
             seat,
             asked,
         }) = after
@@ -212,6 +214,11 @@ impl Hub {
         let done = next.and_then(|q| self.send_next(live, q));
         let done = match reply {
             Some(body) if !seat.0.is_empty() => done.and(self.replied(&seat.0, &seat.1, body)),
+            None if let Some(why) = failure
+                && !seat.0.is_empty() =>
+            {
+                done.and(self.failed(&seat.0, &seat.1, &why))
+            }
             Some(Body::Agent { text, .. }) => done.and(self.finish_exchange(&asked, text)),
             _ => done,
         };

@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use cooee_core::{
-    Body, Change, Item, Reason, RoomTurn, agents, api::StreamEvent, shed_proto::ErrorCode,
+    Body, Change, Failure, Item, Reason, RoomTurn, Turn, agents, api::StreamEvent,
+    shed_proto::ErrorCode,
 };
 
 use super::{
@@ -153,15 +154,36 @@ impl Hub {
                 }
             }
             Err(e) => {
-                let names = agents::list(self.config_dir(), &self.data);
-                let text = format!("{} couldn’t reply: {e}", display(&names, persona));
-                let item = l.chat.push(now(), 0, Body::Note { text });
-                self.room_push(&l.meta, persona, ("fail", &e.to_string()), item.id);
-                l.publish(self, vec![Change::Item(item)])?;
                 drop(l);
-                self.replied(room, persona, None)
+                let turn = Turn {
+                    state: "unconnected".to_owned(),
+                    note: Some(e.to_string()),
+                    ..Turn::default()
+                };
+                let why = Failure::of(&turn, &[]).map(|f| f.why);
+                self.failed(room, persona, &why.unwrap_or_default())
             }
         }
+    }
+
+    pub(in crate::hub) fn failed(
+        &self,
+        room: &str,
+        persona: &str,
+        why: &str,
+    ) -> Result<(), HubError> {
+        let live = self.live(room)?;
+        let mut l = lock(&live);
+        if l.taking().is_none_or(|t| t.member != persona) {
+            return Ok(());
+        }
+        let names = agents::list(self.config_dir(), &self.data);
+        let text = format!("{} couldn’t reply. {why}", display(&names, persona));
+        let item = l.chat.push(now(), 0, Body::Note { text });
+        self.room_push(&l.meta, persona, ("fail", why), item.id);
+        l.publish(self, vec![Change::Item(item)])?;
+        drop(l);
+        self.replied(room, persona, None)
     }
 
     pub(in crate::hub) fn seat(
@@ -194,7 +216,6 @@ impl Hub {
             return Ok(());
         }
         l.meta.round.remove(0);
-        l.doing.clear();
         let mut changes = Vec::new();
         let mut capped = false;
         let reply = reply.into().filter(|b| match b {
@@ -231,21 +252,24 @@ impl Hub {
             changes.push(Change::Item(l.chat.push(now(), 0, Body::Note { text })));
             l.emit(stop("cap"));
         }
-        let finished = l.meta.round.is_empty();
-        if finished {
+        if l.meta.round.is_empty() {
             l.meta.taken = 0;
         }
         self.save(&l)?;
         l.publish(self, changes)?;
-        if finished {
+        self.next_turn(&mut l)
+    }
+
+    pub(super) fn next_turn(&self, l: &mut Live) -> Result<(), HubError> {
+        l.doing.clear();
+        if l.meta.round.is_empty() {
             let turn = l.turn();
             l.emit(StreamEvent::State(turn));
             l.emit(stop("done"));
             return Ok(());
         }
-        drop(l);
         self.turns
-            .send(room.to_owned())
+            .send(l.meta.id.clone())
             .map_err(|e| refused(e.to_string()))
     }
 

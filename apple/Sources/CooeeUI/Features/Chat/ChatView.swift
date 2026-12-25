@@ -116,7 +116,7 @@ public struct ChatView: View {
     private var threadContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             if chat.rows.isEmpty && cue == .ready && chat.pending == nil && chat.kept == nil {
-                Text("Ask anything, or poke me.").ui(15, .regular, look)
+                Text(chat.isGroup ? "Say hello to everyone." : "Ask anything, or poke me.").ui(15, .regular, look)
                     .foregroundStyle(look.palette.mute).frame(maxWidth: .infinity)
             }
             ForEach(chat.rows) { row in ChatRowView(chat: chat, row: row).id(row.id) }
@@ -129,6 +129,7 @@ public struct ChatView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .environment(\.bubble, chat.bubble(look))
+        .environment(\.named, chat.seats)
         .environment(\.react) { item, emoji, on in Task { await chat.react(item, emoji, on: on) } }
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
@@ -136,7 +137,7 @@ public struct ChatView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ChatActivity(chat: chat)
+            if chat.isGroup { GroupActivity(chat: chat) } else { ChatActivity(chat: chat) }
             ForEach(chat.queue, id: \.randomId) { queued in
                 QueuedRow(
                     queued: queued,

@@ -10,6 +10,7 @@ public final class AppModel {
     public internal(set) var hasLoadedHome = false
     public var chat: ChatModel?
     public var newChat: PersonaCard?
+    public var showNewGroup = false
     public let icon = AppIconModel()
     public let push: PushModel
     public var pendingCallPersonaId: String?
@@ -120,6 +121,7 @@ public final class AppModel {
         pendingChat?.close()
         pendingChat = nil
         newChat = nil
+        showNewGroup = false
         showPanel = false
     }
 
@@ -157,6 +159,7 @@ public final class AppModel {
 
     internal func makeChat(id: String, title: String, persona: PersonaCard?, service: ChatService?) -> ChatModel {
         let model = ChatModel(id: id, title: title, persona: persona, service: service)
+        seat(model)
         let generation = serviceGeneration
         // A late 401 from a chat on a server since replaced (re-paired or unpaired) must not clear the new pairing.
         model.onUnauthorized = { [weak self] in
@@ -230,6 +233,7 @@ public final class AppModel {
             sessions = loaded
             hasLoadedHome = true
             problem = nil
+            if let chat { seat(chat) }
             _ = await syncGlanceCache()
         } catch {
             guard serviceGeneration == generation, service === captured else { return }
@@ -261,9 +265,18 @@ public final class AppModel {
     /// Opens `row`'s chat.
     public func open(_ row: SessionRow) {
         chat?.close()
-        let persona = sessions.personas.first { $0.id == row.persona }
-        chat = makeChat(id: row.id, title: row.title, persona: persona, service: service)
+        chat = chat(of: row)
     }
+
+    /// Opens `row`'s chat once the sheet over it has gone.
+    func openNext(_ row: SessionRow) { pendingChat = chat(of: row) }
+
+    private func chat(of row: SessionRow) -> ChatModel {
+        let persona = sessions.personas.first { $0.id == row.persona }
+        return makeChat(id: row.id, title: row.title, persona: persona, service: service)
+    }
+
+    func feel(_ what: Feel) { felt = .next(what, after: felt) }
 
     /// Opens a pinned bird's newest chat, or a new one with it.
     public func open(_ bird: PinnedBird) {

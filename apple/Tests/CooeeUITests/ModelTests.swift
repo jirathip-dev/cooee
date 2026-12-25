@@ -363,7 +363,7 @@ final class FakeService: ChatService, @unchecked Sendable {
     let demo = AppModel.launch(arguments: ["-fixtures"], environment: [:], savedURL: nil, savedToken: nil, device: "Mac")
     #expect(demo.isPaired && demo.problem == nil)
     await demo.refresh()
-    #expect(demo.sessions.rows.count == 5)
+    #expect(demo.sessions.rows.count == 6)
 
     let live = AppModel.launch(
         arguments: [], environment: ["COOEE_SERVER": "http://127.0.0.1:4747"],

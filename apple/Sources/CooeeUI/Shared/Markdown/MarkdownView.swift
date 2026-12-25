@@ -63,6 +63,7 @@ internal struct BlockView: View {
 /// Inline markdown with links in the link colour and code as a tinted mono chip.
 internal struct InlineText: View {
     @Environment(\.look) private var look
+    @Environment(\.named) private var named
     let text: String
     let size: CGFloat
 
@@ -74,7 +75,7 @@ internal struct InlineText: View {
     }
 
     private var styled: AttributedString {
-        var out = Inline.attributed(text)
+        var out = Inline.attributed(text).naming(named)
         for run in out.runs where run.inlinePresentationIntent?.contains(.code) == true {
             out[run.range].font = .system(size: size * 0.94, design: .monospaced)
             out[run.range].backgroundColor = look.palette.raised

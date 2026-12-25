@@ -5,20 +5,20 @@ import CooeeFFI
 import Foundation
 
 public enum Fixtures {
-    static func persona(_ id: String, _ name: String, _ avatar: PersonaBird, model: String = "", chief: Bool = false)
-        -> PersonaCard
-    {
+    static func persona(
+        _ id: String, _ name: String, _ avatar: PersonaBird, model: String = "", chief: Bool = false, job: String
+    ) -> PersonaCard {
         PersonaCard(
             id: id, name: name, chief: chief, pinned: chief || id != "planner", bird: avatar, agent: "claude",
-            model: model)
+            model: model, job: job)
     }
 
-    public static let chief = persona("chief", "Chief", PersonaBird(species: .galah, colorway: 0), chief: true)
-    public static let analyst = persona("analyst", "Analyst", PersonaBird(species: .galah, colorway: 1), model: "GPT-5.5")
+    public static let chief = persona("chief", "Chief", PersonaBird(species: .galah, colorway: 0), chief: true, job: "Runs errands")
+    public static let analyst = persona("analyst", "Analyst", PersonaBird(species: .galah, colorway: 1), model: "GPT-5.5", job: "Checks the numbers")
     public static let researcher = persona(
-        "researcher", "Researcher", PersonaBird(species: .cockatoo, colorway: 2), model: "Sonnet 5.5")
-    public static let planner = persona("planner", "Planner", PersonaBird(species: .galah, colorway: 2))
-    public static let manager = persona("manager", "Account Manager", PersonaBird(species: .budgie, colorway: 3))
+        "researcher", "Researcher", PersonaBird(species: .cockatoo, colorway: 2), model: "Sonnet 5.5", job: "Finds things out")
+    public static let planner = persona("planner", "Planner", PersonaBird(species: .galah, colorway: 2), job: "Keeps your calendar")
+    public static let manager = persona("manager", "Account Manager", PersonaBird(species: .budgie, colorway: 3), job: "Invoices and post")
 
     static func ago(_ minutes: Double, now: Date = .now) -> UInt64 {
         UInt64((now.timeIntervalSince1970 - minutes * 60) * 1000)

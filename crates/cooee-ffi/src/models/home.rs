@@ -1,6 +1,8 @@
 use cooee_proto::agents::{Agent, Role};
 use cooee_proto::api::Home;
-use cooee_proto::{BirdMood, PersonaBird, Summary};
+use cooee_proto::{BirdMood, PersonaBird, Summary, mention_handle, mention_key, mentions};
+
+use crate::client::search::SearchPart;
 
 /// How a row's last line is toned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -54,6 +56,17 @@ pub struct PersonaCard {
     pub agent: String,
     /// The model (empty: the agent's default).
     pub model: String,
+    /// What it's for, in a line.
+    pub job: String,
+}
+
+fn job(p: &Agent) -> String {
+    p.character
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 impl PersonaCard {
@@ -66,6 +79,7 @@ impl PersonaCard {
             bird: PersonaBird::of(p.avatar.as_deref(), &p.id),
             agent: p.agent.clone(),
             model: p.model.clone(),
+            job: job(p),
         }
     }
 }
@@ -86,6 +100,50 @@ pub struct Seated {
     pub id: String,
     pub name: String,
     pub bird: PersonaBird,
+    /// What it's for, in a line.
+    pub job: String,
+    /// What to write after `@` to name it.
+    pub handle: String,
+}
+
+impl Seated {
+    fn new(id: &str, bot: Option<&Agent>) -> Self {
+        let name = bot.map_or(id, |p| p.name.as_str());
+        Self {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            bird: PersonaBird::of(bot.and_then(|p| p.avatar.as_deref()), id),
+            job: bot.map_or_else(String::new, job),
+            handle: mention_handle(id, name),
+        }
+    }
+}
+
+/// `text` in runs, those naming one of `bots` or the owner marked.
+#[uniffi::export]
+#[must_use]
+pub fn mention_parts(text: &str, bots: &[Seated]) -> Vec<SearchPart> {
+    let ours = |key: &str| {
+        matches!(key, "you" | "owner")
+            || bots
+                .iter()
+                .any(|b| key == mention_key(&b.id) || key == mention_key(&b.name))
+    };
+    let mut parts = Vec::new();
+    let mut push = |text: Option<&str>, marked| {
+        let text = text.unwrap_or_default().to_owned();
+        if !text.is_empty() {
+            parts.push(SearchPart { text, marked });
+        }
+    };
+    let mut from = 0;
+    for (at, _) in mentions(text).filter(|(_, key)| ours(key)) {
+        push(text.get(from..at.start), false);
+        push(text.get(at.clone()), true);
+        from = at.end;
+    }
+    push(text.get(from..), false);
+    parts
 }
 
 /// One chat's row.
@@ -188,14 +246,7 @@ impl Sessions {
 
 fn row(t: &Summary, agents: &[&Agent], now: u64) -> SessionRow {
     let bot = agents.iter().find(|p| p.id == t.persona);
-    let seated = |id: &String| {
-        let bot = agents.iter().find(|p| &p.id == id);
-        Seated {
-            id: id.clone(),
-            name: bot.map_or_else(|| id.clone(), |p| p.name.clone()),
-            bird: PersonaBird::of(bot.and_then(|p| p.avatar.as_deref()), id),
-        }
-    };
+    let seated = |id: &String| Seated::new(id, agents.iter().copied().find(|p| &p.id == id));
     let key = bot.map_or(t.agent.as_str(), |p| p.id.as_str());
     SessionRow {
         id: t.id.clone(),
@@ -224,7 +275,7 @@ mod tests {
         {"id":"t4","title":"Friday trip","state":"working","last":"You: hi","members":["analyst","gone"]}],
       "personas":[
         {"id":"chief","name":"Chief","role":"chief","character":"","instructions":"","folder":"","agent":"claude","model":"","effort":"","unread":0},
-        {"id":"analyst","name":"Analyst","avatar":"bird-wren-1","character":"","instructions":"","folder":"","agent":"codex","model":"gpt-5.5","effort":"","unread":2}]}"#;
+        {"id":"analyst","name":"Analyst","avatar":"bird-wren-1","character":"\nReads filings\nand more","instructions":"","folder":"","agent":"codex","model":"gpt-5.5","effort":"","unread":2}]}"#;
 
     #[test]
     fn chief_stays_first_even_when_only_another_persona_is_explicitly_pinned() {
@@ -250,6 +301,23 @@ mod tests {
             .collect();
         assert_eq!(seats[0], ("analyst", "Analyst", 1));
         assert_eq!((seats[1].0, seats[1].1), ("gone", "gone"));
+        let bots = &s.rows[2].members;
+        assert_eq!(
+            (bots[0].job.as_str(), bots[0].handle.as_str()),
+            ("Reads filings", "Analyst")
+        );
+        assert_eq!(s.personas[1].job, "Reads filings");
+        let parts = mention_parts("Ask @analyst, @you or @nobody", bots);
+        let marked: Vec<&str> = parts
+            .iter()
+            .filter(|p| p.marked)
+            .map(|p| p.text.as_str())
+            .collect();
+        assert_eq!(marked, ["@analyst", "@you"]);
+        assert_eq!(
+            parts.iter().map(|p| p.text.as_str()).collect::<String>(),
+            "Ask @analyst, @you or @nobody"
+        );
         assert_eq!(
             (s.rows[0].title.as_str(), s.rows[0].tone),
             ("Analyst", Tone::Working)

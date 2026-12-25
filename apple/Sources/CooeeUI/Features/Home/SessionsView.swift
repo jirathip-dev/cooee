@@ -130,6 +130,10 @@ public struct SessionsView: View {
                     ForEach(app.sessions.personas, id: \.id) { persona in
                         Button(persona.name) { app.newChat = persona }
                     }
+                    if app.sessions.personas.count >= GroupSize.fewest {
+                        Divider()
+                        Button("New group", systemImage: "person.2") { app.showNewGroup = true }
+                    }
                 } label: {
                     plus
                 }
@@ -216,7 +220,11 @@ internal struct SessionRowView: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            PortraitView(bird: row.bird, mood: row.mood, height: 32, still: row.mood == .idle)
+            if row.members.isEmpty {
+                PortraitView(bird: row.bird, mood: row.mood, height: 32, still: row.mood == .idle)
+            } else {
+                StackedBirds(seats: row.members, size: 44).frame(width: 34, height: 32)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.title).ui(16, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(1)

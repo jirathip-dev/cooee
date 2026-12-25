@@ -70,7 +70,12 @@ struct HistoryReader: View {
     private func header(_ row: SessionRow) -> some View {
         ZStack(alignment: .topLeading) {
             VStack(spacing: -10) {
-                PortraitView(bird: row.bird, height: width == .compact ? 62 : 56, interactive: true)
+                let height: CGFloat = width == .compact ? 62 : 56
+                if row.members.isEmpty {
+                    PortraitView(bird: row.bird, height: height, interactive: true)
+                } else {
+                    GroupPortraits(seats: row.members, height: height)
+                }
                 Text(row.title).lineLimit(1).ui(width == .compact ? 15 : 14, .semibold, look)
                     .padding(.horizontal, 14).padding(.vertical, 7)
                     .surface(look, radius: 22).frame(minHeight: 44)
@@ -82,14 +87,15 @@ struct HistoryReader: View {
     }
 
     private func conversation(_ row: SessionRow) -> some View {
-        let rows = Timeline.rows(lines) { name(of: $0, in: app.sessions) }
+        let rows = Timeline.rows(lines) { who in app.sessions.personas.first { $0.id == who }.map(Seated.init) }
         let found = Found(item: hit.item, words: hit.parts.filter(\.marked).map(\.text))
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(rows) { old($0, found) }
                 }
-                .environment(\.bubble, row.bird.bubble(look))
+                .environment(\.bubble, row.members.isEmpty ? row.bird.bubble(look) : look.palette.raised)
+                .environment(\.named, row.members)
                 .frame(maxWidth: 760).frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
             }
@@ -106,8 +112,9 @@ struct HistoryReader: View {
         switch row {
         case .you(let mark, let text, let files): YouBubble(text: text, files: files, found: mark.item == found.item)
         case .reply(_, let parts): ReplyBubbles(parts: parts, found: found.part(in: parts))
+        case .speaker(_, let seat): SpeakerRow(seat: seat)
         case .day(_, let text), .note(_, let text): NoteRow(text: text)
-        case .tools, .card, .folded, .failed: EmptyView()
+        case .tools, .card, .ask, .folded, .failed: EmptyView()
         }
     }
 

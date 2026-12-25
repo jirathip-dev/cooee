@@ -48,13 +48,15 @@ internal struct ComposerMenu: View {
                     Label("Dictate", systemImage: "waveform.and.mic")
                 }
                 .disabled(chat.call.isCapturing || chat.voiceNote.isCapturing)
-                Button {
-                    close()
-                    Task { await chat.startCall() }
-                } label: {
-                    Label(chat.call.active ? "Back to the call" : "Call", systemImage: "phone")
+                if !chat.isGroup {
+                    Button {
+                        close()
+                        Task { await chat.startCall() }
+                    } label: {
+                        Label(chat.call.active ? "Back to the call" : "Call", systemImage: "phone")
+                    }
+                    .disabled(!chat.call.active && (chat.call.starting || chat.isComposerCapturing))
                 }
-                .disabled(!chat.call.active && (chat.call.starting || chat.isComposerCapturing))
             }
             if chat.turn.effort != nil || chat.turn.policy != nil {
                 Section("Session") { SessionChips(turn: chat.turn) }
@@ -112,4 +114,15 @@ internal struct ComposerMenu: View {
         }
         close()
     }
+}
+
+/// The session's chips over the composer: how hard it thinks and its approval mode.
+internal struct SessionChips: View {
+    let turn: TurnState
+    var body: some View {
+        if let effort = turn.effort { LabeledContent("Effort", value: effort) }
+        if let policy = turn.policy { LabeledContent("Mode", value: Self.mode(policy)) }
+    }
+
+    private static func mode(_ policy: Policy) -> String { policy == .allow ? "Go ahead" : "Ask me first" }
 }

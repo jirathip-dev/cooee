@@ -70,9 +70,14 @@ public final class FixtureService: ChatService, @unchecked Sendable {
     internal let store = FixtureStore()
     public init() {}
 
-    public func sessions() async throws -> Sessions { Fixtures.sessions }
+    public func sessions() async throws -> Sessions {
+        var home = Fixtures.sessions
+        home.rows = store.with { $0.groups } + home.rows
+        return home
+    }
 
     public func page(thread: String, around: UInt64?, before: UInt32) async throws -> ThreadPage {
+        if thread == Fixtures.trip.id { return Fixtures.tripPage }
         let working = thread == "t-analyst"
         let items: [ChatItem] =
             switch thread {
@@ -138,7 +143,15 @@ public final class FixtureService: ChatService, @unchecked Sendable {
     public func answer(thread: String, item: UInt64, option: String, value: String?, passkey: Assertion?) async throws {}
     public func act(thread: String, item: UInt64, answer: CardAnswer) async throws {}
     public func react(thread: String, item: UInt64, emoji: String, on: Bool) async throws {}
-    public func moveChat(thread: String, bot: String?, what: ChatMove) async throws {}
+    public func moveChat(thread: String, bot: String?, what: ChatMove) async throws {
+        change(thread) { group in
+            switch what {
+            case .rename(let name): group.title = name
+            case .mute(let on): group.about.muted = on
+            default: break
+            }
+        }
+    }
     public func retry(thread: String) async throws {}
     public func markRead(thread: String, item: UInt64) async throws {}
     public func pickModel(thread: String, model: String, effort: String?) async throws -> ChatItem {

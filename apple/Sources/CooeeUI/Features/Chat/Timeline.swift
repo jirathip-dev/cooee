@@ -29,10 +29,12 @@ public struct ReplyPart: Equatable, Sendable, Identifiable {
 public enum ChatRow: Equatable, Sendable, Identifiable {
     case day(id: UInt64, text: String)
     case you(Mark, text: String, files: [String])
+    case speaker(id: String, Seated)
     case reply(id: String, [ReplyPart])
     case tools(id: UInt64, [ToolLine])
     case card(id: UInt64, CardView)
     case folded(id: UInt64, Folded)
+    case ask(RoomAskEvent)
     case failed(ChatFailure)
     case note(id: UInt64, text: String)
 
@@ -40,9 +42,11 @@ public enum ChatRow: Equatable, Sendable, Identifiable {
         switch self {
         case .day(let id, _): "d\(id)"
         case .you(let mark, _, _): "y\(mark.item)"
+        case .speaker(let id, _): "s\(id)"
         case .reply(let id, _): id
         case .tools(let id, _): "t\(id)"
         case .card(let id, _), .folded(let id, _): "c\(id)"
+        case .ask(let ask): "q\(ask.session)-\(ask.item.id)"
         case .failed: "failed"
         case .note(let id, _): "n\(id)"
         }
@@ -68,22 +72,57 @@ public enum Timeline {
         return rows
     }
 
-    /// Old messages as their chat shows them. In a group, `name` says who speaks.
+    /// A group's rows: `seat` is who speaks, shown over what they say, with their open cards last.
     static func rows(
-        _ lines: [HistoryLine], clock: DeviceClock = .now, name: (String) -> String
+        _ items: [ChatItem], clock: DeviceClock = .now, asks: [RoomAskEvent], seat: (String) -> Seated?
     ) -> [ChatRow] {
         var rows: [ChatRow] = []
         var before: UInt64?
-        var speaker = "reply"
+        var speaker = ""
+        for item in items {
+            if let day = dayLine(before: before, at: item.at, clock: clock) {
+                rows.append(.day(id: item.id, text: day))
+                speaker = ""
+            }
+            before = item.at
+            speak(item.speaker, as: "\(item.id)", after: &speaker, in: &rows, seat)
+            add(item, to: &rows)
+        }
+        for ask in asks {
+            speak(ask.member, as: "\(ask.session)-\(ask.item.id)", after: &speaker, in: &rows, seat)
+            rows.append(.ask(ask))
+        }
+        return rows
+    }
+
+    /// Says who speaks when that changed. The owner and notes have no name over them.
+    private static func speak(
+        _ who: String, as id: String, after speaker: inout String, in rows: inout [ChatRow], _ seat: (String) -> Seated?
+    ) {
+        defer { speaker = who }
+        guard who != speaker, !who.isEmpty, who != "owner" else { return }
+        let bird = PersonaBird(species: .galah, colorway: 0)
+        rows.append(.speaker(id: id, seat(who) ?? Seated(id: who, name: who, bird: bird, job: "", handle: who)))
+    }
+
+    /// Old messages as their chat shows them. In a group, `seat` is who speaks.
+    static func rows(
+        _ lines: [HistoryLine], clock: DeviceClock = .now, seat: (String) -> Seated?
+    ) -> [ChatRow] {
+        var rows: [ChatRow] = []
+        var before: UInt64?
+        var speaker = ""
         for line in lines {
-            if let day = dayLine(before: before, at: line.at, clock: clock) { rows.append(.day(id: line.id, text: day)) }
+            if let day = dayLine(before: before, at: line.at, clock: clock) {
+                rows.append(.day(id: line.id, text: day))
+                speaker = ""
+            }
             before = line.at
             let mark = Mark(item: line.id, given: [])
+            speak(line.who == "reply" ? "" : line.who, as: "\(line.id)", after: &speaker, in: &rows, seat)
             if line.who == "owner" {
                 rows.append(.you(mark, text: line.text, files: []))
             } else {
-                if line.who != speaker, line.who != "reply" { rows.append(.note(id: line.id, text: name(line.who))) }
-                speaker = line.who
                 reply(Markdown.blocks(line.text), as: "a\(line.id)", nil, in: &rows)
             }
         }

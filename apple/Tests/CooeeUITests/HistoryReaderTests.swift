@@ -10,7 +10,7 @@ private func line(_ id: UInt64, _ who: String, _ text: String) -> HistoryLine {
 }
 
 private func shown(_ lines: [HistoryLine]) -> [ChatRow] {
-    Timeline.rows(lines, clock: utc) { $0 == "p2" ? "Analyst" : $0 }.filter { if case .day = $0 { false } else { true } }
+    Timeline.rows(lines, clock: utc) { $0 == "p2" ? Seated(Fixtures.analyst) : nil }.filter { if case .day = $0 { false } else { true } }
 }
 
 @Test func oldMessagesReadAsTheirChatDoes() {
@@ -24,7 +24,7 @@ private func shown(_ lines: [HistoryLine]) -> [ChatRow] {
 
 @Test func aGroupSaysWhoSpoke() {
     let rows = shown([line(1, "owner", "Hello"), line(2, "p2", "Hi"), line(3, "p2", "All set"), line(4, "p3", "Same")])
-    let names = rows.compactMap { if case .note(_, let name) = $0 { name } else { nil } }
+    let names = rows.compactMap { if case .speaker(_, let seat) = $0 { seat.name } else { nil } }
     #expect(names == ["Analyst", "p3"])
 }
 

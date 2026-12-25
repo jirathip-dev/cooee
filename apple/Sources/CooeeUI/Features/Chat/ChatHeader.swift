@@ -1,14 +1,9 @@
 import CooeeFFI
 import SwiftUI
 
-/// A thread without a persona (including a group) still has Home's identity.
+/// A thread without a persona still has Home's identity.
 struct ChatRoster: Sendable {
     var row: SessionRow?
-    var personas: [PersonaCard] = []
-
-    var members: [PersonaBird] {
-        (row?.members ?? []).map(\.bird)
-    }
 }
 
 extension EnvironmentValues {
@@ -20,7 +15,7 @@ struct ChatHeader: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.chatRoster) private var roster
-    @State private var showGroup = false
+    @State private var showDetails = false
     let chat: ChatModel
     let back: (() -> Void)?
     let openPanel: (() -> Void)?
@@ -77,18 +72,13 @@ struct ChatHeader: View {
         }
         .padding(.top, 8).padding(.bottom, 8)
         .padding(.horizontal, 16)
-        .sheet(isPresented: $showGroup) { details }
+        .sheet(isPresented: $showDetails) { details }
     }
 
     @ViewBuilder private var portraits: some View {
-        let members = roster.members
-        if members.count > 1 {
-            HStack(alignment: .bottom, spacing: -8) {
-                ForEach(Array(members.prefix(3).enumerated()), id: \.offset) { index, bird in
-                    PortraitView(bird: bird, mood: mood, height: height * (index == 1 ? 0.72 : 0.63),
-                        interactive: true, cue: cue)
-                }
-            }.frame(height: height, alignment: .bottom)
+        if chat.isGroup {
+            GroupPortraits(
+                seats: chat.seats, height: height, taking: chat.taking?.member, waits: chat.turn.state == "blocked", cue: cue)
         } else {
             PortraitView(bird: chat.persona?.bird ?? roster.row?.bird ?? PersonaBird(species: .galah, colorway: 0),
                 mood: mood, height: height, interactive: true, cue: cue)
@@ -96,21 +86,16 @@ struct ChatHeader: View {
     }
 
     private func profile() {
-        if let openPanel { openPanel() } else { showGroup = true }
+        if let openPanel { openPanel() } else { showDetails = true }
     }
 
     private var details: some View {
         NavigationStack {
             List {
                 Section("Conversation") { Text(chat.title) }
-                if let members = roster.row?.members, !members.isEmpty {
-                    Section("Members") {
-                        ForEach(members, id: \.id) { Text($0.name) }
-                    }
-                }
             }
             .navigationTitle(name)
-            .toolbar { Button("Done") { showGroup = false } }
+            .toolbar { Button("Done") { showDetails = false } }
         }
         .presentationDetents([.medium, .large])
     }

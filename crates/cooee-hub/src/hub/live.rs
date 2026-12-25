@@ -5,7 +5,7 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Change, Chat, Item, Kind, Queued, RoomTurn, StoreError, Thread, Turn,
+    Body, Change, Chat, Failure, Item, Kind, Queued, RoomTurn, StoreError, Thread, Turn,
     api::{StreamEvent, TextChunk},
     shed_proto::Event,
 };
@@ -50,6 +50,7 @@ pub(super) struct Live {
 pub(super) struct After {
     pub(super) next: Result<Option<Queued>, HubError>,
     pub(super) reply: Option<Body>,
+    pub(super) failure: Option<String>,
     pub(super) seat: (String, String),
     pub(super) asked: String,
 }
@@ -96,6 +97,13 @@ impl Live {
             state.clone_into(&mut turn.state);
         }
         turn
+    }
+
+    pub(super) fn failure(&self, was: &str) -> Option<String> {
+        let failure = Failure::of(&self.chat.turn, &self.chat.items);
+        failure
+            .filter(|_| was != self.chat.turn.state)
+            .map(|f| f.why)
     }
 
     pub(super) fn taking(&self) -> Option<RoomTurn> {

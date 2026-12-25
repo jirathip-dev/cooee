@@ -208,6 +208,7 @@ extension Fixtures {
 
 internal final class FixtureStore: @unchecked Sendable {
     private let lock = NSLock()
+    var groups = [Fixtures.trip]
     var personas: [PersonaDetail] = Fixtures.personaDetails()
     var routines: [String: [RoutineItem]] = [
         "analyst": [

@@ -38,6 +38,14 @@ public final class ChatModel: Identifiable {
     /// The file shown over the chat.
     var opened: OpenFile?
     public internal(set) var workingSince: Date?
+    /// A group's bots, in the order they answer; none in a chat with one bot.
+    var seats: [Seated] = []
+    /// Every bot there is, to name one that left the group.
+    @ObservationIgnored var cast: [Seated] = []
+    /// The cards of a group's bots.
+    var asks: [RoomAskEvent] = []
+    /// Whose turn it is in a group.
+    private(set) var taking: RoomTurn?
     /// The owner stopped the turn.
     var stopped = false
     public internal(set) var connection = ConnectionState.live
@@ -93,10 +101,16 @@ public final class ChatModel: Identifiable {
     }
 
     /// The chat's rows, the streaming reply last.
-    public var rows: [ChatRow] { Timeline.rows(items, streaming: turn.working ? turn.text : nil, failure: failure) }
+    public var rows: [ChatRow] {
+        if isGroup { return Timeline.rows(items, asks: asks) { seat($0) } }
+        return Timeline.rows(items, streaming: turn.working ? turn.text : nil, failure: failure)
+    }
 
     /// The composer's commands.
-    public var commands: [SlashCommand] { Commands.cooee(model: persona?.model ?? "") }
+    public var commands: [SlashCommand] {
+        let all = Commands.cooee(model: persona?.model ?? "")
+        return isGroup ? all.filter { $0.name == "/stop" } : all
+    }
 
     /// Highest-priority error visible above the composer, including call startup, dictation, and voice note failures.
     public var activeProblem: String? {
@@ -145,6 +159,8 @@ public final class ChatModel: Identifiable {
 
     internal func show(_ page: ThreadPage) {
         items = page.items
+        asks = page.asks
+        taking = page.taking
         setTurn(page.turn)
         setQueue(page.queue)
         pending = page.pending
@@ -219,7 +235,10 @@ public final class ChatModel: Identifiable {
         case .reset:
             reloading?.cancel()
             reloading = Task { [weak self] in await self?.open() }
-        case .roomAsk, .roomTurn, .roomStop, .changed: break
+        case .roomAsk(let ask): heard(ask)
+        case .roomTurn(let turn): taking = turn
+        case .roomStop: (taking, asks) = (nil, [])
+        case .changed: break
         }
     }
 
@@ -241,6 +260,7 @@ public final class ChatModel: Identifiable {
             call.handleToolActivity(status == .running ? subject : nil)
         }
         if added, case .you = item.body { pending = nil }
+        if added { asks.removeAll { $0.member == item.speaker && $0.answered } }
         settle()
     }
 

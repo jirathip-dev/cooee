@@ -31,7 +31,7 @@ public struct RootView: View {
     }
 
     private func roster(_ chat: ChatModel) -> ChatRoster {
-        ChatRoster(row: app.sessions.rows.first { $0.id == chat.id }, personas: app.sessions.personas)
+        ChatRoster(row: app.sessions.rows.first { $0.id == chat.id })
     }
 
     public var body: some View {
@@ -49,6 +49,9 @@ public struct RootView: View {
         .tint(look.palette.foreground)
         .sheet(item: $app.newChat, onDismiss: app.openPendingChat) { persona in
             NewChatSheet(app: app, persona: persona).environment(\.look, look)
+        }
+        .sheet(isPresented: $app.showNewGroup, onDismiss: app.openPendingChat) {
+            NewGroupSheet(app: app).environment(\.look, look)
         }
         .sheet(isPresented: $app.showSettings, onDismiss: runPendingAfterSettings) {
             SettingsView(
@@ -81,7 +84,7 @@ public struct RootView: View {
 
     private var compactPanelPresented: Binding<Bool> {
         Binding(
-            get: { app.showPanel && app.chat?.persona != nil },
+            get: { app.showPanel && app.chat?.hasPanel == true },
             set: { app.showPanel = $0 }
         )
     }
@@ -94,7 +97,7 @@ public struct RootView: View {
                         chat: chat,
                         back: { app.chat = nil },
                         newChat: newChat,
-                        openPanel: chat.persona == nil ? nil : { app.showPanel = true },
+                        openPanel: !chat.hasPanel ? nil : { app.showPanel = true },
                         panelOpen: app.showPanel
                     )
                     .environment(\.chatRoster, roster(chat))
@@ -104,10 +107,7 @@ public struct RootView: View {
                 .barless()
         }
         .sheet(isPresented: compactPanelPresented, onDismiss: runPendingAfterPanel) {
-            if let chat = app.chat, let persona = chat.persona {
-                panelView(for: persona, threadId: chat.id, onClose: { app.showPanel = false })
-                    .environment(\.look, look)
-            }
+            if let chat = app.chat { panel(chat).environment(\.look, look) }
         }
     }
 
@@ -137,29 +137,34 @@ public struct RootView: View {
                 ChatView(
                     chat: chat,
                     newChat: newChat,
-                    openPanel: chat.persona == nil ? nil : { app.showPanel.toggle() },
+                    openPanel: !chat.hasPanel ? nil : { app.showPanel.toggle() },
                     panelOpen: app.showPanel
                 )
                 .environment(\.chatRoster, roster(chat))
                 .id(chat.id)
-                if (wideInspector || still), app.showPanel, let persona = chat.persona {
+                if (wideInspector || still), app.showPanel, chat.hasPanel {
                     Rectangle().fill(look.palette.edge).frame(width: 1)
-                    panelView(for: persona, threadId: chat.id, onClose: { app.showPanel = false })
-                        .frame(width: 360)
+                    panel(chat).frame(width: 360)
                 }
             }
             .onGeometryChange(for: Bool.self) { $0.size.width >= 780 } action: { wideInspector = $0 }
             .sheet(isPresented: Binding(
-                get: { !still && !wideInspector && app.showPanel && chat.persona != nil },
+                get: { !still && !wideInspector && app.showPanel && chat.hasPanel },
                 set: { if !$0 && !wideInspector { app.showPanel = false } }
             ), onDismiss: runPendingAfterPanel) {
-                if let persona = chat.persona {
-                    panelView(for: persona, threadId: chat.id, onClose: { app.showPanel = false })
-                        .environment(\.look, look)
-                }
+                panel(chat).environment(\.look, look)
             }
         } else {
             Backdrop()
+        }
+    }
+
+    @ViewBuilder private func panel(_ chat: ChatModel) -> some View {
+        let close = { app.showPanel = false }
+        if chat.isGroup {
+            GroupPanel(app: app, chat: chat, close: close).id(chat.id)
+        } else if let persona = chat.persona {
+            panelView(for: persona, threadId: chat.id, onClose: close)
         }
     }
 
@@ -170,7 +175,7 @@ public struct RootView: View {
             onNewChat: { detail in
                 let card = PersonaCard(
                     id: detail.id, name: detail.name, chief: detail.chief, pinned: detail.pinned,
-                    bird: detail.bird, agent: detail.agent, model: detail.model)
+                    bird: detail.bird, agent: detail.agent, model: detail.model, job: detail.character)
                 finishPanel(then: .newChat(card))
             },
             onOpenSignIns: { finishPanel(then: .settings(.signins)) },
@@ -215,6 +220,11 @@ public struct RootView: View {
 }
 
 extension PersonaCard: @retroactive Identifiable {}
+
+extension ChatModel {
+    /// It has one bot, or a group of them, to show a panel for.
+    var hasPanel: Bool { persona != nil || isGroup }
+}
 
 /// A new chat's first message.
 internal struct NewChatSheet: View {

@@ -4,6 +4,7 @@ use cooee_core::{
     Body, Item, Kind, Member, Thread,
     agents::{self, Agent, Notify},
     api::{RoomAsk, RoomStop, StreamEvent},
+    mention_key, mentions,
 };
 
 use super::{Hub, HubError, Recipe, lock, now};
@@ -29,6 +30,8 @@ pub type Starter =
 
 const MEMBERS: usize = 5;
 
+const FEWEST: usize = 2;
+
 const OWNER: &str = "owner";
 
 const TURNS: usize = 6;
@@ -39,32 +42,14 @@ const PASS: &str = "[pass]";
 
 const WIND_DOWN: &str = "(This is the last turn on the owner's message: wind down; naming a member starts no more turns.)";
 
-fn mentions(text: &str) -> impl Iterator<Item = String> {
-    text.match_indices('@').filter_map(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        if before.is_some_and(char::is_alphanumeric) {
-            return None;
-        }
-        let word: String = text[at + 1..]
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || "-_".contains(*c))
-            .collect();
-        Some(key(&word))
-    })
-}
-
-fn key(s: &str) -> String {
-    s.replace(' ', "").to_lowercase()
-}
-
 fn named(text: &str, members: &[Member], names: &[Agent]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for word in mentions(text) {
+    for (_, word) in mentions(text) {
         let hit = members.iter().find(|m| {
-            key(&m.persona) == word
+            mention_key(&m.persona) == word
                 || names
                     .iter()
-                    .any(|p| p.id == m.persona && key(&p.name) == word)
+                    .any(|p| p.id == m.persona && mention_key(&p.name) == word)
         });
         if let Some(m) = hit.filter(|m| !out.contains(&m.persona)) {
             out.push(m.persona.clone());
@@ -74,7 +59,7 @@ fn named(text: &str, members: &[Member], names: &[Agent]) -> Vec<String> {
 }
 
 fn addresses_owner(text: &str) -> bool {
-    mentions(text).any(|w| w == "you" || w == OWNER)
+    mentions(text).any(|(_, w)| w == "you" || w == OWNER)
 }
 
 fn unheard(items: &[Item], heard: u64, persona: &str, names: &[Agent]) -> Vec<String> {
@@ -229,8 +214,8 @@ impl Hub {
         members: &[String],
         random_id: &str,
     ) -> Result<String, HubError> {
-        if !(2..=MEMBERS).contains(&members.len()) {
-            return Err(refused(format!("a room has 2 to {MEMBERS} members")));
+        if !(FEWEST..=MEMBERS).contains(&members.len()) {
+            return Err(refused(format!("A group has {FEWEST} to {MEMBERS} bots.")));
         }
         for (i, m) in members.iter().enumerate() {
             if members.iter().take(i).any(|o| o == m) {
@@ -274,13 +259,18 @@ impl Hub {
         }
         let at = l.meta.members.iter().position(|m| m.persona == persona);
         let mut gone = String::new();
+        let had_turn = l.taking().is_some_and(|t| t.member == persona);
         match (at, remove) {
+            (Some(_), true) if l.meta.members.len() <= FEWEST => {
+                return Err(refused(format!("A group needs at least {FEWEST} bots.")));
+            }
             (Some(at), true) => {
                 gone = l.meta.members.remove(at).session;
                 l.meta.round.retain(|t| t.member != persona);
+                l.asks.open.retain(|a| a.member != persona);
             }
             (None, false) if l.meta.members.len() >= MEMBERS => {
-                return Err(refused(format!("a room has at most {MEMBERS} members")));
+                return Err(refused(format!("A group has at most {MEMBERS} bots.")));
             }
             (None, false) => {
                 let seat = Member {
@@ -299,6 +289,9 @@ impl Hub {
         }
         self.save(&l)?;
         let members = seated(&l.meta);
+        if remove && had_turn {
+            self.next_turn(&mut l)?;
+        }
         drop(l);
         if !gone.is_empty() {
             self.close(&gone)?;

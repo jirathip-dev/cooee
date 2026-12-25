@@ -19,6 +19,7 @@ public struct Composer: View {
     }
 
     private var matches: [SlashCommand] { Commands.matching(chat.draft, in: chat.commands) }
+    private var named: [Seated] { Mention.matches(chat.draft, in: chat.seats) }
     private var typing: Bool {
         !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty
     }
@@ -27,6 +28,9 @@ public struct Composer: View {
         VStack(alignment: .leading, spacing: 10) {
             if !matches.isEmpty, chat.voiceNote.phase == .idle, !chat.dictation.active {
                 SlashList(typed: chat.draft, commands: matches) { pick($0) }
+            }
+            if !named.isEmpty, chat.voiceNote.phase == .idle, !chat.dictation.active {
+                MentionList(bots: named) { chat.naming($0) }
             }
             if !chat.attached.isEmpty { AttachedStrip(chat: chat) }
             if chat.dictation.active {
@@ -136,7 +140,7 @@ public struct Composer: View {
                 .textFieldStyle(.plain)
                 .ui(17, .regular, look)
                 .foregroundStyle(look.palette.foreground)
-                .tint(chat.bubble(look))
+                .tint(chat.isGroup ? look.palette.foreground : chat.bubble(look))
                 .focused($focused)
                 .submitLabel(.send)
                 .onKeyPress(.return, phases: .down) { press in
@@ -144,7 +148,7 @@ public struct Composer: View {
                         shifted = true
                         chat.draft += "\n"
                     } else {
-                        send()
+                        enter()
                     }
                     return .handled
                 }
@@ -155,7 +159,7 @@ public struct Composer: View {
                         return
                     }
                     chat.draft = old
-                    send()
+                    enter()
                 }
             }
         }
@@ -174,9 +178,9 @@ public struct Composer: View {
                 Image(systemName: stops ? "stop.fill" : "arrow.up")
                     .contentTransition(.symbolEffect(.replace))
                     .font(.system(size: stops ? 13 : 17, weight: .semibold))
-                    .foregroundStyle(look.palette.onBubble)
+                    .foregroundStyle(chat.isGroup ? look.palette.background : look.palette.onBubble)
                     .frame(width: 36, height: 36)
-                    .background(chat.bubble(look), in: .circle)
+                    .background(chat.isGroup ? look.palette.foreground : chat.bubble(look), in: .circle)
                     .opacity(typing || stops ? 1 : 0.45)
                     .frame(width: 44, height: 44).contentShape(.circle)
             }
@@ -247,6 +251,11 @@ public struct Composer: View {
         hold = nil
         micPress = MicPress()
         chat.voiceNote.handleHoldDragCancelled()
+    }
+
+    /// Return picks the first bot while a name is being typed, and sends otherwise.
+    private func enter() {
+        if let bot = named.first { chat.naming(bot) } else { send() }
     }
 
     private func send() {
@@ -335,15 +344,4 @@ internal struct AttachedStrip: View {
         }
         .scrollIndicators(.hidden)
     }
-}
-
-/// The session's chips over the composer: how hard it thinks and its approval mode.
-internal struct SessionChips: View {
-    let turn: TurnState
-    var body: some View {
-        if let effort = turn.effort { LabeledContent("Effort", value: effort) }
-        if let policy = turn.policy { LabeledContent("Mode", value: Self.mode(policy)) }
-    }
-
-    private static func mode(_ policy: Policy) -> String { policy == .allow ? "Go ahead" : "Ask me first" }
 }
