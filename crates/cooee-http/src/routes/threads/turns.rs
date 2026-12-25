@@ -6,7 +6,7 @@ use axum::{
 };
 use cooee_core::{
     Item, Queued,
-    api::{Approve, Message, QueuedRef},
+    api::{Act, Approve, Message, QueuedRef},
 };
 
 use crate::{
@@ -103,6 +103,16 @@ async fn approve(
     Ok(done.await?.into_response())
 }
 
+async fn act(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    me: Paired,
+    Json(a): Json<Act>,
+) -> Result<Answer<()>> {
+    let by = me.0.label.clone();
+    again(&app, id, move |again| again.act(a.item, &a.answer, &by)).await
+}
+
 async fn cancel(State(app): State<AppState>, Path(id): Path<String>) -> Result<Answer<()>> {
     Ok(Answer(blocking(&app.hub, move |hub| hub.cancel(&id)).await))
 }
@@ -121,6 +131,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/threads/{id}/unqueue", post(unqueue))
         .route("/threads/{id}/steer", post(steer))
         .route("/threads/{id}/approve", post(approve))
+        .route("/threads/{id}/act", post(act))
         .route("/threads/{id}/cancel", post(cancel))
         .route("/threads/{id}/close", post(close))
 }

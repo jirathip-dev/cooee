@@ -100,6 +100,13 @@ fn form(f: &Form, a: &Answer) -> Result<String, Unsent> {
     Ok(f.submit.clone())
 }
 
+/// What the persona reads for the answer `a`.
+#[must_use]
+pub fn said(a: &Answer) -> String {
+    let json = serde_json::to_value(a).unwrap_or_else(|_| Value::Null);
+    format!("[The owner answered your card]: {json}")
+}
+
 /// The answer `a` to reply `item` (`card`, answered `sent`), checked; `None` when it took this same answer already.
 pub fn told(
     (item, card, sent): (u64, &ChatCard, Option<&Sent>),
@@ -118,15 +125,13 @@ pub fn told(
         ChatCard::Form(f) => form(f, a)?,
         _ => return Err(Unsent::NotListed),
     };
-    let json = serde_json::to_value(a)
-        .unwrap_or_else(|_| Value::Null)
-        .to_string();
-    if json.len() > MAX {
+    let text = said(a);
+    if text.len() > MAX {
         return Err(Unsent::Value("values".into()));
     }
     let told = Told {
         item,
-        text: format!("[The owner answered your card]: {json}"),
+        text,
         random_id: format!("act-{item}"),
     };
     let sent = Sent {

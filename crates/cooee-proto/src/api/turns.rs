@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::pairing::Assertion;
+use crate::{Answer, pairing::Assertion};
 
 /// A start's or a message's `random_id`: never empty (the server keys a start or a send once on it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +96,15 @@ pub struct Approve {
     /// The Face ID assertion an option that needs proof carries.
     #[serde(default)]
     pub passkey: Option<Assertion>,
+}
+
+/// The owner's answer to a persona's own card: `POST /threads/{id}/act`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Act {
+    /// The card's item id.
+    pub item: u64,
+    /// The option, free text or form values.
+    pub answer: Answer,
 }
 
 #[cfg(test)]

@@ -157,9 +157,10 @@ impl Again {
         self.hub.restart(&self.id, &self.recipe()?.0)
     }
 
-    /// Retries the turn that failed.
+    /// Retries the turn that failed: starts the thread that never did, or sends the last message again.
     pub fn retry(&self) -> Result<(), HubError> {
         let (recipe, name) = self.recipe()?;
+        self.hub.resend(&self.id, &recipe)?;
         self.hub.retry(&self.id, recipe, &name)
     }
 

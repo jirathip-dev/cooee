@@ -24,6 +24,7 @@ mod one_chat;
 mod proposals;
 mod react;
 mod relaunch;
+mod resend;
 mod restart;
 mod rooms;
 mod route;

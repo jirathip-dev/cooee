@@ -29,7 +29,7 @@ impl Hub {
         self.start_again(id, recipe, &live, false)
     }
 
-    fn start_again(
+    pub(super) fn start_again(
         &self,
         id: &str,
         recipe: &Recipe,

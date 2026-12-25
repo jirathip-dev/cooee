@@ -1,7 +1,7 @@
 use std::iter;
 
 use cooee_core::{
-    Body, Card, Change, Item, Thread,
+    Body, Card, Change, Chat, Item, Thread,
     agents::{self, AUTO, Capped, Seat},
     shed_proto::ApprovalOption,
 };
@@ -147,6 +147,21 @@ impl Hub {
         self.deliver(&live, q, "")?;
         Ok(done)
     }
+}
+
+pub(super) fn leave(chat: &mut Chat, now: u64) -> Option<Item> {
+    let open = chat.items.iter().rev().find(|i| {
+        i.waits()
+            && matches!(&i.body, Body::Approval { card, .. } if card.form.as_deref() == Some(FALLBACK))
+    })?;
+    let id = open.id;
+    chat.tap(id, WAIT, "", now)?;
+    chat.update(id, 0, |b| {
+        if let Body::Approval { chosen, card, .. } = b {
+            *chosen = Some(WAIT.to_owned());
+            card.line = Some("tried again".to_owned());
+        }
+    })
 }
 
 pub(super) fn waited(option: &str) -> Result<Option<String>, String> {
