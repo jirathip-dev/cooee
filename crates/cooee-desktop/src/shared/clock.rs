@@ -1,4 +1,4 @@
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 #[must_use]
 pub(crate) fn read_offset() -> Option<i32> {
     let out = std::process::Command::new("/bin/date")

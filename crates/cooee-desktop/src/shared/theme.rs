@@ -66,7 +66,7 @@ impl Palette {
         if dark { Self::DARK } else { Self::LIGHT }
     }
 
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(target_os = "macos")]
     #[must_use]
     pub(crate) const fn on_bubble(&self) -> u32 {
         if self.dark { 0xff_ffff } else { 0x14_1414 }

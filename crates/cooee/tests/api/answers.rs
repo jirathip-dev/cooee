@@ -29,7 +29,10 @@ fn retry(cooee: &Cooee, id: &str) {
 }
 
 fn sent(shed: &FakeShed, id: &str) -> Vec<Value> {
-    let texts = shed.prompts(id).into_iter().map(|p| p["text"].clone());
+    let texts = shed
+        .prompts(id)
+        .into_iter()
+        .map(|p| p.get("text").cloned().unwrap_or_default());
     texts.collect()
 }
 
