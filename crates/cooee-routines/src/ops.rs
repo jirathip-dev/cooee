@@ -180,7 +180,7 @@ mod tests {
             "0.1.0",
             Some("src/hub.rs:42"),
             "index out of bounds\nsecond line",
-            Some("0: cooee::hub::run\n1: std::sys"),
+            Some("0: std::panicking\n1: std::sys"),
             1234,
         );
         let line = rec.to_json_line();

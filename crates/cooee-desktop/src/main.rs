@@ -6,7 +6,7 @@ fn main() -> ExitCode {
         .skip(1)
         .any(|arg| arg == "--version" || arg == "-V")
     {
-        let version = cooee_desktop::model::updater::BuildInfo::current().cli_version();
+        let version = cooee_desktop::features::updates::updater::BuildInfo::current().cli_version();
         drop(writeln!(std::io::stdout(), "{version}"));
         return ExitCode::SUCCESS;
     }
@@ -15,7 +15,7 @@ fn main() -> ExitCode {
 
 #[cfg(target_os = "macos")]
 fn run_platform() -> ExitCode {
-    cooee_desktop::ui::run();
+    cooee_desktop::app::run();
     ExitCode::SUCCESS
 }
 

@@ -23,13 +23,28 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 | `crates/cooee-ffi` | Thin UniFFI bindings bridging `cooee-proto` + `cooee-voice` + `cooee-birds` to Swift (iOS, iPadOS, and the Mac test host); it links no server runtime. |
 | `crates/cooee` | Server/CLI binary (`cooee setup`, `cooee serve`, `cooee pair`, `cooee perf`, `cooee doctor`) with `farrier-service` launchd/systemd integration. |
 | `apple/` | Thin SwiftUI app (`@Observable`) for iPhone and iPad, with Widgets, Live Activities, Share Extension, App Intents, and on-device Voice (`WhisperKit` + `Kokoro` / Apple Speech). |
-| `cooee-desktop` | *(Phase 2)* GPUI desktop client reusing `cooee-proto`, `cooee-voice`, `cooee-ffi`'s client and `cooee-birds` directly in Rust. |
+| `crates/cooee-desktop` | The Mac app (GPUI), reusing `cooee-proto`, `cooee-voice`, `cooee-ffi`'s client and `cooee-birds` directly in Rust. |
 
 ## Build Graph
 
 `cooee-proto` is the one crate both sides stand on. Clients (`cooee-birds` → `cooee-ffi` → `cooee-desktop`) build beside the runtime (`cooee-base` → … → `cooee-core` → `cooee-server`), not behind it, so a change in the runtime doesn't rebuild a client. Put a type a client reads in `cooee-proto`; put anything that touches disk, SQLite, crypto or shed in the runtime crate that owns it.
 
 Debug tests skip `F_FULLFSYNC`: a crate that writes files through `cooee-base` turns on its `unsynced` feature in `[dev-dependencies]` only. A release build always flushes.
+
+## Features
+
+Both apps are split by feature, and a feature has the same name in each: `crates/cooee-desktop/src/features/<name>` and
+`apple/Sources/CooeeUI/Features/<Name>`.
+
+| Folder | Holds |
+| --- | --- |
+| `features/` · `Features/` | One folder (or one file while it is small) for each feature: its state, screens, text and tests |
+| `shared/` · `Shared/` | What several features use: theme, markdown, birds. It knows nothing of a feature or the window |
+| `app/` · `App/` | The window or root view, the open server, and moving between features |
+
+State and rules that need no window go in a file without GPUI or SwiftUI, so their tests run anywhere.
+
+`.drover/arch.toml` lists what each crate and folder may use, and `core/arch` fails a change that points the other way.
 
 ## Bird Portrait Sheets
 

@@ -32,5 +32,6 @@ cargo test --workspace
 
 ## Rules
 
+- Where code goes: [Features](docs/architecture.md#features). One folder for each feature, with the same name in both apps.
 - Invariants: `.drover/rules.md` and `.drover/arch.toml`.
 - Never reintroduce `blocks`, `BlocksUI`, `ComposableArchitecture`, or handwritten Swift Metal `PlushKit`.

@@ -1,3 +1,114 @@
+# Crates and folders depend one way. `may_use` is the whole list: a use that is not in it fails the check.
+
+[[layer]]
+name = "proto"
+paths = ["crates/cooee-proto/**"]
+mods = ["cooee_proto"]
+may_use = []
+
+[[layer]]
+name = "base"
+paths = ["crates/cooee-base/**"]
+mods = ["cooee_base"]
+may_use = ["proto"]
+
+[[layer]]
+name = "voice"
+paths = ["crates/cooee-voice/**"]
+mods = ["cooee_voice"]
+may_use = ["proto"]
+
+[[layer]]
+name = "birds"
+paths = ["crates/cooee-birds/**"]
+mods = ["cooee_birds"]
+may_use = ["proto"]
+
+[[layer]]
+name = "ffi"
+paths = ["crates/cooee-ffi/**"]
+mods = ["cooee_ffi"]
+may_use = ["proto", "voice", "birds"]
+
+[[layer]]
+name = "store"
+paths = ["crates/cooee-store/**"]
+mods = ["cooee_store"]
+may_use = ["proto", "base"]
+
+[[layer]]
+name = "auth"
+paths = ["crates/cooee-auth/**"]
+mods = ["cooee_auth"]
+may_use = ["proto", "base"]
+
+[[layer]]
+name = "connectors"
+paths = ["crates/cooee-connectors/**"]
+mods = ["cooee_connectors"]
+may_use = ["proto", "base", "auth"]
+
+[[layer]]
+name = "agents"
+paths = ["crates/cooee-agents/**"]
+mods = ["cooee_agents"]
+may_use = ["proto", "base", "auth", "connectors", "store"]
+
+[[layer]]
+name = "routines"
+paths = ["crates/cooee-routines/**"]
+mods = ["cooee_routines"]
+may_use = ["proto", "base", "auth", "store", "agents"]
+
+[[layer]]
+name = "core"
+paths = ["crates/cooee-core/**"]
+mods = ["cooee_core"]
+may_use = ["proto", "base", "voice", "store", "auth", "connectors", "agents", "routines"]
+
+[[layer]]
+name = "push"
+paths = ["crates/cooee-push/**"]
+mods = ["cooee_push"]
+may_use = ["core"]
+
+[[layer]]
+name = "hub"
+paths = ["crates/cooee-hub/**"]
+mods = ["cooee_hub"]
+may_use = ["core", "push"]
+
+[[layer]]
+name = "http"
+paths = ["crates/cooee-http/**"]
+mods = ["cooee_http"]
+may_use = ["core", "push", "hub"]
+
+[[layer]]
+name = "server"
+paths = ["crates/cooee-server/**"]
+mods = ["cooee_server"]
+may_use = ["core", "push", "hub", "http"]
+
+[[layer]]
+name = "cli"
+paths = ["crates/cooee/**"]
+mods = ["cooee"]
+may_use = ["core", "server"]
+
+# The Mac app: `shared` knows nothing of the window or a feature.
+[[layer]]
+name = "desktop-shared"
+paths = ["crates/cooee-desktop/src/shared.rs", "crates/cooee-desktop/src/shared/**"]
+mods = ["crate::shared"]
+may_use = ["proto", "base", "voice", "birds", "ffi", "auth"]
+
+[[layer]]
+name = "desktop"
+paths = ["crates/cooee-desktop/**"]
+mods = ["cooee_desktop", "crate::app", "crate::features"]
+may_use = ["proto", "base", "voice", "birds", "ffi", "auth", "desktop-shared"]
+
 [[ban]]
 pattern = "blocks-cli"
 paths = ["Cargo.toml", "crates/**"]

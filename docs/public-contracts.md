@@ -149,7 +149,7 @@ Does it, logging each line as it goes: stages every file, commits them by rename
 
 A failure while staging leaves the install as it was. A rerun after a later failure never overwrites what was committed.
 
-## [`crates/cooee-desktop/src/model/chat.rs`](../crates/cooee-desktop/src/model/chat.rs)
+## [`crates/cooee-desktop/src/features/chat/state.rs`](../crates/cooee-desktop/src/features/chat/state.rs)
 
 - `Effect::Reload` — The cursor was too old: load the slice again (and stream from its cursor).
 
@@ -157,7 +157,7 @@ A failure while staging leaves the install as it was. A rerun after a later fail
 
 - `Chat::unsent` — Sent and not yet back as an item: kept as a bubble until it is (or the send failed).
 
-## [`crates/cooee-desktop/src/model/chat/rows.rs`](../crates/cooee-desktop/src/model/chat/rows.rs)
+## [`crates/cooee-desktop/src/features/chat/state/rows.rs`](../crates/cooee-desktop/src/features/chat/state/rows.rs)
 
 - `Row::Speaker` — The persona's name over its run of replies.
 
@@ -166,7 +166,7 @@ A failure while staging leaves the install as it was. A rerun after a later fail
 Boxed: a card is far bigger than the other rows. `thread` is where `/approve` goes (the member's session
 for a room ask, or this chat's thread otherwise).
 
-## [`crates/cooee-desktop/src/model/composer.rs`](../crates/cooee-desktop/src/model/composer.rs)
+## [`crates/cooee-desktop/src/features/chat/draft.rs`](../crates/cooee-desktop/src/features/chat/draft.rs)
 
 - `Sent::Text` — Send this text and any attached files.
 
@@ -180,11 +180,11 @@ for a room ask, or this chat's thread otherwise).
 
 - `SubmitOutcome::Send` — Valid action. Draft and attachments have been cleared.
 
-## [`crates/cooee-desktop/src/ui.rs`](../crates/cooee-desktop/src/ui.rs)
+## [`crates/cooee-desktop/src/app.rs`](../crates/cooee-desktop/src/app.rs)
 
 - `Desk::new_chat` — The persona a new chat (`+`) starts with, while one is being written.
 
-## [`crates/cooee-desktop/src/ui/link.rs`](../crates/cooee-desktop/src/ui/link.rs)
+## [`crates/cooee-desktop/src/shared/link.rs`](../crates/cooee-desktop/src/shared/link.rs)
 
 - `Heard::Event` — Thread `0`'s event.
 
