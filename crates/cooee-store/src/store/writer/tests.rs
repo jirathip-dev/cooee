@@ -12,7 +12,6 @@ fn a_send_to_a_stopped_writer_fails_and_leaves_nothing_pending() {
         jobs,
         path: PathBuf::from("cooee.db"),
         pending: Pending::default(),
-        commits: Arc::default(),
     };
     assert!(
         writer
@@ -23,19 +22,63 @@ fn a_send_to_a_stopped_writer_fails_and_leaves_nothing_pending() {
 }
 
 #[test]
-fn three_hundred_queued_tool_versions_take_at_most_ten_syncs() {
+fn three_hundred_queued_tool_versions_take_one_sync() {
     let dir = scratch("batch");
-    let store = Store::open(&dir).unwrap();
-    let before = store.writer.commits.load(Ordering::Relaxed);
+    let mut store = Store::open(&dir).unwrap();
+    let path = store.writer.path.clone();
+    let (jobs, next) = mpsc::channel();
+    let pending = Pending::default();
+    let commits = Arc::new(AtomicU64::new(0));
+    store.writer = Writer {
+        jobs,
+        path: path.clone(),
+        pending: Arc::clone(&pending),
+    };
     for n in 0..300 {
         store
             .queue("a", &item(n / 3 + 1, "tool", "pending"))
             .unwrap();
     }
+    let db = Connection::open(&path).unwrap();
+    let counted = Arc::clone(&commits);
+    thread::spawn(move || run(db, &path, &next, &counted, &pending));
     store.writer.flush();
-    let syncs = store.writer.commits.load(Ordering::Relaxed) - before;
-    assert!((1..=10).contains(&syncs), "{syncs} syncs");
+    assert_eq!(commits.load(Ordering::Relaxed), 1);
     assert_eq!(store.items("a").unwrap().len(), 100);
+}
+
+#[test]
+fn a_slow_sender_still_fills_one_batch() {
+    let (tx, rx) = mpsc::sync_channel(0);
+    let queued = |id| Job {
+        write: Some(("a".into(), item(id, "tool", "v"))),
+        done: None,
+    };
+    let first = queued(1);
+    let minute = Duration::from_secs(60);
+    let worker = thread::spawn(move || batch(first, &rx, minute, minute).len());
+    for id in 2..=400 {
+        assert!(tx.send(queued(id)).is_ok(), "the batch closed before {id}");
+    }
+    let (done, _got) = mpsc::channel();
+    tx.send(Job {
+        write: None,
+        done: Some(done),
+    })
+    .unwrap();
+    assert_eq!(worker.join().unwrap(), 401);
+}
+
+#[test]
+fn a_batch_closes_when_its_window_ends() {
+    let (tx, rx) = mpsc::channel();
+    let queued = |id| Job {
+        write: Some(("a".into(), item(id, "tool", "v"))),
+        done: None,
+    };
+    tx.send(queued(2)).unwrap();
+    let got = batch(queued(1), &rx, Duration::from_secs(60), Duration::ZERO);
+    assert_eq!(got.len(), 2);
 }
 
 #[test]
@@ -47,7 +90,7 @@ fn batch_coalesces_queued_writes_and_a_waiter_wakes_it_immediately() {
         done: None,
     };
     let worker = thread::spawn(move || {
-        let jobs = batch(first, &rx, Duration::from_secs(5));
+        let jobs = batch(first, &rx, Duration::from_secs(5), Duration::from_secs(5));
         res_tx.send(jobs.len()).unwrap();
     });
     for id in 2..=5 {
@@ -83,7 +126,7 @@ fn batch_flushes_at_max_batch_even_without_a_waiter() {
         })
         .unwrap();
     }
-    let got = batch(first, &rx, Duration::from_secs(60));
+    let got = batch(first, &rx, Duration::from_secs(60), Duration::from_secs(60));
     assert_eq!(got.len(), MAX_BATCH);
     assert_eq!(rx.try_iter().count(), 5);
 }

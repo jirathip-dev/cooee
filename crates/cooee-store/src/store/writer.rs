@@ -9,7 +9,7 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use rusqlite::Connection;
@@ -18,7 +18,7 @@ use super::{StoreError, error::db_err, items::put};
 use crate::Item;
 
 const COALESCE: Duration = Duration::from_millis(10);
-const MAX_WAITS: u8 = 8;
+const MAX_WINDOW: Duration = Duration::from_millis(80);
 const MAX_BATCH: usize = 512;
 
 type Done = mpsc::Sender<Result<(), StoreError>>;
@@ -35,8 +35,6 @@ pub(super) struct Writer {
     jobs: mpsc::Sender<Job>,
     path: PathBuf,
     pending: Pending,
-    #[cfg(test)]
-    commits: Arc<AtomicU64>,
 }
 
 impl Writer {
@@ -46,18 +44,14 @@ impl Writer {
             .and_then(|()| db.execute_batch(super::files::SYNC_PRAGMA))
             .map_err(db_err(path))?;
         let (jobs, next) = mpsc::channel();
-        let commits = Arc::new(AtomicU64::new(0));
-        let counted = Arc::clone(&commits);
         let at = path.to_owned();
         let pending = Pending::default();
         let queued = Arc::clone(&pending);
-        thread::spawn(move || run(db, &at, &next, &counted, &queued));
+        thread::spawn(move || run(db, &at, &next, &AtomicU64::new(0), &queued));
         Ok(Self {
             jobs,
             path: path.to_owned(),
             pending,
-            #[cfg(test)]
-            commits,
         })
     }
 
@@ -112,10 +106,10 @@ fn lock(pending: &Pending) -> std::sync::MutexGuard<'_, HashMap<String, usize>> 
     pending.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn batch(first: Job, next: &mpsc::Receiver<Job>, wait: Duration) -> Vec<Job> {
+fn batch(first: Job, next: &mpsc::Receiver<Job>, quiet: Duration, window: Duration) -> Vec<Job> {
+    let opened = Instant::now();
     let mut waiting = first.done.is_some();
     let mut jobs = vec![first];
-    let mut waits = 0u8;
     loop {
         for job in next.try_iter() {
             waiting |= job.done.is_some();
@@ -124,11 +118,11 @@ fn batch(first: Job, next: &mpsc::Receiver<Job>, wait: Duration) -> Vec<Job> {
                 return jobs;
             }
         }
-        if waiting || waits >= MAX_WAITS {
+        let left = window.saturating_sub(opened.elapsed());
+        if waiting || left.is_zero() {
             return jobs;
         }
-        waits += 1;
-        match next.recv_timeout(wait) {
+        match next.recv_timeout(quiet.min(left)) {
             Ok(job) => {
                 waiting |= job.done.is_some();
                 jobs.push(job);
@@ -151,7 +145,7 @@ fn run(
     pending: &Pending,
 ) {
     while let Ok(first) = next.recv() {
-        let jobs = batch(first, next, COALESCE);
+        let jobs = batch(first, next, COALESCE, MAX_WINDOW);
         let writes: Vec<&(String, Item)> = jobs.iter().filter_map(|j| j.write.as_ref()).collect();
         let done = |writes: &[&(String, Item)]| {
             let mut pending = lock(pending);
