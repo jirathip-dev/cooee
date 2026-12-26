@@ -6,7 +6,13 @@ use cooee_core::{
     shed_proto::{ErrorCode, TerminalInfo},
 };
 
-use super::{Hub, HubError, away::machine, live::Live, lock, now};
+use super::{
+    Hub, HubError,
+    away::machine,
+    fresh::{Leaves, Refresh, Told},
+    live::Live,
+    lock, now,
+};
 
 const WAITS: &str = "The bots' computer is off or still starting. This goes on if the bot is still running when it is back. Turn it on with `cooee computer up` on the Mac, or press Stop.";
 const STOPPED: &str = "The agent stopped.";
@@ -19,6 +25,9 @@ pub(super) struct Reach {
     pub(super) restarting: bool,
     pub(super) left: bool,
     pub(super) starting: bool,
+    pub(super) refresh: Refresh,
+    pub(super) leaves: Leaves,
+    pub(super) asking: Arc<Mutex<()>>,
     pub(super) starts: Arc<Mutex<()>>,
     lost: String,
 }
@@ -32,6 +41,20 @@ fn followed(l: &Live) -> Option<String> {
     let over = matches!(l.chat.turn.state.as_str(), "ended" | "unconnected");
     let open = !l.meta.closed && l.meta.kind != Kind::Room && !over;
     open.then(|| l.meta.terminal.clone())
+}
+
+struct Look {
+    terminal: String,
+    asked: bool,
+    given: bool,
+}
+
+fn looked(l: &Live) -> Option<Look> {
+    Some(Look {
+        terminal: followed(l)?,
+        asked: l.summary_asked(),
+        given: l.unanswered(),
+    })
 }
 
 fn unfinished(items: &[Item]) -> bool {
@@ -137,15 +160,16 @@ impl Hub {
         self.discard_kept();
         let mut since: Option<u64> = None;
         for live in self.all() {
-            let Some(terminal) = followed(&lock(&live)) else {
+            let Some(look) = looked(&lock(&live)) else {
                 continue;
             };
-            let got = self.shed.get(&terminal);
+            let terminal = &look.terminal;
+            let got = self.shed.get(terminal);
             self.warm(&live).ok();
-            match self.found(&live, &terminal, got) {
+            match self.found(&live, &look, got) {
                 Ok(Some(applied)) => since = Some(since.map_or(applied, |s| s.min(applied))),
                 Ok(None) => {}
-                Err(e) if machine(&terminal).is_some() => {
+                Err(e) if machine(terminal).is_some() => {
                     cooee_core::note!("cooee: {terminal}: {e}");
                 }
                 Err(e) => return Err(e),
@@ -156,20 +180,20 @@ impl Hub {
 
     pub(super) fn look_again(&self) {
         for live in self.all() {
-            let terminal = Some(lock(&live)).filter(|l| l.unsettled());
-            let terminal = terminal.and_then(|l| followed(&l));
-            let Some(terminal) = terminal.filter(|t| machine(t).is_some()) else {
+            let look = Some(lock(&live)).filter(|l| l.unsettled());
+            let look = look.and_then(|l| looked(&l));
+            let Some(look) = look.filter(|k| machine(&k.terminal).is_some()) else {
                 continue;
             };
-            let got = self.shed.get(&terminal);
+            let got = self.shed.get(&look.terminal);
             let l = lock(&live);
             let known = l.turning() && !l.off();
             if !l.unsettled() || known && got.as_ref().is_ok_and(super::terminal_alive) {
                 continue;
             }
             drop(l);
-            if let Err(e) = self.found(&live, &terminal, got) {
-                cooee_core::note!("cooee: {terminal}: {e}");
+            if let Err(e) = self.found(&live, &look, got) {
+                cooee_core::note!("cooee: {}: {e}", look.terminal);
             }
         }
     }
@@ -177,9 +201,10 @@ impl Hub {
     fn found(
         &self,
         live: &Mutex<Live>,
-        terminal: &str,
+        look: &Look,
         got: Result<TerminalInfo, ShedError>,
     ) -> Result<Option<u64>, ShedError> {
+        let terminal = look.terminal.as_str();
         let mut l = lock(live);
         if followed(&l).as_deref() != Some(terminal) {
             return Ok(None);
@@ -193,6 +218,10 @@ impl Hub {
         }
         let there = machine(terminal).is_some();
         let (was, off) = (l.was.clone(), l.off());
+        let told = got.as_ref().ok().map(|t| {
+            let told = t.reported.as_ref().map(Told::reported);
+            told.unwrap_or(Told::Nothing)
+        });
         let (since, changes) = match got {
             Ok(t) if super::terminal_alive(&t) => (Some(l.applied), l.alive(t)),
             Err(e) if e.code() == Some(ErrorCode::NoLink) => (None, l.away()),
@@ -214,6 +243,10 @@ impl Hub {
         let why = l.failure(&was).or(off);
         let meta = l.meta.clone();
         let ended = l.chat.turn.state == "ended";
+        let told = told.filter(|_| since.is_some());
+        l.proof.given.take_if(|_| look.given && told.is_some());
+        let unsaid = self.summing_again(&mut l, told, look.asked);
+        let done = done.and(l.publish(self, unsaid).map_err(HubError::from));
         drop(l);
         let lost = self.over(&meta, ended, why);
         if let Err(e) = done.and(lost) {
@@ -262,5 +295,6 @@ impl Hub {
             let key = format!("{}>{}", meta.asked_by, meta.profile);
             lock(&self.areas.ask.asks).remove(&key);
         }
+        self.no_summary(&meta.id);
     }
 }

@@ -24,6 +24,7 @@ pub(in crate::hub) struct Proof {
     pub(super) unsure: Vec<Unsure>,
     pub(super) accepted: Vec<String>,
     pub(in crate::hub) untaken: bool,
+    pub(in crate::hub) given: Option<String>,
 }
 
 impl Live {
@@ -34,6 +35,10 @@ impl Live {
     pub(in crate::hub) fn unproven_id(&self, random_id: &str) -> bool {
         let mut open = self.proof.unsure.iter().filter(|u| !u.told);
         open.any(|u| u.q.random_id == random_id)
+    }
+
+    pub(in crate::hub) fn unanswered(&self) -> bool {
+        self.proof.given.as_ref() == Some(&self.meta.terminal)
     }
 
     pub(in crate::hub) fn was_idle(&mut self) -> bool {

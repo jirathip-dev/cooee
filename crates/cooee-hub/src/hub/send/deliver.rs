@@ -21,11 +21,9 @@ impl Hub {
         before: &str,
     ) -> Result<Item, HubError> {
         let start = cooee_core::clock::instant();
+        self.hand_over(live, &q.random_id);
         let (terminal, was, (handover, skills), (prompt, tried), dir) = {
             let mut l = lock(live);
-            if !l.sending.contains(&q.random_id) {
-                l.sending.push(q.random_id.clone());
-            }
             let handover = l.meta.handover.clone();
             let before = if !before.trim().is_empty() {
                 before
@@ -50,7 +48,7 @@ impl Hub {
             )
         };
         let files = q.files.iter().map(|f| dir.join(f));
-        let give = |()| self.prompt(&terminal, (&was.0, was.1), (&prompt, files));
+        let give = |()| self.prompt(&terminal, (&was.0, was.1), (&prompt, files), || Ok(()));
         let sent = tried.and_then(give);
         let mut l = lock(live);
         self.judged(&mut l, &q.random_id, &sent);
@@ -65,7 +63,7 @@ impl Hub {
             told: false,
             aside: !was.1,
         };
-        let stored = self.kept(&mut l, sent, sending);
+        let stored = self.kept(&mut l, &terminal, sent, sending);
         let after = self.let_go(&mut l);
         let proven = Self::sent(&l, &id);
         drop(l);
@@ -78,9 +76,18 @@ impl Hub {
         }
     }
 
-    fn kept(&self, l: &mut Live, sent: Result<(), HubError>, u: Unsure) -> Result<Item, HubError> {
+    fn kept(
+        &self,
+        l: &mut Live,
+        terminal: &str,
+        sent: Result<(), HubError>,
+        u: Unsure,
+    ) -> Result<Item, HubError> {
         let Err(e) = sent else {
             l.proof.untaken = false;
+            if !u.aside {
+                l.proof.given = Some(terminal.to_owned());
+            }
             if !l.proof.unsure.is_empty() || !l.sending.is_empty() {
                 l.proof.accepted.push(u.prompt.clone());
             }
@@ -179,6 +186,7 @@ impl Hub {
         terminal: &str,
         (was, from_idle): (&str, bool),
         (prompt, files): (&str, impl Iterator<Item = PathBuf>),
+        still: impl FnOnce() -> Result<(), HubError>,
     ) -> Result<(), HubError> {
         self.discard_first(terminal);
         if was == "ended" {
@@ -197,7 +205,8 @@ impl Hub {
         }
         let working = self.shed.working(terminal).map_err(HubError::from);
         let given = || self.shed.give(terminal, prompt, attachments);
-        let given = working.and_then(|()| given().map_err(|e| unsure(terminal, e)));
+        let ready = working.and_then(|()| still());
+        let given = ready.and_then(|()| given().map_err(|e| unsure(terminal, e)));
         if from_idle && matches!(given, Err(HubError::Shed(_))) {
             self.idle_again(terminal);
         }

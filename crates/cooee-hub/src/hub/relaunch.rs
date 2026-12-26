@@ -88,6 +88,7 @@ impl Hub {
         let handover = format!("{}\n\n{story}", recipe.instructions.trim_end());
         handover.trim_start().clone_into(&mut live.meta.handover);
         live.meta.skills.clone_from(&recipe.skills);
+        self.overtaken(&mut live);
         live.meta.terminal.clone_from(&terminal);
         self.retarget(&old, &terminal);
         let text = moved_line(&mut live, folder, (agent, recipe), handoff.is_some());
@@ -114,7 +115,7 @@ impl Hub {
     }
 }
 
-fn busy(live: &Live) -> bool {
+pub(super) fn busy(live: &Live) -> bool {
     matches!(
         live.chat.turn.state.as_str(),
         "working" | "connecting" | "blocked"

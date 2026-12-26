@@ -7,36 +7,11 @@ use cooee_core::{
 use serde_json::json;
 use shed_client::fake::Server;
 
-use super::super::super::tests::{ask, hub_on, scratch, seed, text, until};
+use super::super::super::tests::{
+    ask, due, hub_on, report, running, running_with, scratch, text, until,
+};
 use super::super::super::*;
 use super::{queued, said, sends, stuck};
-
-fn report(server: &Server, state: &str) {
-    let state = Reported {
-        state: state.to_owned(),
-        ..Reported::default()
-    };
-    server.with(|w| w.report("cooee-t", state)).unwrap();
-}
-
-fn running(dir: &Path, state: &str) -> (Arc<Hub>, Server) {
-    running_with(dir, state, "")
-}
-
-fn running_with(dir: &Path, state: &str, lines: &str) -> (Arc<Hub>, Server) {
-    seed(dir, "t", lines);
-    let server = Server::start().unwrap();
-    let run = RunParams {
-        name: Some("cooee-t".to_owned()),
-        acp: Some("x".to_owned()),
-        ..RunParams::default()
-    };
-    server.with(|w| w.run(run)).unwrap();
-    let hub = hub_on(dir, &server);
-    report(&server, state);
-    until(|| !turn(&hub).is_empty());
-    (hub, server)
-}
 
 fn turn(hub: &Hub) -> String {
     hub.thread("t").unwrap().1.state
@@ -121,14 +96,14 @@ fn a_file_that_cannot_be_sent_leaves_the_bots_question_open() {
 fn a_summary_that_cannot_be_asked_for_leaves_the_chat_free() {
     for (n, why) in [stuck(), super::refused()].into_iter().enumerate() {
         let dir = scratch(&format!("unsure-summary-{n}"));
-        let (hub, server) = running(&dir, "done");
+        let (hub, server) = due(&dir, "done");
         server.fail(Method::Send, why);
         assert!(hub.summarize("t").is_err());
         assert!(hub.send("t", "good morning", "m1", &[], None).is_err());
         hub.watch(now() + 60_000);
         server.answer(Method::Send, json!({}));
         hub.queue("t", "are you there?", "m2", &[], None).unwrap();
-        until(|| said(&hub) == ["are you there?"]);
+        until(|| said(&hub) == ["hello", "are you there?"]);
     }
 }
 

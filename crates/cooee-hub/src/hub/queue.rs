@@ -258,9 +258,13 @@ fn waits_until(live: &Live, q: &Queued) -> u64 {
 
 fn between(live: &Live) -> bool {
     let busy = ["working", "blocked", "ended", "connecting", "unconnected"];
-    (!busy.contains(&live.chat.turn.state.as_str()) || live.lost())
-        && live.pending().is_none()
+    (!busy.contains(&live.chat.turn.state.as_str()) || live.lost()) && free(live)
+}
+
+pub(super) fn free(live: &Live) -> bool {
+    live.pending().is_none()
         && !live.reach.restarting
+        && !live.reach.refresh.open()
         && !live.meta.closed
         && live.sending.is_empty()
         && !live.unproven()

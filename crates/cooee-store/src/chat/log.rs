@@ -190,6 +190,16 @@ impl Chat {
         }
     }
 
+    /// Ends at `at` a turn whose reply never comes: what it was saying is dropped, so the next reply starts empty.
+    pub fn unsaid(&mut self, at: u64) -> Vec<Change> {
+        if self.turn.text.is_empty() && self.turn.doing.is_none() {
+            return Vec::new();
+        }
+        let mut changes = self.end(at, 0, Some("cancelled"));
+        changes.push(Change::State(self.turn.clone()));
+        changes
+    }
+
     /// Closes every question of the agent that still waits: its turn is over, so no answer reaches it.
     pub fn moved_on(&mut self, seq: u64) -> Vec<Change> {
         let theirs =

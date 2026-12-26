@@ -15,7 +15,7 @@ use crate::push::Note;
 
 use super::live::{After, Live};
 use super::send::PROOF_WAIT;
-use super::{Hub, HubError, Out, STUCK, lock, now};
+use super::{Hub, HubError, Out, STUCK, fresh, lock, now};
 
 /// What a page subscription starts with: replayed events, or a reset (the page reloads its slice).
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +72,7 @@ impl Hub {
             if quiet || now() >= due {
                 h.settle_unsure(now());
                 h.finish_starts();
+                h.finish_summaries();
                 due = now() + PROOF_WAIT;
             }
         }
@@ -152,6 +153,7 @@ impl Hub {
             &event.kind,
             shed_proto::EventKind::Reply { stop_reason, .. } if stop_reason == "cancelled"
         );
+        let told = fresh::Told::of(&event.kind);
         changes.extend(self.apply_event(live, event));
         if was != "limited" && live.chat.turn.state == "limited" {
             changes.extend(self.capped(live).map(Change::Item));
@@ -172,15 +174,14 @@ impl Hub {
         }
         let seat = (live.meta.room.clone(), live.meta.profile.clone());
         let asked = if live.meta.asked_by.is_empty() {
-            super::fresh::key(&live.meta.id)
+            changes.extend(self.summing(live, &was, told));
+            String::new()
         } else {
-            format!("{}>{}", live.meta.asked_by, seat.1)
+            self.asked_for(
+                live,
+                cancelled || reply.is_none() && live.chat.turn.state == "ended",
+            )
         };
-        if !live.meta.asked_by.is_empty()
-            && (cancelled || live.chat.turn.state == "ended" && reply.is_none())
-        {
-            lock(&self.areas.ask.asks).remove(&asked);
-        }
         let next = live
             .publish(self, changes)
             .map_err(HubError::from)
@@ -192,6 +193,14 @@ impl Hub {
             seat,
             asked,
         })
+    }
+
+    fn asked_for(&self, live: &Live, unanswered: bool) -> String {
+        let key = format!("{}>{}", live.meta.asked_by, live.meta.profile);
+        if unanswered {
+            lock(&self.areas.ask.asks).remove(&key);
+        }
+        key
     }
 
     fn apply_event(&self, live: &mut Live, event: Event) -> Vec<Change> {

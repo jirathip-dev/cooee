@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use cooee_core::shed_proto::{ApprovalOption, Event, EventKind, Method, Reported};
+use cooee_core::shed_proto::{ApprovalOption, Event, EventKind, Method, Reported, RunParams};
 use cooee_core::{Config, Providers, Shed, api::StreamEvent};
 use serde_json::json;
 use shed_client::fake::Server;
@@ -138,4 +138,40 @@ pub(super) fn state(state: &str, note: Option<&str>) -> EventKind {
         note: note.map(str::to_owned),
         ..Reported::default()
     }))
+}
+
+pub(super) fn report(server: &Server, state: &str) {
+    let state = Reported {
+        state: state.to_owned(),
+        ..Reported::default()
+    };
+    server.with(|w| w.report("cooee-t", state)).unwrap();
+}
+
+pub(super) fn running(dir: &Path, state: &str) -> (Arc<Hub>, Server) {
+    running_with(dir, state, "")
+}
+
+pub(super) fn due(dir: &Path, state: &str) -> (Arc<Hub>, Server) {
+    let old =
+        json!({ "id": 1, "at": 1, "seq": 0, "kind": "you", "text": "hello", "random_id": "m0" });
+    let (hub, server) = running_with(dir, state, &format!("{old}\n"));
+    "scout".clone_into(&mut lock(&hub.live("t").unwrap()).meta.profile);
+    assert!(hub.fresh_due("t"));
+    (hub, server)
+}
+
+pub(super) fn running_with(dir: &Path, state: &str, lines: &str) -> (Arc<Hub>, Server) {
+    seed(dir, "t", lines);
+    let server = Server::start().unwrap();
+    let run = RunParams {
+        name: Some("cooee-t".to_owned()),
+        acp: Some("x".to_owned()),
+        ..RunParams::default()
+    };
+    server.with(|w| w.run(run)).unwrap();
+    let hub = hub_on(dir, &server);
+    report(&server, state);
+    until(|| !hub.thread("t").unwrap().1.state.is_empty());
+    (hub, server)
 }

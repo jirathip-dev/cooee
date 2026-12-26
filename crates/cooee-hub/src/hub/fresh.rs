@@ -1,13 +1,22 @@
-use std::{sync::mpsc, time::Duration};
+use std::path::PathBuf;
 
 use cooee_core::{Body, Change, Item};
 
-use super::{Hub, HubError, Recipe, Seed, away::machine, lock, now};
+use super::{
+    Hub, HubError, Recipe, Seed, away::machine, live::Live, lock, now, queue::free, relaunch::busy,
+};
+
+mod over;
+mod summary;
+mod told;
+
+pub(super) use over::Leaves;
+use summary::went_on;
+pub(super) use summary::{Refresh, Summary};
+pub(super) use told::Told;
 
 const HOUR: u64 = 3_600_000;
-const SUMMARY_WAIT: Duration = Duration::from_secs(180);
 const ESTIMATED_WINDOW: u64 = 200_000;
-const ASK: &str = "This chat is about to continue in a fresh session. Write a short summary of what matters to carry on: open tasks, decisions made, and the names and facts the owner gave. Reply with the summary only.";
 const CARRIED: &str = "[Earlier in this chat, summarized by you before this fresh session:]";
 
 pub(super) struct State {
@@ -25,10 +34,6 @@ impl State {
     }
 }
 
-pub(super) fn key(id: &str) -> String {
-    format!("fresh>{id}")
-}
-
 fn said(i: &Item) -> Option<&str> {
     match &i.body {
         Body::You { text, .. } | Body::Agent { text, .. } => Some(text),
@@ -42,12 +47,12 @@ impl Hub {
         let Ok(live) = self.live(id) else {
             return false;
         };
-        let l = lock(&live);
-        let busy = matches!(
-            l.chat.turn.state.as_str(),
-            "working" | "blocked" | "connecting"
-        );
-        if !l.meta.persona_chat() || l.meta.closed || busy {
+        self.due(&lock(&live))
+    }
+
+    fn due(&self, l: &Live) -> bool {
+        let taken = busy(l) || l.unanswered() || l.reach.refresh != Refresh::No;
+        if !l.meta.persona_chat() || !free(l) || taken {
             return false;
         }
         let items = &l.chat.items;
@@ -80,46 +85,21 @@ impl Hub {
         full || now().saturating_sub(last.at) >= f.quiet_ms
     }
 
-    pub(crate) fn summarize(&self, id: &str) -> Result<String, HubError> {
-        let live = self.live(id)?;
-        let (terminal, was, from_idle) = {
-            let mut l = lock(&live);
-            let from_idle = l.was_idle();
-            (
-                l.meta.terminal.clone(),
-                l.chat.turn.state.clone(),
-                from_idle,
-            )
-        };
-        let (tx, rx) = mpsc::channel();
-        lock(&self.areas.ask.asks).insert(key(id), super::ask::Waiter::Waiting(tx));
-        let got = self
-            .prompt(&terminal, (&was, from_idle), (ASK, std::iter::empty()))
-            .inspect_err(|e| {
-                if from_idle && matches!(e, HubError::Unsure(_)) {
-                    self.idle_again(&terminal);
-                }
-            })
-            .and_then(|()| {
-                rx.recv_timeout(SUMMARY_WAIT)
-                    .map_err(|_| HubError::Refused("no summary in time".to_owned()))
-            });
-        lock(&self.areas.ask.asks).remove(&key(id));
-        let summary = got?;
-        let reply = |i: &Item| matches!(&i.body, Body::Agent { text, .. } if *text == summary);
-        let divider = Body::Fresh {
-            summary: summary.clone(),
-        };
-        self.revise(id, reply, |i| i.body = divider)?;
-        Ok(summary)
-    }
-
     pub(crate) fn renew(
         &self,
         id: &str,
         recipe: &Recipe,
         summary: Option<&str>,
     ) -> Result<(), HubError> {
+        let renewed = self.renewed(id, recipe, summary);
+        if summary.is_some() {
+            let live = self.live(id)?;
+            lock(&live).reach.refresh = Refresh::No;
+        }
+        renewed
+    }
+
+    fn renewed(&self, id: &str, recipe: &Recipe, summary: Option<&str>) -> Result<(), HubError> {
         let (t, _) = self.thread(id)?;
         let (folder, agent) = match summary {
             Some(_) => {
@@ -142,7 +122,37 @@ impl Hub {
         let session = self.start_terminal(id, (&terminal, &folder), &agent, recipe)?;
         let live = self.live(id)?;
         let mut l = lock(&live);
-        let old = std::mem::replace(&mut l.meta.terminal, terminal.clone());
+        let stale = l.reach.refresh == Refresh::Overtaken || l.meta.terminal != t.terminal;
+        if summary.is_some() && stale {
+            drop(l);
+            self.discard(&terminal);
+            return Err(went_on());
+        }
+        if l.meta.closed {
+            drop(l);
+            self.discard(&terminal);
+            return Err(HubError::Refused("the thread is closed".to_owned()));
+        }
+        if summary.is_none() {
+            self.overtaken(&mut l);
+        }
+        let old = self.renewing(&mut l, (&terminal, moves.map(|_| folder)), recipe, summary)?;
+        drop(l);
+        if let Err(e) = self.settle(id, &terminal, &session) {
+            cooee_core::note!("cooee: {id}: model: {e}");
+        }
+        self.discard(&old);
+        Ok(())
+    }
+
+    fn renewing(
+        &self,
+        l: &mut Live,
+        (terminal, folder): (&str, Option<PathBuf>),
+        recipe: &Recipe,
+        summary: Option<&str>,
+    ) -> Result<String, HubError> {
+        let old = std::mem::replace(&mut l.meta.terminal, terminal.to_owned());
         let carried = summary.map(|s| format!("{CARRIED}\n{}", s.trim()));
         let brief = [Some(recipe.instructions.trim()), carried.as_deref()];
         let brief: Vec<&str> = brief
@@ -153,27 +163,33 @@ impl Hub {
         l.meta.handover = brief.join("\n\n");
         l.meta.skills.clone_from(&recipe.skills);
         l.meta.session.clear();
-        if moves.is_some() {
-            l.meta.folder = Some(folder);
+        if folder.is_some() {
+            l.meta.folder = folder;
         }
         l.chat.turn.context = None;
+        l.chat.turn.doing = None;
+        l.chat.turn.text.clear();
         "done".clone_into(&mut l.chat.turn.state);
-        self.retarget(&old, &terminal);
-        self.save(&l)?;
+        self.retarget(&old, terminal);
+        self.save(l)?;
         let turn = l.chat.turn.clone();
         l.publish(self, vec![Change::State(turn)])?;
-        if summary.is_none() {
-            let divider = Body::Fresh {
-                summary: String::new(),
-            };
-            let item = l.chat.push(now(), 0, divider);
-            l.publish(self, vec![Change::Item(item)])?;
-        }
-        drop(l);
-        if let Err(e) = self.settle(id, &terminal, &session) {
-            cooee_core::note!("cooee: {id}: model: {e}");
-        }
-        self.discard(&old);
-        Ok(())
+        let divider = Body::Fresh {
+            summary: summary.unwrap_or_default().to_owned(),
+        };
+        let said = |i: &&mut Item| matches!(&i.body, Body::Agent { text, .. } if Some(text.as_str()) == summary);
+        let item = match (summary, l.chat.items.iter_mut().rev().find(said)) {
+            (None, _) => Some(l.chat.push(now(), 0, divider)),
+            (Some(_), Some(item)) => {
+                item.body = divider;
+                Some(item.clone())
+            }
+            (Some(_), None) => None,
+        };
+        l.publish(self, item.map(Change::Item).into_iter().collect())?;
+        Ok(old)
     }
 }
+
+#[cfg(test)]
+mod tests;

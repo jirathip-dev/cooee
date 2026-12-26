@@ -9,7 +9,7 @@ use cooee_core::{
     agents::route::{Mode, WhoCanMessage},
 };
 
-use super::{Hub, HubError, lock, now};
+use super::{Hub, HubError, fresh::Summary, lock, now};
 
 const DEPTH: usize = 2;
 
@@ -27,6 +27,7 @@ pub(super) struct State {
 pub(super) enum Waiter {
     Waiting(mpsc::Sender<String>),
     Late(Box<Exchange>),
+    Summary(Summary),
 }
 
 pub(super) struct Exchange {

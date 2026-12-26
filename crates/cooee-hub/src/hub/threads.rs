@@ -123,6 +123,11 @@ impl Hub {
                 .ended(now(), 0, "The thread was closed.".to_owned());
             live.publish(self, changes)?;
         }
+        let now_at = live.meta.terminal.clone();
+        drop(live);
+        if now_at != terminal {
+            self.discard(&now_at);
+        }
         Ok(())
     }
 
