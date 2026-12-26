@@ -78,7 +78,7 @@ extension FixtureService: BotService {
     }
 
     public func personaPanel(id: String) async throws -> PersonaPanelData {
-        store.with { s in
+        let answer = store.with { s in
             let p = s.personas.first { $0.id == id } ?? s.personas[0]
             return PersonaPanelData(
                 persona: p, routines: s.routines[p.id] ?? [], notes: s.notes[p.id] ?? [],
@@ -90,6 +90,8 @@ extension FixtureService: BotService {
                     TeachAction(label: "Set up a routine", action: "routine"),
                 ])
         }
+        await store.with { $0.panelOnItsWay }?()
+        return answer
     }
 
     public func agents() async throws -> [AgentOption] { Fixtures.sampleAgents() }

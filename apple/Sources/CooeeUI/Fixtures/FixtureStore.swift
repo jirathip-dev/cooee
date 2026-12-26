@@ -18,6 +18,12 @@ internal final class FixtureStore: @unchecked Sendable {
     var pairAsks: [PairAskInfo] = Fixtures.samplePairAsks()
     var passkeys: [PasskeyInfo] = Fixtures.samplePasskeys()
     var connectors: ConnectorsData = Fixtures.sampleConnectors()
+    /// Keeps a panel answer on its way, after the server has read it.
+    var panelOnItsWay: (@Sendable () async -> Void)?
+    var connectorSignIn: String?
+    var connectorRefusal: String?
+    var flowAnswers: [FlowAnswer] = []
+    var flowsAsked = 0
     var login: (provider: String, account: String)?
 
     @discardableResult

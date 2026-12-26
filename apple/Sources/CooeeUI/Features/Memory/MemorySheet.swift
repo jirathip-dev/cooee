@@ -28,7 +28,7 @@ internal struct MemorySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            SheetHeader(title: "Memory", back: { dismiss() }, add: { writing = .new }, addLabel: "Add a note")
             StillScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("What \(name) remembers about you.")
@@ -53,27 +53,6 @@ internal struct MemorySheet: View {
         .sheet(item: $writing, onDismiss: { model.problem = nil }) { writing in
             NoteSheet(model: model, name: name, note: writing.note).environment(\.look, look)
         }
-    }
-
-    private var header: some View {
-        ZStack {
-            Text("Memory").ui(18, .semibold, look).foregroundStyle(look.palette.foreground)
-                .accessibilityAddTraits(.isHeader)
-            HStack {
-                round("chevron.left", "Back") { dismiss() }
-                Spacer()
-                round("plus", "Add a note") { writing = .new }
-            }
-        }
-        .padding(.horizontal, 17).padding(.top, 16)
-    }
-
-    private func round(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-                .foregroundStyle(look.palette.foreground).roundGlass(look, size: 42)
-        }
-        .buttonStyle(.plain).accessibilityLabel(label)
     }
 
     private var list: some View {

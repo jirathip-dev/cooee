@@ -46,6 +46,8 @@ Both apps are split by feature, and a feature has the same name in each: `crates
 
 A feature owns its state, and the window only holds one value of it: `Desk` has `home: HomePane`, `chat: ChatPane` and `parts`;
 `AppModel` has `push: PushModel` and `settings`, which holds a model each for sign-ins, devices and connectors.
+Settings and every bot panel read what a bot may use from one `ConnectorsStore`, never from a copy of their own: each save
+sends the bot's whole list, so an old copy would give back what the owner took away.
 
 On iPhone a feature also declares the server calls it makes, in `<Name>Service.swift`; `App/PanelService.swift` lists them.
 Its demo data and demo answers are in `Fixtures/Fixtures+<Name>.swift`, and `FixtureStore.swift` holds one value of them. In
@@ -65,7 +67,7 @@ design or the alphabet says, not always at the end.
 | A part of the bot panel | A `<name>_section` that takes the panel's data, listed in `features/bot/panel.rs`. A single line goes in `OWN` there | A `<Name>Section` view with its own sheet, listed in `Features/Bot/PersonaPanelView.swift`. If it keeps state, a `<Name>Model` held by `PersonaPanelModel`, which fills it in `show`. `Features/Routines` is the example |
 | A call about a bot | In the panel, `Desk::change_shown`: it reloads the panel after, and shows a failure in it. From a sheet or a page, `Desk::change_bot` with the bot's id: it reloads the panel if it shows that bot, and gives you the answer or the failure | A method on the feature's model, which shows its own failure. For a single call with no state, `PersonaPanelModel+<Name>.swift` in the feature's folder |
 | A Settings page | A `static PAGE: Page` in the feature, listed in `PAGES` in `features/settings.rs` | A view in the feature, a case with its title and symbol in `SettingsSection.swift`, and in `SettingsView.swift` a row in `menuList` and a line in `detailView` |
-| A sheet | A type that implements `app::sheet::Sheet`, opened with `Desk::open_sheet`. `features/groups/create.rs` is the example. `text` is the field that takes the keys and `next` moves on at Tab. Return `true` from `lines` for text of several lines: Enter adds a line and Command-Enter submits. With pages inside it, return `true` from `back` when Escape or Cancel went back a page; `features/memory/sheet.rs` does. A field with a caret that moves takes its keys in `edit`, as `features/skills/view.rs` does. Show a secret with `typing::dots` | `.sheet` on the view that opens it |
+| A sheet | A type that implements `app::sheet::Sheet`, opened with `Desk::open_sheet`. `features/groups/create.rs` is the example. `text` is the field that takes the keys and `next` moves on at Tab. Return `true` from `lines` for text of several lines: Enter adds a line and Command-Enter submits. With pages inside it, return `true` from `back` when Escape or Cancel went back a page; `features/memory/sheet.rs` does. A field with a caret that moves takes its keys in `edit`, as `features/skills/view.rs` does. Show a secret with `typing::dots` | `.sheet` on the view that opens it, with `SheetHeader` for its title and buttons |
 | State from the server | A type in the feature, with one field in `app/parts.rs`. Leaving a server clears it | A model in the feature, held by `SettingsModel`, `PersonaPanelModel` or `AppModel` |
 | Cards, rows, small buttons, choices | `shared/card.rs` | `Shared/Controls/` |
 

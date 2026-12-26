@@ -10,7 +10,7 @@ internal struct TeachSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            SheetHeader(title: "Teach \(teacher.bot) a skill", back: { dismiss() }).disabled(teacher.doing != nil)
             StillScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ways
@@ -29,23 +29,6 @@ internal struct TeachSheet: View {
         .sheet(isPresented: $linking, onDismiss: { teacher.problem = nil }) {
             SkillLinkSheet(teacher: teacher).environment(\.look, look)
         }
-    }
-
-    private var header: some View {
-        ZStack {
-            Text("Teach \(teacher.bot) a skill").ui(18, .semibold, look).foregroundStyle(look.palette.foreground)
-                .lineLimit(1).padding(.horizontal, 52)
-                .accessibilityAddTraits(.isHeader)
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(look.palette.foreground).roundGlass(look, size: 42)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Back").disabled(teacher.doing != nil)
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 17).padding(.top, 16)
     }
 
     private var ways: some View {

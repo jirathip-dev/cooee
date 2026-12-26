@@ -209,7 +209,7 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
     #expect(app.settingsSection == .connectors)
     #expect(app.settings.connectors.attachAfterConnect == "notion")
     let notion = try #require(app.settings.connectors.data.connectors.first { $0.name == "notion" })
-    #expect(!notion.needsSignIn)
+    #expect(connectorLine(connector: notion).signIn == nil)
 }
 
 /// Builds a `UNNotificationContent` shaped identically to `crates/cooee-server/src/push/apns.rs` (`build_apns_json`):

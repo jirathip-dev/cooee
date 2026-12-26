@@ -27,12 +27,40 @@ pub(crate) struct BotPanel {
     pub(crate) data: Option<PersonaPanelData>,
     bot: Option<String>,
     models: Vec<ModelOffer>,
+    turn: u64,
     pub(crate) problem: Option<String>,
 }
 
 impl BotPanel {
     pub(crate) fn shows(&self, bot: &str) -> bool {
         self.bot.as_deref() == Some(bot)
+    }
+
+    pub(crate) fn saved(&mut self, bot: &PersonaDetail) {
+        if let Some(data) = self.data.as_mut().filter(|d| d.persona.id == bot.id) {
+            data.persona = bot.clone();
+        }
+    }
+
+    fn loaded(
+        &mut self,
+        bot: &str,
+        turn: u64,
+        (data, models): (PersonaPanelData, Vec<ModelOffer>),
+    ) {
+        if self.awaits(bot, turn) {
+            self.data = Some(data);
+            self.models = models;
+        }
+    }
+
+    const fn ask(&mut self) -> u64 {
+        self.turn += 1;
+        self.turn
+    }
+
+    fn awaits(&self, bot: &str, turn: u64) -> bool {
+        self.shows(bot) && self.turn == turn
     }
 }
 
@@ -61,32 +89,32 @@ impl Desk {
         }
         self.parts.panel = BotPanel {
             bot: bot.cloned(),
+            turn: self.parts.panel.turn,
             ..BotPanel::default()
         };
         self.load_panel(cx);
     }
 
-    fn load_panel(&self, cx: &mut Context<Self>) {
+    pub(crate) fn load_panel(&mut self, cx: &mut Context<Self>) {
         let Some(bot) = self.parts.panel.bot.clone() else {
             return;
         };
+        let turn = self.parts.panel.ask();
         let (asked, failed) = (bot.clone(), bot.clone());
         self.call_handled(
             cx,
             async move |c| {
                 let data = c.persona_panel(bot).await?;
-                Ok((data, c.models().await.unwrap_or_default()))
+                let models = c.models().await.unwrap_or_default();
+                Ok((data, models, c.connectors().await.ok()))
             },
-            move |desk, (data, models), _| {
-                let panel = &mut desk.parts.panel;
-                if panel.bot.as_ref() == Some(&asked) {
-                    panel.data = Some(data);
-                    panel.models = models;
-                }
+            move |desk, (data, models, connectors), _| {
+                desk.parts.connectors.keep(connectors);
+                desk.parts.panel.loaded(&asked, turn, (data, models));
             },
             move |desk, e, _| {
                 let panel = &mut desk.parts.panel;
-                if panel.bot.as_ref() == Some(&failed) {
+                if panel.awaits(&failed, turn) {
                     panel.problem = Some(e.to_string());
                 }
             },
@@ -212,7 +240,8 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooee_ffi::models::ModelEntry;
+    use cooee_ffi::models::{ConnectorPick, ModelEntry};
+    use cooee_proto::api::PersonaPanel;
 
     #[test]
     fn a_model_shows_its_own_agents_name_for_it() {
@@ -236,5 +265,38 @@ mod tests {
         assert_eq!(model_name(&bot, &offers), "small");
         bot.model.clear();
         assert_eq!(model_name(&bot, &offers), "claude");
+    }
+
+    fn using(id: &str, connectors: &[&str]) -> PersonaPanelData {
+        let mut panel = PersonaPanelData::from(PersonaPanel::default());
+        panel.persona.id = id.into();
+        panel.persona.mcp = connectors
+            .iter()
+            .map(|c| ConnectorPick {
+                server: (*c).into(),
+                account: None,
+                tools: None,
+            })
+            .collect();
+        panel
+    }
+
+    #[test]
+    fn a_saved_bot_shows_at_once_and_an_older_load_does_not_undo_it() {
+        let mut panel = BotPanel {
+            bot: Some("ada".into()),
+            ..BotPanel::default()
+        };
+        let first = panel.ask();
+        panel.loaded("ada", first, (using("ada", &["linear"]), Vec::new()));
+        let slow = panel.ask();
+        panel.saved(&using("ada", &[]).persona);
+        panel.saved(&using("bob", &["github"]).persona);
+        assert_eq!(panel.data, Some(using("ada", &[])));
+        let next = panel.ask();
+        panel.loaded("ada", slow, (using("ada", &["linear"]), Vec::new()));
+        assert_eq!(panel.data, Some(using("ada", &[])));
+        panel.loaded("ada", next, (using("ada", &["maps"]), Vec::new()));
+        assert_eq!(panel.data, Some(using("ada", &["maps"])));
     }
 }

@@ -1,3 +1,11 @@
+mod choice;
+mod words;
+
+pub use choice::{BotAccount, BotConnector, BotTool, PickChange, bot_connectors, picked};
+pub use words::{
+    ConnectorLine, connector_account_label, connector_from, connector_line, connector_sign_out_says,
+};
+
 use cooee_proto::api::{
     AccountRow, ConnectorRow, ConnectorsSheet, FlowState, SignInStart, ToolsRow,
 };
@@ -111,7 +119,7 @@ impl From<ConnectorRow> for ConnectorInfo {
     }
 }
 
-/// `GET /connectors`: both the connected servers and the unadded reviewed catalogue.
+/// `GET /connectors`: the connected servers, and the reviewed ones not added yet.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConnectorsData {
     pub catalogue: Vec<ConnectorInfo>,
@@ -128,12 +136,20 @@ impl From<ConnectorsSheet> for ConnectorsData {
 }
 
 /// Answer from `POST /connectors/{id}/signin`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConnectorSignInInfo {
     pub flow: String,
     pub help: Option<String>,
     pub open: Option<String>,
     pub until: Option<String>,
+}
+
+impl std::fmt::Debug for ConnectorSignInInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnectorSignInInfo")
+            .field("flow", &self.flow)
+            .finish_non_exhaustive()
+    }
 }
 
 impl From<SignInStart> for ConnectorSignInInfo {

@@ -339,6 +339,26 @@ the same call would fail the same way.
 
 - `StreamEvent::Changed` — The home stream: a thread row may have changed.
 
+## [`crates/cooee-ffi/src/models/connectors/choice.rs`](../crates/cooee-ffi/src/models/connectors/choice.rs)
+
+- `picked` — A bot's picks after one change. `had` holds each connector's last pick, so one turned on again gets its
+  account and tools back; if that account has been signed out since and another has not, it gets that one with the same
+  tools. One turned on before any account exists names `default`, the first one the apps sign in.
+  The server never widens a pick that names its tools by leaving them out, so every tool is sent as the whole list
+  once a limit was set.
+
+- `bot_connectors` — The rows keep the registry's order, whether or not the bot uses them. A pick whose connector was
+  removed comes last. `sign_in` names the account the row's button signs in; while it is set the row has no switch.
+
+## [`crates/cooee-ffi/src/client/connectors.rs`](../crates/cooee-ffi/src/client/connectors.rs)
+
+- `connector_signin` — Starts signing in one account. With `open`, the browser signs in and comes back to
+  `cooee://connector?flow=<id>`; the app asks `connector_flow` until the state is no longer `waiting`. A lost
+  connection does not end it. An HTTP refusal does: the server forgets a flow after ten minutes. Without `open`, the
+  owner pastes a token.
+
+- `connector_callback` — The address a service's own sign-in client must send the browser back to.
+
 ## [`crates/cooee-ffi/src/sse.rs`](../crates/cooee-ffi/src/sse.rs)
 
 - `Parser::size` — Bytes held for the frame being read.

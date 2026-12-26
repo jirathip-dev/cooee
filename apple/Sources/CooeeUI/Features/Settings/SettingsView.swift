@@ -179,7 +179,7 @@ public struct SettingsView: View {
         case .notifications: NotificationsPage(push: app.push)
         case .signins: SignInsView(model: settings.signIns)
         case .devices: DevicesView(model: settings.devices) { app.unpair(); dismiss() }
-        case .connectors: ConnectorsView(model: settings.connectors, service: app.panelService)
+        case .connectors: ConnectorsView(model: settings.connectors)
         }
     }
 

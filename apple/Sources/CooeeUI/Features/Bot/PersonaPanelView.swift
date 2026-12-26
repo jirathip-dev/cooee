@@ -49,7 +49,7 @@ public struct PersonaPanelView: View {
                 header(panel.persona)
                 RoutinesSection(model: model, panel: panel)
                 SkillsSection(model: model, panel: panel)
-                ConnectorsSection(model: model, persona: panel.persona)
+                ConnectorsSection(model: model.connectors, bot: panel.persona.name)
                 GroupCard {
                     RulesSection(model: model)
                     Hairline(inset: 0)

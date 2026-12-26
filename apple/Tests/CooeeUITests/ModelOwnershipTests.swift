@@ -53,7 +53,10 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     app.showPanel = true
 
     #if os(macOS)
+        // Drawing a panel starts its load, so the empty one has no server to load from.
+        app.panelModels["analyst"] = PersonaPanelModel(personaId: "analyst", threadId: row.id, service: nil)
         let unloadedPNG = try #require(renderStillPNG(RootView(app: app, still: true)))
+        app.panelModels["analyst"] = nil
     #endif
 
     let panel = app.panelModel(for: "analyst", threadId: row.id)

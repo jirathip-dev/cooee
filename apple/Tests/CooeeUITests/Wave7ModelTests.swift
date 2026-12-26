@@ -36,8 +36,8 @@ import Testing
     }
 
     // Attach connectors.
-    await model.setConnectors([ConnectorPick(server: "github", account: "personal")])
-    #expect(model.panel?.persona.mcp == [ConnectorPick(server: "github", account: "personal")])
+    await model.connectors.change(.use(connector: "linear", on: false))
+    #expect(model.panel?.persona.mcp == [])
 }
 
 @MainActor @Test func rulesOrderStrictestFirstFlagAgentGapsAndValidateAdd() async {
@@ -107,13 +107,10 @@ import Testing
     await settings.devices.openPairCode()
     #expect(settings.devices.pairCode?.code == "730518")
 
-    // Connectors: add Notion from catalogue and save token -> prompts attachAfterConnect.
-    await settings.connectors.add("notion")
-    #expect(settings.connectors.data.connectors.contains { $0.name == "notion" })
-    if let info = await settings.connectors.startSignIn(name: "notion", account: "default") {
-        let ok = await settings.connectors.submitToken(name: "notion", flow: info.flow, value: "tok-123")
-        #expect(ok && settings.connectors.attachAfterConnect == "notion")
-    }
+    // Connectors: save GitHub's token -> prompts attachAfterConnect.
+    #expect(await settings.connectors.startSignIn(name: "github", account: "personal") != nil)
+    #expect(await settings.connectors.submitToken("tok-123"))
+    #expect(settings.connectors.attachAfterConnect == "github")
     settings.stopPolling()
 }
 
@@ -149,9 +146,8 @@ import Testing
     #expect(custom.source == "typed")
     #expect(custom.reviewed == false)
     #expect(custom.auth == "none")
-    #expect(!custom.requiresSignIn)
-    #expect(!custom.needsSignIn)
-    #expect(custom.subtitleLine == "Not reviewed · mcp.example.com")
+    #expect(connectorLine(connector: custom).signIn == nil)
+    #expect(connectorFrom(connector: custom) == "Not reviewed · mcp.example.com")
 
     // auth == "none" connectors never inflate needsSignInCount.
     #expect(settings.connectors.needsSignInCount == initialSignInCount)
@@ -166,13 +162,8 @@ import Testing
         host: "", leaves: "", checked: nil, auth: "none", enabled: true, accounts: [],
         tools: ConnectorToolsInfo(read: [], write: [], never: [])
     )
-    #expect(cmd.subtitleLine == "Command on this Mac")
-    #expect(!cmd.requiresSignIn && !cmd.needsSignIn)
-
-    // Server origin strips paths and trailing slashes while preserving host/port.
-    #expect(ConnectorsModel.serverOrigin(from: URL(string: "https://mac.local:4747/api/")) == "https://mac.local:4747")
-    #expect(ConnectorsModel.serverOrigin(from: URL(string: "https://mac.local/")) == "https://mac.local")
-    #expect(ConnectorsModel.serverOrigin(from: nil) == "https://localhost")
+    #expect(connectorFrom(connector: cmd) == "Runs on your Mini")
+    #expect(connectorLine(connector: cmd).signIn == nil)
 
     // OAuth flow completion updates accounts and prompts attachAfterConnect.
     await settings.connectors.add("notion")
@@ -182,7 +173,7 @@ import Testing
     #expect(settings.connectors.activeSignIn == nil)
     #expect(settings.connectors.attachAfterConnect == "notion")
     let notion = try #require(settings.connectors.data.connectors.first { $0.name == "notion" })
-    #expect(!notion.needsSignIn)
+    #expect(connectorLine(connector: notion).signIn == nil)
 
     // Cancel and fail clear activeSignIn cleanly.
     _ = await settings.connectors.startSignIn(name: "notion", account: "default")

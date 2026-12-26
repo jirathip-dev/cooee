@@ -5,23 +5,44 @@ import Observation
 /// Connectors on the server, and the account sign-in under way.
 @MainActor @Observable
 public final class ConnectorsModel {
-    public private(set) var data = ConnectorsData(catalogue: [], connectors: [])
-    public private(set) var activeSignIn: (name: String, info: ConnectorSignInInfo)?
-    public private(set) var flowState: ConnectorFlowInfo?
+    /// One sign-in. `info` is missing until the server has answered.
+    public struct SignIn {
+        public let name: String
+        public let account: String
+        public internal(set) var info: ConnectorSignInInfo?
+        let id = UUID()
+    }
+
+    public private(set) var activeSignIn: SignIn?
     /// A connector just signed in to, whose "which bots may use it" sheet is still to open.
     public var attachAfterConnect: String?
     public private(set) var busy = false
     public private(set) var problem: String?
+    /// The connector `problem` is about; empty for an address that was typed or the list itself.
+    public private(set) var problemAt = ""
 
-    @ObservationIgnored private let service: ConnectorService?
-    @ObservationIgnored private var poll: Task<Void, Never>?
+    @ObservationIgnored let service: PanelService?
+    @ObservationIgnored let store: ConnectorsStore
+    @ObservationIgnored private(set) var poll: Task<Void, Never>?
+    @ObservationIgnored private let pause: Duration
 
-    public init(service: ConnectorService?) {
+    public init(service: PanelService?, store: ConnectorsStore = ConnectorsStore(), pause: Duration = .seconds(1)) {
         self.service = service
+        self.store = store
+        self.pause = pause
     }
 
+    public var data: ConnectorsData { store.data }
+
     /// How many connectors have an account that needs sign-in.
-    public var needsSignInCount: Int { data.connectors.filter(\.needsSignIn).count }
+    public var needsSignInCount: Int {
+        data.connectors.filter { connectorLine(connector: $0).signIn != nil }.count
+    }
+
+    /// Why the last call about `name` failed.
+    public func why(_ name: String) -> String? { problemAt == name ? problem : nil }
+
+    public func clearProblem() { problem = nil }
 
     public func stopPolling() {
         poll?.cancel()
@@ -31,189 +52,175 @@ public final class ConnectorsModel {
     public func load() async {
         guard let service else { return }
         do {
-            data = try await service.connectors()
-            problem = nil
+            let asked = store.ask()
+            store.keep(try await service.connectors(), asked: asked)
+            if problemAt.isEmpty { problem = nil }
         } catch {
-            problem = error.localizedDescription
+            fail(error, at: "")
         }
     }
 
-    /// Adds a reviewed catalogue entry by slug, or routes `http(s)://…` URL inputs to custom MCP server creation.
-    public func add(_ target: String) async {
-        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if trimmed.contains("://") {
-            await addURL(trimmed)
-            return
+    /// Adds a reviewed one by its name, or any by its address. Answers its name, or nil when it was not added.
+    @discardableResult
+    public func add(_ target: String) async -> String? {
+        let target = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return nil }
+        let known = data.catalogue.contains { $0.name == target }
+        var added: String?
+        _ = await change(at: known ? target : "") { service in
+            added = known
+                ? try await service.addConnector(catalogue: target)
+                : try await service.addConnectorUrl(url: target, name: nil)
         }
-        guard let service else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            try await service.addConnector(catalogue: trimmed)
-            data = try await service.connectors()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+        return added
     }
 
-    public func addURL(_ url: String, name: String? = nil) async {
-        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let service, !trimmed.isEmpty else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            try await service.addConnectorUrl(url: trimmed, name: name)
-            data = try await service.connectors()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func remove(_ name: String) async {
-        guard let service else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            try await service.removeConnector(name: name)
-            data = try await service.connectors()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    public func startSignIn(name: String, account: String) async -> ConnectorSignInInfo? {
-        guard let service else { return nil }
-        busy = true
-        defer { busy = false }
-        let origin = Self.serverOrigin(from: service.serverURL)
-        do {
-            let info = try await service.connectorSignin(name: name, account: account, origin: origin)
-            activeSignIn = (name, info)
-            problem = nil
-            if info.open != nil { beginPoll(flow: info.flow, name: name) }
-            return info
-        } catch {
-            problem = error.localizedDescription
-            return nil
-        }
-    }
-
-    /// Resolves an OAuth flow immediately when `ASWebAuthenticationSession` or `cooee://connector?flow=…` returns.
-    public func completeSignIn(flow: String) async {
-        guard let service, !flow.isEmpty else { return }
-        poll?.cancel()
-        poll = nil
-        do {
-            let state = try await service.connectorFlow(flow: flow)
-            await applyFlowState(state, flow: flow, fallbackName: activeSignIn?.name ?? state.connector)
-        } catch {
-            problem = error.localizedDescription
-            activeSignIn = nil
-        }
-    }
-
-    public func cancelSignIn() {
-        poll?.cancel()
-        poll = nil
-        activeSignIn = nil
-    }
-
-    public func failSignIn(_ message: String) {
-        poll?.cancel()
-        poll = nil
-        activeSignIn = nil
-        problem = message
-    }
-
-    public func submitToken(name: String, flow: String, value: String) async -> Bool {
-        guard let service else { return false }
-        do {
-            try await service.connectorToken(name: name, flow: flow, value: value)
-            activeSignIn = nil
-            data = try await service.connectors()
-            attachAfterConnect = name
-            problem = nil
-            return true
-        } catch {
-            problem = error.localizedDescription
-            return false
-        }
-    }
-
-    public func saveClient(name: String, id: String, secret: String?) async -> Bool {
-        guard let service else { return false }
-        do {
-            try await service.connectorClient(name: name, id: id, secret: secret)
-            problem = nil
-            return true
-        } catch {
-            problem = error.localizedDescription
-            return false
-        }
-    }
-
-    public func signOut(name: String, account: String) async {
-        guard let service else { return }
-        do {
-            try await service.connectorSignout(name: name, account: account)
-            data = try await service.connectors()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
-    private func beginPoll(flow: String, name: String) {
-        poll?.cancel()
-        poll = Task { [weak self] in
-            for _ in 0..<90 {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, let self, let service = self.service else { return }
-                if let state = try? await service.connectorFlow(flow: flow) {
-                    if await self.applyFlowState(state, flow: flow, fallbackName: name, pollOnWaiting: false) {
-                        return
-                    }
-                }
-            }
+    @discardableResult
+    public func remove(_ name: String) async -> Bool {
+        await change(at: name) {
+            try await $0.removeConnector(name: name)
+            store.forget(name)
         }
     }
 
     @discardableResult
-    private func applyFlowState(
-        _ state: ConnectorFlowInfo,
-        flow: String,
-        fallbackName: String,
-        pollOnWaiting: Bool = true
-    ) async -> Bool {
-        flowState = state
-        let target = state.connector.isEmpty ? fallbackName : state.connector
-        if state.state == "signed_in" {
-            activeSignIn = nil
-            problem = nil
-            await load()
-            if !target.isEmpty { attachAfterConnect = target }
-            return true
-        }
-        if state.state == "failed" || state.state == "expired" {
-            problem = state.why ?? "Sign-in did not finish."
-            activeSignIn = nil
-            return true
-        }
-        if pollOnWaiting {
-            beginPoll(flow: flow, name: target)
-        }
-        return false
+    public func signOut(name: String, account: String) async -> Bool {
+        await change(at: name) { try await $0.connectorSignout(name: name, account: account) }
     }
 
-    internal static func serverOrigin(from url: URL?) -> String {
-        guard let url, let scheme = url.scheme, let host = url.host() else {
-            return "https://localhost"
+    public func saveClient(name: String, id: String, secret: String) async -> Bool {
+        let secret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        return await change(at: name) {
+            try await $0.connectorClient(name: name, id: id, secret: secret.isEmpty ? nil : secret)
         }
-        if let port = url.port { return "\(scheme)://\(host):\(port)" }
-        return "\(scheme)://\(host)"
+    }
+
+    /// Makes one change at a time, then reads the list again. Says why when the change can't be made.
+    private func change(at name: String, _ make: (PanelService) async throws -> Void) async -> Bool {
+        guard let service, !busy else { return false }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do {
+            try await make(service)
+            store.changed()
+        } catch {
+            fail(error, at: name)
+            return false
+        }
+        await load()
+        return true
+    }
+
+    private func fail(_ error: Error, at name: String) {
+        problem = error.localizedDescription
+        problemAt = name
+    }
+
+    /// Starts signing in. Nil when it can't start, or was cancelled before the server answered.
+    public func startSignIn(name: String, account: String) async -> ConnectorSignInInfo? {
+        guard let service else { return nil }
+        stopPolling()
+        problem = nil
+        let mine = SignIn(name: name, account: account)
+        activeSignIn = mine
+        do {
+            let info = try await service.connectorSignin(name: name, account: account)
+            guard activeSignIn?.id == mine.id else { return nil }
+            activeSignIn?.info = info
+            if info.open != nil { follow(info.flow) }
+            return info
+        } catch {
+            if activeSignIn?.id == mine.id {
+                activeSignIn = nil
+                fail(error, at: name)
+            }
+            return nil
+        }
+    }
+
+    /// Asks how a sign-in went as soon as the browser is back, then keeps asking until it is over.
+    public func completeSignIn(flow: String) async {
+        guard service != nil, !flow.isEmpty else { return }
+        stopPolling()
+        if await !heard(flow) { follow(flow) }
+    }
+
+    public func cancelSignIn() {
+        stopPolling()
+        activeSignIn = nil
+    }
+
+    public func failSignIn(_ message: String) {
+        let name = activeSignIn?.name ?? ""
+        cancelSignIn()
+        problem = message
+        problemAt = name
+    }
+
+    /// Saves a pasted token. A flow the server refused once may be over, so the next try starts another.
+    public func submitToken(_ value: String) async -> Bool {
+        guard let service, let signIn = activeSignIn, let info = signIn.info, !busy else { return false }
+        let again = problem != nil
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do {
+            var flow = info.flow
+            if again {
+                flow = try await service.connectorSignin(name: signIn.name, account: signIn.account).flow
+            }
+            let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await service.connectorToken(name: signIn.name, flow: flow, value: value)
+            store.changed()
+        } catch {
+            fail(error, at: signIn.name)
+            return false
+        }
+        activeSignIn = nil
+        await load()
+        attachAfterConnect = signIn.name
+        return true
+    }
+
+    private func follow(_ flow: String) {
+        poll = Task { [weak self, pause] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: pause)
+                guard !Task.isCancelled, let self else { return }
+                if await self.heard(flow) { return }
+            }
+        }
+    }
+
+    /// Whether the sign-in is over. A lost connection is not the end of it; a flow the server doesn't know is.
+    private func heard(_ flow: String) async -> Bool {
+        guard let service else { return true }
+        do {
+            let state = try await service.connectorFlow(flow: flow)
+            guard !Task.isCancelled else { return true }
+            switch state.state {
+            case "waiting":
+                return false
+            case "signed_in":
+                activeSignIn = nil
+                problem = nil
+                store.changed()
+                await load()
+                if !state.connector.isEmpty { attachAfterConnect = state.connector }
+            default:
+                activeSignIn = nil
+                problem = state.why ?? "The sign-in did not finish."
+                problemAt = state.connector
+            }
+            return true
+        } catch FfiError.Network, FfiError.Decode {
+            return Task.isCancelled
+        } catch {
+            guard !Task.isCancelled else { return true }
+            failSignIn(error.localizedDescription)
+            return true
+        }
     }
 }

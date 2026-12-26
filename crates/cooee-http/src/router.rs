@@ -72,6 +72,7 @@ pub fn router(served: Served, data: &Path, bind: IpAddr, crashes: PathBuf) -> Ro
     Router::new()
         .route("/status", get(routes::status::status))
         .route("/hooks/alerts", post(hooks::alerts))
+        .route("/connectors/callback", get(routes::connectors::callback))
         .nest(API, routes::routes())
         .fallback(async || ApiError::not_found())
         .layer(DefaultBodyLimit::max(BODY))

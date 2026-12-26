@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test loudly")]
 
 mod common;
+mod connectors;
 mod lints;
 mod memory;
 mod pairing;

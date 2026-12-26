@@ -24,7 +24,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Senda
         case .notifications: "bell"
         case .signins: "person.badge.key"
         case .devices: "laptopcomputer.and.iphone"
-        case .connectors: "puzzlepiece.extension"
+        case .connectors: "powerplug.portrait"
         }
     }
 }

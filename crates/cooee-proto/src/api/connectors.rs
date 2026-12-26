@@ -1,10 +1,12 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// `GET /connectors`: the reviewed catalogue, and each registry server.
+/// `GET /connectors`: the reviewed catalogue's entries not added yet, and each registry server.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectorsSheet {
-    /// The catalogue's entries, none added.
+    /// The catalogue's entries whose name no registry server has.
     pub catalogue: Vec<ConnectorRow>,
     /// The registry's servers.
     pub connectors: Vec<ConnectorRow>,
@@ -68,7 +70,7 @@ pub struct AccountRow {
 }
 
 /// A sign-in started: its flow's id, and a token flow's help or the URL an OAuth one opens.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignInStart {
     /// The flow's id: poll `GET /connectors/flows/{flow}`.
     pub flow: String,
@@ -81,6 +83,14 @@ pub struct SignInStart {
     /// What an OAuth flow comes back to (`cooee`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<String>,
+}
+
+impl fmt::Debug for SignInStart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SignInStart")
+            .field("flow", &self.flow)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A sign-in's state: `waiting`, `signed_in` or `failed` (and why).
@@ -129,7 +139,7 @@ pub struct ConnectorSignIn {
 }
 
 /// `POST /connectors/{id}/token`: the token pasted into token flow `flow`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenPaste {
     /// The flow.
     pub flow: String,
@@ -137,13 +147,29 @@ pub struct TokenPaste {
     pub value: String,
 }
 
+impl fmt::Debug for TokenPaste {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TokenPaste")
+            .field("flow", &self.flow)
+            .finish_non_exhaustive()
+    }
+}
+
 /// `POST /connectors/{id}/client`: the owner's own OAuth client.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnerClient {
     /// The client id.
     pub id: String,
     /// Its secret, if it has one.
     pub secret: Option<String>,
+}
+
+impl fmt::Debug for OwnerClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OwnerClient")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `POST /mcp/agent/rpc`: a thread's JSON-RPC message for a remote server it was granted (free-form JSON-RPC).
@@ -155,4 +181,28 @@ pub struct Piped {
     pub server: String,
     /// The JSON-RPC message.
     pub message: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_sign_in_carries_is_not_in_its_debug_text() {
+        let start = SignInStart {
+            flow: "f1".to_owned(),
+            open: Some("https://auth.example/?state=s3cret".to_owned()),
+            ..SignInStart::default()
+        };
+        let paste = TokenPaste {
+            flow: "f1".to_owned(),
+            value: "s3cret".to_owned(),
+        };
+        let client = OwnerClient {
+            id: "app-1".to_owned(),
+            secret: Some("s3cret".to_owned()),
+        };
+        let said = format!("{start:?} {paste:?} {client:?}");
+        assert!(said.contains("app-1") && !said.contains("s3cret"), "{said}");
+    }
 }

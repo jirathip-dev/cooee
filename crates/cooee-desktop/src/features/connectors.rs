@@ -1,104 +1,97 @@
-use cooee_ffi::models::{ConnectorInfo, ConnectorPick, PersonaPanelData};
-use gpui::{Context, Div, ParentElement, StatefulInteractiveElement, Styled, div, px};
+mod add;
+mod bot;
+mod calls;
+mod detail;
+mod page;
+mod pages;
+mod picks;
+mod sheet;
+mod sign_in;
+mod signing;
 
-use crate::app::Desk;
-use crate::features::settings::Page;
-use crate::shared::card::{boxed, head, line, link, quiet};
+pub(crate) use page::PAGE;
 
-pub(crate) static PAGE: Page = Page {
-    name: "Connectors",
-    glyph: "plug",
-    load: Desk::load_connectors,
-    view: Desk::connectors_page,
+use std::collections::HashMap;
+
+use cooee_ffi::models::{
+    BotConnector, ConnectorInfo, ConnectorPick, ConnectorsData, PickChange, bot_connectors,
 };
+
+use self::pages::Bot;
 
 #[derive(Default)]
 pub(crate) struct Connectors {
-    rows: Vec<ConnectorInfo>,
+    data: Option<ConnectorsData>,
+    had: HashMap<String, Vec<ConnectorPick>>,
+    turns: u64,
 }
 
-fn named(server: &str) -> String {
-    let mut letters = server.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
-}
-
-fn state(row: &ConnectorInfo) -> &'static str {
-    let out = row.accounts.iter().any(|a| a.state != "signed_in");
-    if row.auth != "none" && (row.accounts.is_empty() || out) {
-        "Signed out"
-    } else {
-        "Ready"
-    }
-}
-
-impl Desk {
-    fn load_connectors(&self, cx: &mut Context<Self>) {
-        self.call(
-            cx,
-            async |c| c.connectors().await,
-            |desk, data, _| desk.parts.connectors.rows = data.connectors,
-        );
+impl Connectors {
+    pub(crate) fn keep(&mut self, data: Option<ConnectorsData>) {
+        if data.is_some() {
+            self.data = data;
+        }
     }
 
-    fn connectors_page(&self, _: &mut Context<Self>) -> Div {
-        let p = self.palette;
-        let rows = &self.parts.connectors.rows;
-        let list = if rows.is_empty() {
-            quiet("No connectors yet.", p)
-        } else {
-            boxed(
-                rows.iter()
-                    .map(|row| line(Some("plug"), row.label.clone(), state(row), p)),
-                p,
-            )
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(9.))
-            .child(quiet("Services your bots can use.", p))
-            .child(list)
+    const fn known(&self) -> bool {
+        self.data.is_some()
     }
 
-    pub(crate) fn connectors_section(
-        &self,
-        panel: &PersonaPanelData,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let p = self.palette;
-        let picks = &panel.persona.mcp;
-        let pick = |pick: &ConnectorPick| {
-            let account = pick.account.clone().unwrap_or_default();
-            line(Some("plug"), named(&pick.server), account, p)
-        };
-        let manage =
-            link("manage-connectors", "Manage", p).on_click(cx.listener(|desk, _, _, cx| {
-                desk.show_settings(&PAGE, cx);
-            }));
-        let list = if picks.is_empty() {
-            quiet("None yet.", p)
-        } else {
-            boxed(picks.iter().map(pick), p)
-        };
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(7.))
-            .child(head("Connectors", p).child(manage))
-            .child(list)
+    fn of_bot(&self, picks: &[ConnectorPick]) -> Vec<BotConnector> {
+        let mut rows = bot_connectors(self.all().to_vec(), picks.to_vec());
+        if !self.known() {
+            for row in &mut rows {
+                row.about.clear();
+            }
+        }
+        rows
+    }
+
+    fn change(
+        &mut self,
+        bot: &mut Bot,
+        change: PickChange,
+    ) -> Option<(String, Vec<ConnectorPick>)> {
+        let had = self.remember(&bot.id, &bot.picks.now);
+        let send = bot.picks.change(self.all(), had, change)?;
+        Some((bot.id.clone(), send))
+    }
+
+    fn remember(&mut self, bot: &str, now: &[ConnectorPick]) -> Vec<ConnectorPick> {
+        let had = self.had.entry(bot.to_owned()).or_default();
+        had.retain(|old| now.iter().all(|p| p.server != old.server));
+        had.extend_from_slice(now);
+        had.clone()
+    }
+
+    fn forget(&mut self, connector: &str) {
+        for had in self.had.values_mut() {
+            had.retain(|p| p.server != connector);
+        }
+    }
+
+    fn all(&self) -> &[ConnectorInfo] {
+        self.data.as_ref().map_or(&[], |d| &d.connectors)
+    }
+
+    fn catalogue(&self) -> &[ConnectorInfo] {
+        self.data.as_ref().map_or(&[], |d| &d.catalogue)
+    }
+
+    fn info(&self, name: &str) -> Option<&ConnectorInfo> {
+        self.all().iter().find(|c| c.name == name)
+    }
+
+    fn label(&self, name: &str) -> String {
+        let found = self.info(name);
+        found.map_or_else(|| name.to_owned(), |c| c.label.clone())
+    }
+
+    const fn turn(&mut self) -> u64 {
+        self.turns += 1;
+        self.turns
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_server_reads_as_a_name() {
-        assert_eq!(named("linear"), "Linear");
-        assert_eq!(named(""), "");
-    }
-}
+mod tests;

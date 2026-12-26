@@ -1,132 +1,78 @@
-// Settings › Connectors (`docs/design`): Connected servers (with amber `needs sign-in` state),
-// Reviewed catalogue, Add by URL sheet, and drill-in to `ConnectorEntryView`.
+// Settings › Connectors: the services the bots can use, each with its accounts or a Sign in button.
 import CooeeFFI
 import SwiftUI
 
 public struct ConnectorsView: View {
     @Environment(\.look) private var look
-    @Bindable var model: ConnectorsModel
-    let service: PanelService?
+    @Environment(\.horizontalSizeClass) private var width
+    let model: ConnectorsModel
+    @State private var adding = false
+    @State private var opened: Opened?
+    @State private var next: String?
 
-    @State private var selectedName: String?
-    @State private var showAddURL = false
-    @State private var customURL = ""
-
-    public init(model: ConnectorsModel, service: PanelService?) {
-        self.model = model
-        self.service = service
+    private struct Opened: Identifiable {
+        let id: String
     }
 
-    private var selectedConnector: (info: ConnectorInfo, added: Bool)? {
-        guard let selectedName else { return nil }
-        if let c = model.data.connectors.first(where: { $0.name == selectedName }) { return (c, true) }
-        if let c = model.data.catalogue.first(where: { $0.name == selectedName }) { return (c, false) }
-        return nil
+    public init(model: ConnectorsModel) {
+        self.model = model
     }
 
     public var body: some View {
-        Group {
-            if let current = selectedConnector {
-                ConnectorEntryView(
-                    connector: current.info,
-                    isAdded: current.added,
-                    model: model,
-                    service: service,
-                    onBack: { selectedName = nil }
-                )
-            } else {
-                listBody
-            }
-        }
-        .task { await model.load() }
-        .onChange(of: model.attachAfterConnect) { _, next in
-            if let next, selectedName == nil { selectedName = next }
-        }
-        .sheet(isPresented: $showAddURL) { addByURLSheet.environment(\.look, look) }
-    }
-
-    private var listBody: some View {
-        SettingsPage {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Connectors").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
-                    Text("MCP servers your personas can use.").ui(13, .regular, look).foregroundStyle(look.palette.mute)
-                }
-                Spacer()
-                ActionPill(title: "Add by URL", symbol: "plus") { showAddURL = true }
-            }
-            if !model.data.connectors.isEmpty {
-                GroupCard("Connected") {
-                    ForEach(Array(model.data.connectors.enumerated()), id: \.element.name) { idx, item in
-                        if idx > 0 { Hairline() }
-                        Button { selectedName = item.name } label: {
-                            connectorRow(item, added: true)
-                        }
-                        .buttonStyle(.plain)
+        StillScroll {
+            VStack(alignment: .leading, spacing: 9) {
+                if width != .compact {
+                    HStack {
+                        Text("Connectors").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
+                        Spacer()
+                        ConnectorButton(label: "Add") { adding = true }
                     }
                 }
-            }
-            if !model.data.catalogue.isEmpty {
-                GroupCard("Reviewed catalogue") {
-                    ForEach(Array(model.data.catalogue.enumerated()), id: \.element.name) { idx, item in
-                        if idx > 0 { Hairline() }
-                        Button { selectedName = item.name } label: {
-                            connectorRow(item, added: false)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                Text("Services your bots can use.").ui(14, .regular, look).foregroundStyle(look.palette.mute)
+                if !adding, let why = model.why("") { ConnectorProblem(text: why) }
+                if model.data.connectors.isEmpty {
+                    Text("No connectors yet.").ui(14, .regular, look).foregroundStyle(look.palette.mute)
+                } else {
+                    ConnectorCard(items: model.data.connectors, row: row)
                 }
             }
-            if let problem = model.problem {
-                Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red)
-            }
+            .padding(.horizontal, 17).padding(.top, 12).padding(.bottom, 24)
+            .frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity)
         }
-    }
-
-    private func connectorRow(_ item: ConnectorInfo, added: Bool) -> some View {
-        let needsSignIn = added && item.needsSignIn
-        let badge: (String, Color)? = if needsSignIn {
-            ("needs sign-in", look.palette.amber)
-        } else if added && !item.requiresSignIn {
-            ("Ready", look.palette.green)
-        } else if added {
-            ("\(item.accounts.count) \(item.accounts.count == 1 ? "account" : "accounts")", look.palette.green)
-        } else if item.reviewed {
-            ("Reviewed", look.palette.mute)
-        } else {
-            nil
-        }
-        return SettingRow(
-            symbol: "puzzlepiece.extension",
-            symbolColor: needsSignIn ? look.palette.amber : look.palette.lead,
-            title: item.label,
-            subtitle: item.subtitleLine,
-            badge: badge)
-    }
-
-    private var addByURLSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Add connector by URL").ui(18, .semibold, look).foregroundStyle(look.palette.foreground)
-            Text("Enter a reviewed connector name or MCP server URL.")
-                .ui(13, .regular, look).foregroundStyle(look.palette.mute)
-            TextField("https://mcp.example.com", text: $customURL)
-                .textFieldStyle(.plain)
-                .ui(15, .regular, look)
-                .padding(12)
-                .surface(look, radius: 14, interactive: true)
-            HStack {
-                Spacer()
-                ActionPill(title: "Cancel") { showAddURL = false }
-                ActionPill(title: "Add", prominent: true, disabled: customURL.trimmingCharacters(in: .whitespaces).isEmpty) {
-                    let target = customURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                    showAddURL = false
-                    customURL = ""
-                    Task { await model.add(target) }
-                }
-            }
-        }
-        .padding(24)
-        .presentationDetents([.height(240)])
         .background(Backdrop())
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if width == .compact {
+                    Button("Add a connector", systemImage: "plus") { adding = true }
+                }
+            }
+        #endif
+        .task { await model.load() }
+        .onChange(of: model.attachAfterConnect) { _, name in
+            if let name, opened == nil { opened = Opened(id: name) }
+        }
+        .sheet(isPresented: $adding, onDismiss: openNext) {
+            AddConnectorSheet(model: model) { next = $0 }.environment(\.look, look)
+        }
+        .sheet(item: $opened) { ConnectorEntryView(name: $0.id, model: model).environment(\.look, look) }
+    }
+
+    private func openNext() {
+        if let name = next { opened = Opened(id: name) }
+        next = nil
+    }
+
+    private func row(_ item: ConnectorInfo) -> some View {
+        let line = connectorLine(connector: item)
+        return ConnectorRow(
+            title: item.label, about: line.about, problem: model.why(item.name), open: { opened = Opened(id: item.name) }
+        ) {
+            if let account = line.signIn {
+                ConnectorSignInButton(model: model, connector: item.name, label: item.label, account: account)
+            } else {
+                ConnectorChevron()
+            }
+        }
     }
 }

@@ -9,11 +9,11 @@ public final class PersonaPanelModel {
     public var panel: PersonaPanelData?
     public var agents: [AgentOption] = []
     public var models: [ModelOffer] = []
-    public var connectors: ConnectorsData?
     public var loading = false
     public var problem: String?
     var editor: BotEditor?
     public internal(set) var rulesModel: RulesModel?
+    public let connectors: BotConnectorsModel
     public let memory: MemoryModel
     public let routines: RoutinesModel
     public let skills: SkillsModel
@@ -22,14 +22,20 @@ public final class PersonaPanelModel {
     public let personaId: String
     @ObservationIgnored public internal(set) var threadId: String?
 
-    public init(personaId: String, threadId: String? = nil, service: PanelService?) {
+    public init(
+        personaId: String, threadId: String? = nil, service: PanelService?,
+        connectors store: ConnectorsStore = ConnectorsStore()
+    ) {
         self.personaId = personaId
         self.threadId = threadId
         self.service = service
+        connectors = BotConnectorsModel(
+            personaId: personaId, connectors: ConnectorsModel(service: service, store: store))
         memory = MemoryModel(personaId: personaId, service: service)
         routines = RoutinesModel(service: service)
         skills = SkillsModel(personaId: personaId, service: service)
         routines.reload = { [weak self] in await self?.load() }
+        connectors.changed = { [weak self] in self?.panel?.persona = $0 }
         skills.reload = { [weak self] in await self?.load() }
     }
 
@@ -59,16 +65,17 @@ public final class PersonaPanelModel {
         routines.problem = nil
         skills.problem = nil
         defer { loading = false }
+        let asked = connectors.connectors.store.ask()
         do {
             async let p = service.personaPanel(id: personaId)
             async let a = service.agents()
             async let m = service.models()
             async let c = service.connectors()
             let (panelData, agentRows, modelOffers, connData) = try await (p, a, m, c)
-            show(panelData)
+            show(panelData, asked: asked)
             agents = agentRows
             models = modelOffers
-            connectors = connData
+            connectors.connectors.store.keep(connData, asked: asked)
             problem = nil
         } catch {
             problem = error.localizedDescription
@@ -76,8 +83,9 @@ public final class PersonaPanelModel {
     }
 
     /// Takes a fresh panel from the server and hands each feature its part.
-    func show(_ data: PersonaPanelData) {
+    private func show(_ data: PersonaPanelData, asked: Int) {
         panel = data
+        connectors.show(data.persona.mcp, asked: asked)
         memory.notes = data.notes
         routines.rows = data.routines
         skills.rows = data.skills

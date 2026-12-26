@@ -1,5 +1,5 @@
 mod chief;
-mod connectors;
+pub(crate) mod connectors;
 mod devices;
 mod events;
 mod folders;

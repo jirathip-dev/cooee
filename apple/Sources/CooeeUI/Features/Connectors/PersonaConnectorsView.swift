@@ -1,95 +1,128 @@
-// Per-persona connectors picker opened from the Persona Panel's Connectors strip.
+// "Manage" in the bot panel (`docs/design`, "Connectors"): the services this bot may use, each with a switch, or a
+// Sign in button when it is signed out. A row opens its accounts and tools.
 import CooeeFFI
 import SwiftUI
 
 internal struct PersonaConnectorsView: View {
     @Environment(\.look) private var look
     @Environment(\.dismiss) private var dismiss
-    @Bindable var model: PersonaPanelModel
+    let model: BotConnectorsModel
+    let bot: String
+    @State var opened: Opened?
+    @State private var adding = false
 
-    @State private var picks: [ConnectorPick] = []
-    @State private var saving = false
-
-    private var available: [ConnectorInfo] { model.connectors?.connectors ?? [] }
-    private var name: String { model.panel?.persona.name ?? "Persona" }
+    struct Opened: Identifiable {
+        let id: String
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Hairline(inset: 0)
-            SettingsPage(maxWidth: 500) {
-                if available.isEmpty {
-                    GroupCard {
-                        Text("No connectors are connected yet. Connect a server in Settings › Connectors first.")
-                            .ui(14, .regular, look).foregroundStyle(look.palette.mute).padding(14)
-                    }
-                } else {
-                    GroupCard("Available connectors") {
-                        ForEach(Array(available.enumerated()), id: \.element.name) { idx, connector in
-                            if idx > 0 { Hairline() }
-                            connectorToggle(connector)
-                        }
-                    }
-                }
+        ConnectorPage(title: "Connectors", back: { dismiss() }, add: { adding = true }) {
+            if model.rows.isEmpty {
+                Text("No connectors yet. Add one with +.").ui(14, .regular, look).foregroundStyle(look.palette.mute)
+            } else {
+                ConnectorCard(items: model.rows, row: row)
             }
+            if !adding, let why = model.connectors.why("") { ConnectorProblem(text: why).padding(.top, 10) }
         }
-        .background(Backdrop())
-        .onAppear { picks = model.panel?.persona.mcp ?? [] }
+        .interactiveDismissDisabled(model.saving)
+        .sheet(isPresented: $adding) { AddConnectorSheet(model: model.connectors).environment(\.look, look) }
+        .sheet(item: $opened) {
+            BotConnectorView(model: model, bot: bot, name: $0.id).environment(\.look, look)
+        }
     }
 
-    private var header: some View {
-        HStack {
-            ActionPill(title: "Cancel") { dismiss() }
-            Spacer()
-            Text("\(name)'s connectors").ui(17, .semibold, look).foregroundStyle(look.palette.foreground)
-            Spacer()
-            ActionPill(title: "Save", prominent: true, disabled: saving) {
-                saving = true
-                Task {
-                    await model.setConnectors(picks)
-                    saving = false
-                    dismiss()
+    private func row(_ item: BotConnector) -> some View {
+        ConnectorRow(
+            title: item.label, about: item.about, problem: model.why(item.name),
+            open: { opened = Opened(id: item.name) }
+        ) {
+            BotConnectorAct(model: model, item: item)
+        }
+    }
+}
+
+/// The end of a bot's connector row: a switch, or Sign in.
+struct BotConnectorAct: View {
+    let model: BotConnectorsModel
+    let item: BotConnector
+
+    var body: some View {
+        if let account = item.signIn {
+            ConnectorSignInButton(
+                model: model.connectors, connector: item.name, label: item.label, account: account)
+        } else {
+            ConnectorSwitch(label: item.label, on: item.on) { on in
+                Task { await model.change(.use(connector: item.name, on: on)) }
+            }
+        }
+    }
+}
+
+/// One connector for one bot: whether it may use it, as which account, and with which tools.
+struct BotConnectorView: View {
+    @Environment(\.look) private var look
+    @Environment(\.dismiss) private var dismiss
+    let model: BotConnectorsModel
+    let bot: String
+    let name: String
+
+    var body: some View {
+        let item = model.rows.first { $0.name == name }
+        ConnectorPage(title: item?.label ?? name, back: { dismiss() }) {
+            if let item {
+                ConnectorCard(items: [item]) { item in
+                    ConnectorRow(title: "\(bot) may use it", about: item.about, problem: model.why(name)) {
+                        ConnectorSwitch(label: item.label, on: item.on) { on in
+                            Task { await model.change(.use(connector: name, on: on)) }
+                        }
+                    }
+                }
+                if !item.accounts.isEmpty, item.on || item.signIn != nil {
+                    ConnectorCaption(text: "Account")
+                    ConnectorCard(items: item.accounts) { account(item, $0) }
+                } else if let account = item.signIn {
+                    ConnectorSignInButton(
+                        model: model.connectors, connector: name, label: item.label, account: account
+                    )
+                    .padding(.top, 14)
+                }
+                if item.on {
+                    ConnectorCaption(text: "Tools")
+                    tools(item)
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .interactiveDismissDisabled(model.saving)
     }
 
-    private func connectorToggle(_ connector: ConnectorInfo) -> some View {
-        let attached = picks.first { $0.server == connector.name }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(connector.label).ui(15, .semibold, look).foregroundStyle(look.palette.foreground)
-                    Text(connector.host).ui(12, .regular, look).foregroundStyle(look.palette.mute)
-                }
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { attached != nil },
-                    set: { on in
-                        picks.removeAll { $0.server == connector.name }
-                        if on {
-                            let saved = model.panel?.persona.mcp.first { $0.server == connector.name }
-                            picks.append(
-                                saved ?? ConnectorPick(server: connector.name, account: connector.accounts.first?.name))
-                        }
-                    }
-                ))
-                .labelsHidden()
+    private func account(_ item: BotConnector, _ account: BotAccount) -> some View {
+        ConnectorRow(
+            plug: false, title: account.label, about: account.signedIn ? "" : "Signed out",
+            open: account.signedIn && item.on
+                ? { Task { await model.change(.account(connector: name, account: account.name)) } } : nil
+        ) {
+            if !account.signedIn {
+                ConnectorSignInButton(
+                    model: model.connectors, connector: name, label: item.label, account: account.name)
+            } else if account.on {
+                Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(look.palette.foreground).accessibilityLabel("Used")
             }
-            if let current = attached, connector.accounts.count > 1 {
-                HStack(spacing: 6) {
-                    ForEach(connector.accounts, id: \.name) { account in
-                        ActionPill(title: account.name, prominent: current.account == account.name) {
-                            picks.removeAll { $0.server == connector.name }
-                            picks.append(
-                                ConnectorPick(server: connector.name, account: account.name, tools: current.tools))
-                        }
+        }
+    }
+
+    @ViewBuilder private func tools(_ item: BotConnector) -> some View {
+        if item.tools.isEmpty {
+            Text("Every tool it offers. It asks you before each use.")
+                .ui(14, .regular, look).foregroundStyle(look.palette.mute).padding(.horizontal, 4)
+        } else {
+            ConnectorCard(items: item.tools) { tool in
+                ConnectorRow(plug: false, title: tool.label, about: tool.about) {
+                    ConnectorSwitch(label: tool.label, on: tool.on) { on in
+                        Task { await model.change(.tool(connector: name, tool: tool.name, on: on)) }
                     }
                 }
             }
         }
-        .padding(14)
     }
 }

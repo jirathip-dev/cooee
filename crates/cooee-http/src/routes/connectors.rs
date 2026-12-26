@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{path::Path as Folder, sync::Arc};
 
 use axum::{
     Router,
@@ -8,12 +8,13 @@ use axum::{
     response::Response,
 };
 use cooee_core::{
+    agents,
     api::{
         AccountRef, ConnectorAdd, ConnectorAdded, ConnectorSignIn, ConnectorsSheet, FlowState,
         OwnerClient, Piped, Said, SignInStart, TokenPaste,
     },
     connectors::{Call, Connectors, HttpsUrl, Name},
-    mcp::{COOEE, Server},
+    mcp::{COOEE, Pick, Server},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -170,10 +171,30 @@ async fn add(
     ))
 }
 
+fn detach((data, config): (&Folder, Option<&Folder>), name: &str) -> Result<(), String> {
+    let Some(dir) = config else {
+        return Ok(());
+    };
+    for bot in profiles((data, config)) {
+        let kept: Vec<Pick> = bot
+            .mcp
+            .iter()
+            .filter(|p| p.server != name)
+            .cloned()
+            .collect();
+        if kept.len() < bot.mcp.len() {
+            agents::pick(dir, data, &bot.id, kept).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 async fn remove(State(app): State<AppState>, Path(name): Path<String>) -> Result<Answer<Said>> {
+    let (data, config) = (app.data.0.clone(), app.data.1.clone());
     let removed = on::connectors(&app, move |hub, c| {
         server(hub, &name)?;
         c.forget(&name)?;
+        detach((&data, config.as_deref()), &name)?;
         hub.edit_mcp(|list| {
             list.retain(|s| s.name != name);
             Ok(format!("Removed {name}; its accounts are signed out."))
@@ -236,13 +257,13 @@ async fn signout(
 }
 
 #[derive(Default, Deserialize)]
-struct Back {
+pub(crate) struct Back {
     state: Option<String>,
     code: Option<String>,
     error: Option<String>,
 }
 
-async fn callback(
+pub(crate) async fn callback(
     State(app): State<AppState>,
     q: Result<Query<Back>, QueryRejection>,
 ) -> Result<Response> {
@@ -323,6 +344,5 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/connectors/{id}/client", post(client))
         .route("/connectors/flows/{id}", get(flow))
         .route("/connectors/{id}/signout", post(signout))
-        .route("/connectors/callback", get(callback))
         .route("/mcp/agent/rpc", post(rpc))
 }

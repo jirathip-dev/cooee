@@ -25,8 +25,10 @@ pub use bot::{
 pub use card::{AskCard, AskOption, CardAnswer, CardOption, CardView, ChartSeries, FormField};
 pub use clock::{DeviceClock, day_line, row_time};
 pub use connectors::{
-    ConnectorAccountInfo, ConnectorFlowInfo, ConnectorInfo, ConnectorPick, ConnectorSignInInfo,
-    ConnectorToolsInfo, ConnectorsData,
+    BotAccount, BotConnector, BotTool, ConnectorAccountInfo, ConnectorFlowInfo, ConnectorInfo,
+    ConnectorLine, ConnectorPick, ConnectorSignInInfo, ConnectorToolsInfo, ConnectorsData,
+    PickChange, bot_connectors, connector_account_label, connector_from, connector_line,
+    connector_sign_out_says, picked,
 };
 pub use devices::{DeviceInfo, PairAskInfo, PairCodeInfo, PasskeyInfo};
 pub use events::{

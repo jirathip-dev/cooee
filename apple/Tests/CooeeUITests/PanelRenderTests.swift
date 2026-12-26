@@ -112,6 +112,21 @@
             #expect(renderView(note, width: 390, height: 400, scheme: scheme) != nil)
         }
 
+        // Connectors: what the bot may use, one of them, and adding one
+        let connectors = panelModel.connectors
+        for scheme in [ColorScheme.dark, .light] {
+            let pages: [any View] = [
+                PersonaConnectorsView(model: connectors, bot: "Analyst"),
+                BotConnectorView(model: connectors, bot: "Analyst", name: "linear"),
+                AddConnectorSheet(model: connectors.connectors),
+                ConnectorEntryView(name: "linear", model: connectors.connectors),
+                ConnectorTokenSheet(label: "GitHub", connector: "github", model: connectors.connectors),
+            ]
+            for page in pages {
+                #expect(renderView(AnyView(page), width: 390, height: 800, scheme: scheme) != nil)
+            }
+        }
+
         // Skills: the ways to add one, one from a link, and one to edit
         let skills = panelModel.skills
         await skills.edit(try #require(skills.rows.first), bot: "Analyst")

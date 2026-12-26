@@ -59,7 +59,7 @@ public final class AppModel {
     /// The bot just made, to chat with once its sheet has gone.
     @ObservationIgnored var madeBot: PersonaCard?
     @ObservationIgnored private var unsent: [String: Unsent] = [:]
-    @ObservationIgnored private var panelModels: [String: PersonaPanelModel] = [:]
+    @ObservationIgnored internal var panelModels: [String: PersonaPanelModel] = [:]
 
     /// Whether a server is set up (or `-fixtures` demo mode); not whether it answers.
     public var isPaired: Bool { service != nil }
@@ -148,7 +148,8 @@ public final class AppModel {
             existing.threadId = threadId
             return existing
         }
-        let created = PersonaPanelModel(personaId: personaId, threadId: threadId, service: panelService)
+        let created = PersonaPanelModel(
+            personaId: personaId, threadId: threadId, service: panelService, connectors: settings.connectors.store)
         panelModels[personaId] = created
         return created
     }

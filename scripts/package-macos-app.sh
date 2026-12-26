@@ -146,6 +146,17 @@ cat > "$app/Contents/Info.plist" <<EOF
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>${version}</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>${bundle_id}</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>cooee</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>${build_number}</string>
 	<key>CooeeReleaseTag</key>

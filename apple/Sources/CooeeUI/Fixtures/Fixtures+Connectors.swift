@@ -2,9 +2,21 @@
 import CooeeFFI
 import Foundation
 
+typealias FlowAnswer = Result<ConnectorFlowInfo, FfiError>
+
 extension FixtureService: ConnectorService {
+    /// Fails as a server that says no, while the demo is set to.
+    private func allowed() throws {
+        if let why = store.with({ $0.connectorRefusal }) { throw FfiError.Http(status: 400, text: why) }
+    }
+
     public func setPersonaConnectors(personaId: String, picks: [ConnectorPick]) async throws -> PersonaDetail {
-        store.with { s in
+        try allowed()
+        return try store.with { s in
+            let known = s.connectors.connectors.map(\.name)
+            if let gone = picks.first(where: { !known.contains($0.server) }) {
+                throw FfiError.Http(status: 400, text: "there is no connector \(gone.server)")
+            }
             if let idx = s.personas.firstIndex(where: { $0.id == personaId }) {
                 s.personas[idx].mcp = picks
                 return s.personas[idx]
@@ -15,27 +27,32 @@ extension FixtureService: ConnectorService {
 
     public func connectors() async throws -> ConnectorsData { store.with { $0.connectors } }
 
-    public func addConnector(catalogue: String) async throws {
+    public func addConnector(catalogue: String) async throws -> String {
         try store.with { s in
             if let idx = s.connectors.catalogue.firstIndex(where: { $0.name == catalogue }) {
                 s.connectors.connectors.append(s.connectors.catalogue.remove(at: idx))
             } else if !s.connectors.connectors.contains(where: { $0.name == catalogue && $0.reviewed }) {
                 throw FfiError.Http(status: 400, text: "the catalogue has no \(catalogue)")
             }
+            return catalogue
         }
     }
 
-    public func addConnectorUrl(url: String, name: String?) async throws {
+    public func addConnectorUrl(url: String, name: String?) async throws -> String {
         let item = try Fixtures.customURLConnector(url: url, name: name)
         store.with { s in
             if !s.connectors.connectors.contains(where: { $0.name == item.name }) {
                 s.connectors.connectors.append(item)
             }
         }
+        return item.name
     }
+
+    public func connectorCallback() -> String { "https://mini.example.ts.net/connectors/callback" }
 
     public func removeConnector(name: String) async throws {
         store.with { s in
+            for at in s.personas.indices { s.personas[at].mcp.removeAll { $0.server == name } }
             if let idx = s.connectors.connectors.firstIndex(where: { $0.name == name }) {
                 var item = s.connectors.connectors.remove(at: idx)
                 item.accounts = []
@@ -44,39 +61,46 @@ extension FixtureService: ConnectorService {
         }
     }
 
-    public func connectorSignin(name: String, account: String, origin: String) async throws -> ConnectorSignInInfo {
+    public func connectorSignin(name: String, account: String) async throws -> ConnectorSignInInfo {
         let connector = store.with { s in s.connectors.connectors.first { $0.name == name } }
         if connector?.auth == "none" {
             throw FfiError.Http(status: 400, text: "\(name) needs no sign-in")
         }
+        let token = connector?.auth == "token"
+        store.with { $0.connectorSignIn = account }
         return ConnectorSignInInfo(
-            flow: "flow-\(name)", help: "Paste your API token from \(name).", open: "https://auth.example/\(name)", until: "cooee")
+            flow: "flow-\(name)", help: token ? "Make a token in \(connector?.label ?? name)’s settings." : nil,
+            open: token ? nil : "https://auth.example/\(name)", until: token ? nil : "cooee")
     }
 
     public func connectorToken(name: String, flow: String, value: String) async throws {
-        store.with { s in
-            if let idx = s.connectors.connectors.firstIndex(where: { $0.name == name }) {
-                s.connectors.connectors[idx].accounts = [
-                    ConnectorAccountInfo(name: "default", state: "signed_in", why: nil, scopes: ["read"], since: Fixtures.ago(0), personas: []),
-                ]
-            }
-        }
+        try allowed()
+        signIn(name)
     }
 
-    public func connectorClient(name: String, id: String, secret: String?) async throws {}
+    public func connectorClient(name: String, id: String, secret: String?) async throws { try allowed() }
 
     public func connectorFlow(flow: String) async throws -> ConnectorFlowInfo {
-        let connector = flow.replacing("flow-", with: "")
-        store.with { s in
-            if let idx = s.connectors.connectors.firstIndex(where: { $0.name == connector }),
-                s.connectors.connectors[idx].accounts.isEmpty
-            {
-                s.connectors.connectors[idx].accounts = [
-                    ConnectorAccountInfo(name: "default", state: "signed_in", why: nil, scopes: ["read"], since: Fixtures.ago(0), personas: []),
-                ]
-            }
+        let scripted = store.with { s in
+            s.flowsAsked += 1
+            return s.flowAnswers.isEmpty ? nil : s.flowAnswers.removeFirst()
         }
-        return ConnectorFlowInfo(state: "signed_in", connector: connector, account: "default", why: nil)
+        if let scripted { return try scripted.get() }
+        let connector = flow.replacing("flow-", with: "")
+        return ConnectorFlowInfo(state: "signed_in", connector: connector, account: signIn(connector), why: nil)
+    }
+
+    @discardableResult
+    private func signIn(_ name: String) -> String {
+        store.with { s in
+            let account = s.connectorSignIn ?? "default"
+            guard let at = s.connectors.connectors.firstIndex(where: { $0.name == name }) else { return account }
+            s.connectors.connectors[at].accounts.removeAll { $0.name == account }
+            s.connectors.connectors[at].accounts.append(
+                ConnectorAccountInfo(
+                    name: account, state: "signed_in", why: nil, scopes: ["read"], since: Fixtures.ago(0), personas: []))
+            return account
+        }
     }
 
     public func connectorSignout(name: String, account: String) async throws {

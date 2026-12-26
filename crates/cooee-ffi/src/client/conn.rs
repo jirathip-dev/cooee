@@ -72,6 +72,11 @@ impl Conn {
         }
     }
 
+    pub(crate) fn origin(&self) -> String {
+        let parsed = reqwest::Url::parse(&self.url);
+        parsed.map_or_else(|_| self.url.clone(), |u| u.origin().ascii_serialization())
+    }
+
     pub(crate) fn token(&self) -> Option<String> {
         self.token
             .lock()
