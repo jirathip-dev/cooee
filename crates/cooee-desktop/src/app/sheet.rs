@@ -1,5 +1,6 @@
 use std::any::Any;
 
+use cooee_birds::BirdLook;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
@@ -18,6 +19,12 @@ pub(crate) trait Sheet: Any {
     fn lines(&self) -> bool {
         false
     }
+    fn asks(&self) -> bool {
+        false
+    }
+    fn submits(&self, k: &Keystroke) -> bool {
+        k.key == "enter" && !self.asks() && (!self.lines() || k.modifiers.platform)
+    }
     fn edit(&mut self, k: &Keystroke, cx: &App) {
         let lines = self.lines();
         let Some(text) = self.text() else {
@@ -35,6 +42,9 @@ pub(crate) trait Sheet: Any {
     }
     fn over(&self, _: &Desk, _: &mut Context<Desk>) -> Option<AnyElement> {
         None
+    }
+    fn birds(&self) -> Vec<BirdLook> {
+        Vec::new()
     }
     fn busy(&self) -> bool;
     fn submit(&self) -> fn(&mut Desk, &mut Context<Desk>);
@@ -76,7 +86,7 @@ impl Desk {
         match k.key.as_str() {
             "escape" => self.dismiss_sheet(),
             "tab" => sheet.next(),
-            "enter" if !sheet.lines() || k.modifiers.platform => {
+            _ if sheet.submits(k) => {
                 let submit = sheet.submit();
                 submit(self, cx);
             }
@@ -84,6 +94,10 @@ impl Desk {
         }
         cx.notify();
         true
+    }
+
+    pub(super) fn sheet_birds(&self) -> Vec<BirdLook> {
+        self.sheet.as_ref().map_or_default(|sheet| sheet.birds())
     }
 
     pub(super) fn sheet_view(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

@@ -35,6 +35,10 @@ impl Sheet for SkillSheet {
         self.skills.lines()
     }
 
+    fn asks(&self) -> bool {
+        matches!(&self.skills.page, Page::Edit(edit) if edit.asking)
+    }
+
     fn edit(&mut self, k: &Keystroke, cx: &App) {
         let lines = self.skills.lines();
         let Some(words) = self.skills.words() else {

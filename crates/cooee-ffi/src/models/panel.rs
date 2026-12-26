@@ -57,35 +57,6 @@ impl From<Agent> for PersonaDetail {
     }
 }
 
-impl PersonaDetail {
-    #[must_use]
-    pub(crate) fn into_agent(self) -> Agent {
-        Agent {
-            id: self.id,
-            name: self.name,
-            role: if self.chief {
-                Role::Chief
-            } else {
-                Role::default()
-            },
-            avatar: self.avatar,
-            character: self.character,
-            instructions: self.instructions,
-            style: self.style,
-            who_can_message: self.who_can_message,
-            folder: self.folder,
-            agent: self.agent,
-            model: self.model,
-            effort: self.effort,
-            pinned: self.pinned,
-            account: Some(self.account.unwrap_or_default()),
-            mcp: self.mcp.into_iter().map(Into::into).collect(),
-            version: self.version,
-            ..Agent::default()
-        }
-    }
-}
-
 /// `GET /personas/{id}/panel`: everything the persona panel shows.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PersonaPanelData {

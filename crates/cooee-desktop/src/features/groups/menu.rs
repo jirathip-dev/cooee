@@ -99,9 +99,13 @@ impl Desk {
             })
         });
         let mut lines: Vec<_> = bots.collect();
-        if lines.len() >= FEWEST {
+        let many = lines.len() >= FEWEST;
+        if !lines.is_empty() {
             let rule = div().h(px(1.)).mx(px(11.)).my(px(5.));
             lines.push(rule.bg(color(self.palette.line)).into_any_element());
+        }
+        lines.push(self.menu_line("New bot".to_owned(), cx, Self::new_bot));
+        if many {
             lines.push(self.menu_line("New group".to_owned(), cx, |desk, _| {
                 desk.open_sheet(NewGroup::default());
             }));

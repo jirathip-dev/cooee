@@ -8,31 +8,21 @@ public struct PersonaPanelView: View {
     @Environment(\.look) private var look
     @Bindable var model: PersonaPanelModel
     let onNewChat: (PersonaDetail) -> Void
-    let onOpenSignIns: () -> Void
     let onChanged: () -> Void
+    let onRemoved: () -> Void
     var onClose: (() -> Void)?
-
-    private enum PanelSheet: String, Identifiable {
-        case edit, agentPicker
-        var id: String { rawValue }
-    }
-
-    private enum AfterSheet { case agentPicker, rules, signIns }
-
-    @State private var sheet: PanelSheet?
-    @State private var afterSheet: AfterSheet?
 
     public init(
         model: PersonaPanelModel,
         onNewChat: @escaping (PersonaDetail) -> Void,
-        onOpenSignIns: @escaping () -> Void,
         onChanged: @escaping () -> Void,
+        onRemoved: @escaping () -> Void,
         onClose: (() -> Void)? = nil
     ) {
         self.model = model
         self.onNewChat = onNewChat
-        self.onOpenSignIns = onOpenSignIns
         self.onChanged = onChanged
+        self.onRemoved = onRemoved
         self.onClose = onClose
     }
 
@@ -44,50 +34,13 @@ public struct PersonaPanelView: View {
         }
         .background(Backdrop())
         .task(id: model.personaId) { await model.load() }
-        .sheet(item: $sheet, onDismiss: runNextSheet) { active in
-            sheetBody(active).environment(\.look, look)
+        .sheet(item: $model.editor) { bot in
+            BotSheetView(bot: bot).environment(\.look, look)
         }
     }
 
-    @ViewBuilder private func sheetBody(_ active: PanelSheet) -> some View {
-        switch active {
-        case .edit:
-            PersonaEditView(
-                model: model,
-                onSaved: onChanged,
-                onDeleted: { onChanged(); onClose?() },
-                onOpenAgentPicker: { afterSheet = .agentPicker; sheet = nil },
-                onOpenRules: { afterSheet = .rules; sheet = nil }
-            )
-        case .agentPicker:
-            AgentPickerView(
-                personaName: model.panel?.persona.name ?? "Persona",
-                selectedAgent: model.panel?.persona.agent ?? "",
-                selectedAccount: model.panel?.persona.account,
-                selectedModel: model.panel?.persona.model ?? "",
-                agents: model.agents,
-                models: model.models,
-                onPick: { agent, account, pickedModel in
-                    Task {
-                        if await model.pickAgent(agent: agent, account: account, model: pickedModel) {
-                            onChanged()
-                        }
-                    }
-                },
-                onSignIn: { afterSheet = .signIns; sheet = nil }
-            )
-        }
-    }
-
-    private func runNextSheet() {
-        let next = afterSheet
-        afterSheet = nil
-        switch next {
-        case .agentPicker: sheet = .agentPicker
-        case .rules: model.openRules()
-        case .signIns: onOpenSignIns()
-        case nil: break
-        }
+    private func edit() {
+        Task { await model.edit(changed: onChanged, removed: onRemoved) }
     }
 
     private var scrollBody: some View {
@@ -114,21 +67,13 @@ public struct PersonaPanelView: View {
     private func header(_ persona: PersonaDetail) -> some View {
         VStack(spacing: 10) {
             HStack {
+                corner("pencil", "Edit", edit)
                 Spacer()
-                if let onClose {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(look.palette.mute)
-                            .roundGlass(look, size: 32)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close panel")
-                }
+                if let onClose { corner("xmark", "Close panel", onClose) }
             }
             BirdView(bird: persona.bird, mood: .idle, size: 80)
             Text(persona.name).ui(22, .semibold, look).foregroundStyle(look.palette.foreground)
-            Button { sheet = .agentPicker } label: {
+            Button(action: edit) {
                 HStack(spacing: 6) {
                     Text(model.modelLabel).ui(14, .medium, look).foregroundStyle(look.palette.foreground)
                     Image(systemName: "chevron.up.chevron.down")
@@ -151,12 +96,17 @@ public struct PersonaPanelView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func corner(_ symbol: String, _ name: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+                .foregroundStyle(look.palette.foreground).roundGlass(look, size: 36)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+    }
+
     private var bottomBar: some View {
         HStack(spacing: 6) {
-            ActionPill(title: "Edit", symbol: "pencil") {
-                model.beginEdit()
-                sheet = .edit
-            }
             ActionPill(title: "New chat", symbol: "plus.bubble") {
                 if let p = model.panel?.persona { onNewChat(p) }
             }

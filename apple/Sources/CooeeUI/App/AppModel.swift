@@ -12,6 +12,7 @@ public final class AppModel {
     public var chat: ChatModel?
     public var newChat: PersonaCard?
     public var showNewGroup = false
+    var newBot: BotEditor?
     public let icon = AppIconModel()
     public let push: PushModel
     public var pendingCallPersonaId: String?
@@ -55,6 +56,8 @@ public final class AppModel {
         didSet { hasLoadedHome = false }
     }
     @ObservationIgnored var pendingChat: ChatModel?
+    /// The bot just made, to chat with once its sheet has gone.
+    @ObservationIgnored var madeBot: PersonaCard?
     @ObservationIgnored private var unsent: [String: Unsent] = [:]
     @ObservationIgnored private var panelModels: [String: PersonaPanelModel] = [:]
 
@@ -126,6 +129,8 @@ public final class AppModel {
         pendingChat = nil
         newChat = nil
         showNewGroup = false
+        newBot = nil
+        madeBot = nil
         showPanel = false
         unsent.removeAll()
         forgetGlance()
@@ -147,6 +152,8 @@ public final class AppModel {
         panelModels[personaId] = created
         return created
     }
+
+    func forgetPanel(_ bot: String) { panelModels[bot] = nil }
 
     /// Stops and clears the active pairing session once the pairing sheet finishes dismissing.
     public func clearPairingModel() {

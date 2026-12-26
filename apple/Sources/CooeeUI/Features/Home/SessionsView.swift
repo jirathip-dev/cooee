@@ -130,8 +130,9 @@ public struct SessionsView: View {
                     ForEach(app.sessions.personas, id: \.id) { persona in
                         Button(persona.name) { app.newChat = persona }
                     }
+                    Divider()
+                    Button("New bot", systemImage: "bird") { Task { await app.makeBot() } }
                     if app.sessions.personas.count >= GroupSize.fewest {
-                        Divider()
                         Button("New group", systemImage: "person.2") { app.showNewGroup = true }
                     }
                 } label: {

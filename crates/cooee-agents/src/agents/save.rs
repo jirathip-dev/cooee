@@ -1,7 +1,8 @@
 use std::{fs, io, path::Path};
 
 use super::{
-    Agent, FILES, Role, check, dir, find, home, kept::kept, parse, refused, slug, style, whole,
+    Agent, FILES, Home, Role, check, dir, find, home, kept::kept, parse, refused, slug, style,
+    whole,
 };
 use crate::{disk, mcp};
 
@@ -24,13 +25,22 @@ pub fn files(a: &Agent) -> [(&'static str, Vec<u8>); 3] {
         ("CHARACTER.md", a.character.clone().into_bytes()),
     ]
 }
-/// Saves `a`'s folder: a new one (`id` empty) gets an id made from its name, not taken, and no launch keys; an edit keeps the launch keys, changes only the keys and files that differ, refused [`disk::Stale`] past `a.version`.
+
+fn fresh_id(config: &Path, name: &str) -> io::Result<String> {
+    let mut id = slug(name);
+    if id.is_empty() && !name.trim().is_empty() {
+        id = format!("bot-{}", crate::hex(&crate::random(4)?));
+    }
+    if id.is_empty() || dir(config, &id).exists() {
+        return Err(refused(format!("{name:?} needs a name of its own")));
+    }
+    Ok(id)
+}
+
+/// Saves `a`'s folder: a new one (`id` empty) gets an id made from its name (a random one when no letter fits), not taken, and no launch keys; an edit keeps the launch keys, changes only the keys and files that differ, refused [`disk::Stale`] past `a.version`.
 pub fn save(config: &Path, data: &Path, mut a: Agent) -> io::Result<Agent> {
     let (old, text) = if a.id.is_empty() {
-        a.id = slug(&a.name);
-        if a.id.is_empty() || dir(config, &a.id).exists() {
-            return Err(refused(format!("{:?} needs a name of its own", a.name)));
-        }
+        a.id = fresh_id(config, &a.name)?;
         (Agent::default(), String::new())
     } else {
         let d = home(config, &a.id)?.path().to_path_buf();
@@ -111,13 +121,18 @@ pub(super) fn patched(
     find(Some(config), data, id)
 }
 
-/// Deletes agent `id`'s whole folder; its chats stay.
-pub fn remove(config: &Path, id: &str) -> io::Result<()> {
+/// Agent `id`'s folder, refused when it can't be deleted: Chief's, or none.
+pub fn removable(config: &Path, id: &str) -> io::Result<Home> {
     let h = home(config, id)?;
     if parse(&h.path().join("agent.toml")).is_ok_and(|a| a.role == Role::Chief) {
         return Err(refused(
             "Chief can't be deleted: rename it instead.".to_owned(),
         ));
     }
-    fs::remove_dir_all(h.path())
+    Ok(h)
+}
+
+/// Deletes agent `id`'s whole folder; its chats stay.
+pub fn remove(config: &Path, id: &str) -> io::Result<()> {
+    fs::remove_dir_all(removable(config, id)?.path())
 }

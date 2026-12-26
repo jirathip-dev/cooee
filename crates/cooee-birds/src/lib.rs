@@ -13,7 +13,7 @@ pub mod scene;
 pub mod shaders;
 pub mod uniforms;
 
-pub use catalog::{BirdColorway, BirdLook, SHADER_SPECIES};
+pub use catalog::{BirdColorway, BirdLook, SHADER_SPECIES, species_name};
 pub use effect::Effect;
 pub use frame::{BirdFrame, BirdTouchState};
 pub use hatch::{Hatch, HatchBeat};

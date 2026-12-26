@@ -1,4 +1,5 @@
 mod body;
+mod bot;
 mod card;
 mod clock;
 mod connectors;
@@ -17,6 +18,10 @@ mod skills;
 mod surfaces;
 
 pub use body::{ItemBody, ToolStatus, step_phrase};
+pub use bot::{
+    BirdChoice, BirdChoices, BotDraft, BotSheet, ModelPlan, bird_choices, bot_ready,
+    effort_choices, effort_label, has_model, model_label, pick_model,
+};
 pub use card::{AskCard, AskOption, CardAnswer, CardOption, CardView, ChartSeries, FormField};
 pub use clock::{DeviceClock, day_line, row_time};
 pub use connectors::{

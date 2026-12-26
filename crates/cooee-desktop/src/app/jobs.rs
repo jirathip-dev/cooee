@@ -85,8 +85,8 @@ impl Desk {
         let mut idle = HashSet::new();
         let rows = &self.home.sidebar.rows;
         let members = rows.iter().flat_map(|r| &r.members);
-        for seat in self.home.bots.iter().chain(members) {
-            let look = look(seat);
+        let seats = self.home.bots.iter().chain(members).map(look);
+        for look in self.sheet_birds().into_iter().chain(seats) {
             let key = still_key(look);
             if idle.insert(key.clone()) {
                 jobs.push(Job {

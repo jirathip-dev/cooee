@@ -1,17 +1,18 @@
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
-use axum::http::header;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Router, extract::State};
 use cooee_ffi::client::ChatMove;
-use cooee_ffi::models::ConnectorPick;
+use cooee_ffi::models::{BotDraft, ConnectorPick, pick_model};
+use cooee_proto::BirdSpecies;
 use cooee_proto::agents::{Agent, Style, route::WhoCanMessage};
-use cooee_proto::api::codec;
+use cooee_proto::api::{PersonaPanel, codec};
 use cooee_proto::mcp::Pick;
 
-use crate::common::{client, serve};
+use crate::common::{client, refused, serve};
 
 type Held = Arc<Mutex<Agent>>;
 
@@ -32,53 +33,138 @@ fn ada() -> Agent {
     }
 }
 
-fn answer(a: &Agent) -> Response {
+fn answer<T: serde::Serialize>(a: &T) -> Response {
     let body = codec::encode(a).unwrap();
     ([(header::CONTENT_TYPE, codec::CONTENT_TYPE)], body).into_response()
 }
 
 async fn read(State(held): State<Held>) -> Response {
-    answer(&held.lock().unwrap())
+    answer(&*held.lock().unwrap())
 }
 
 async fn save(State(held): State<Held>, body: Bytes) -> Response {
     let mut now = held.lock().unwrap();
     *now = codec::decode(&body).unwrap();
-    answer(&now)
+    answer(&*now)
 }
 
 async fn pick(State(held): State<Held>, body: Bytes) -> Response {
     let mut now = held.lock().unwrap();
     now.mcp = codec::decode(&body).unwrap();
-    answer(&now)
+    answer(&*now)
 }
+
+fn json(body: &'static str) -> Response {
+    ([(header::CONTENT_TYPE, codec::CONTENT_TYPE)], body).into_response()
+}
+
+async fn panel(State(held): State<Held>) -> Response {
+    let panel = PersonaPanel {
+        persona: held.lock().unwrap().clone(),
+        ..PersonaPanel::default()
+    };
+    answer(&panel)
+}
+
+async fn list(State(held): State<Held>) -> Response {
+    answer(&vec![held.lock().unwrap().clone()])
+}
+
+async fn make(State(held): State<Held>, body: Bytes) -> Response {
+    let sent: Agent = codec::decode(&body).unwrap();
+    if sent.name == "Ada" {
+        let why = "\"Ada\" needs a name of its own";
+        return (StatusCode::BAD_REQUEST, [("cooee-error", "1")], why).into_response();
+    }
+    let mut now = held.lock().unwrap();
+    *now = Agent {
+        id: "new".into(),
+        ..sent
+    };
+    answer(&*now)
+}
+
+const AGENTS: &str = r#"[{"id":"claude","name":"Claude","icon":null,"provider":"claude","efforts":["low","high"],"gaps":[],"sign_in":"ready"},
+  {"id":"codex","name":"Codex","icon":null,"provider":"codex","efforts":[],"gaps":[],"sign_in":"ready"}]"#;
+
+const MODELS: &str =
+    r#"[{"agent":"claude","account":"","seen":10,"models":[["opus","Opus 5.5"]],"short":{}}]"#;
 
 async fn fake() -> (String, Held) {
     let held = Held::new(Mutex::new(ada()));
     let app = Router::new()
         .route("/api/v1/personas/ada", get(read).put(save))
         .route("/api/v1/personas/ada/connectors", put(pick))
+        .route("/api/v1/personas/ada/panel", get(panel))
+        .route("/api/v1/personas", get(list).post(make))
+        .route("/api/v1/agents", get(|| async { json(AGENTS) }))
+        .route("/api/v1/models", get(|| async { json(MODELS) }))
         .with_state(Arc::clone(&held));
     (serve(app).await, held)
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_persona_draft_sends_back_every_field_it_was_read_with() {
+async fn a_saved_bot_keeps_what_the_sheet_does_not_show_and_what_changed_since() {
     let (url, held) = fake().await;
     let c = client(&url, Some("tok"));
-    let mut draft = c.persona("ada".into()).await.unwrap();
-    draft.account = Some("work".into());
-    let saved = c.save_persona(draft.clone()).await.unwrap();
-    assert_eq!(saved, draft);
+    let sheet = c.bot_sheet(Some("ada".into())).await.unwrap();
+    let now = BotDraft {
+        avatar: Some("bird-wren-2".into()),
+        about: " Counts engines. ".into(),
+        ..sheet.draft.clone()
+    };
+    held.lock().unwrap().name = "Countess".into();
+    let saved = c.save_bot(sheet.draft, now).await.unwrap();
+    assert_eq!(saved.bird.species, BirdSpecies::Wren);
     let want = Agent {
-        account: Some("work".into()),
+        name: "Countess".into(),
+        avatar: Some("bird-wren-2".into()),
+        character: "Counts engines.".into(),
         ..ada()
     };
     assert_eq!(*held.lock().unwrap(), want);
-    draft.account = None;
-    c.save_persona(draft).await.unwrap();
-    let sent = held.lock().unwrap().account.clone();
-    assert_eq!(sent.as_deref(), Some(""), "no account is sent as cleared");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_model_moves_the_bot_with_its_account() {
+    let (url, held) = fake().await;
+    let c = client(&url, Some("tok"));
+    let sheet = c.bot_sheet(Some("ada".into())).await.unwrap();
+    let claude = sheet.plans.iter().find(|p| p.agent == "claude").unwrap();
+    let now = pick_model(sheet.draft.clone(), claude, "opus".into());
+    c.save_bot(sheet.draft, now).await.unwrap();
+    let want = Agent {
+        agent: "claude".into(),
+        model: "opus".into(),
+        account: Some(String::new()),
+        ..ada()
+    };
+    assert_eq!(*held.lock().unwrap(), want, "no account is sent as cleared");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_bot_is_posted_whole_and_a_refusal_says_why() {
+    let (url, held) = fake().await;
+    let c = client(&url, Some("tok"));
+    let sheet = c.bot_sheet(None).await.unwrap();
+    assert_eq!((sheet.draft.id.as_str(), sheet.removal), ("", None));
+    let now = BotDraft {
+        name: " Scout ".into(),
+        about: "Finds quiet places.".into(),
+        ..sheet.draft.clone()
+    };
+    let made = c.save_bot(sheet.draft.clone(), now.clone()).await.unwrap();
+    assert_eq!((made.id.as_str(), made.name.as_str()), ("new", "Scout"));
+    let sent = held.lock().unwrap().clone();
+    assert_eq!(sent.character, "Finds quiet places.");
+    assert_eq!(sent.avatar, now.avatar);
+    assert_ne!(sent.agent, "");
+    let taken = BotDraft {
+        name: "Ada".into(),
+        ..now
+    };
+    let e = c.save_bot(sheet.draft, taken).await.unwrap_err();
+    assert_eq!(e, refused(400, "\"Ada\" needs a name of its own"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

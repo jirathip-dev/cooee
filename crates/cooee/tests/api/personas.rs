@@ -1,7 +1,7 @@
 use std::fs;
 
 use cooee_core::{
-    agents::{Agent, Style, route::WhoCanMessage},
+    agents::{Agent, Role, Style, route::WhoCanMessage},
     api::{AgentRow, ModelList, PersonaPanel, Said, Teach},
     mcp::Pick,
     memory::Note,
@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::{served, support::Cooee};
 
-fn ada(cooee: &Cooee) -> Agent {
+pub(super) fn ada(cooee: &Cooee) -> Agent {
     cooee.post("/personas", &json!({ "name": "Ada", "agent": "fake-acp" }))
 }
 
@@ -158,6 +158,54 @@ fn a_persona_save_takes_the_new_account_and_keeps_who_may_ask_its_style_and_tool
     assert_eq!(put(Some("work")).as_deref(), Some("work"));
     assert_eq!(put(None).as_deref(), Some("work"), "left out: kept");
     assert_eq!(put(Some("")), None, "empty: cleared");
+}
+
+#[test]
+fn a_bot_is_made_whole_and_a_name_with_no_latin_letters_gets_an_id() {
+    let (cooee, _shed) = served("api-persona-new", "");
+    let new = |name: &str| json!({ "name": name, "agent": "fake-acp", "avatar": "bird-wren-2", "character": "Finds quiet places.", "model": "tiny", "effort": "high" });
+    let made: Agent = cooee.post("/personas", &new("Scout"));
+    let read: Agent = cooee.typed("/personas/scout");
+    assert_eq!(read, made);
+    assert_eq!(read.avatar.as_deref(), Some("bird-wren-2"));
+    assert_eq!(
+        (read.model.as_str(), read.effort.as_str()),
+        ("tiny", "high")
+    );
+    let ids = ["นกแก้ว", "กา"].map(|name| {
+        let made: Agent = cooee.post("/personas", &new(name));
+        assert_eq!(made.name, name);
+        made.id
+    });
+    assert!(ids.iter().all(|id| id.starts_with("bot-")), "{ids:?}");
+    assert_ne!(ids[0], ids[1]);
+    let blank = cooee.send("POST", "/personas", &[], &new("  "));
+    assert_eq!(blank.status, 400, "{}", blank.text());
+}
+
+pub(super) fn chief(cooee: &Cooee) {
+    let dir = cooee.config.with_file_name("agents").join("chief");
+    fs::create_dir_all(&dir).unwrap();
+    let toml = "name = \"Chief\"\nrole = \"chief\"\nagent = \"fake-acp\"\n";
+    fs::write(dir.join("agent.toml"), toml).unwrap();
+}
+
+#[test]
+fn chief_is_edited_and_stays_chief() {
+    let (cooee, _shed) = served("api-persona-chief", "");
+    chief(&cooee);
+    let was: Agent = cooee.typed("/personas/chief");
+    let edit = Agent {
+        name: "Boss".to_owned(),
+        avatar: Some("bird-galah-3".to_owned()),
+        role: Role::Plain,
+        ..was.clone()
+    };
+    let r = cooee.send("PUT", "/personas/chief", &[], &edit);
+    assert_eq!(r.status, 200, "{}", r.text());
+    let now: Agent = cooee.typed("/personas/chief");
+    assert_eq!((now.name.as_str(), now.role), ("Boss", Role::Chief));
+    assert_eq!(now.instructions, was.instructions);
 }
 
 #[test]

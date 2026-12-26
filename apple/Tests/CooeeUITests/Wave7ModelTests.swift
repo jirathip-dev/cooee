@@ -15,16 +15,6 @@ import Testing
     #expect(model.memory.notes.count == 2)
     #expect(model.panel?.skills.count == 1 && model.panel?.library.count == 2)
 
-    // Edit persona name and save.
-    model.beginEdit()
-    model.draft?.name = "Senior Analyst"
-    let saved = await model.saveDraft()
-    #expect(saved?.name == "Senior Analyst" && model.panel?.persona.name == "Senior Analyst")
-
-    // Switch agent & model.
-    #expect(await model.pickAgent(agent: "claude", account: "work", model: "claude-opus-5-5"))
-    #expect(model.modelLabel == "Opus 5.5")
-
     // Memory add, delete, clear.
     await model.memory.add("Check footnote 4 for segment splits.")
     #expect(model.memory.notes.count == 3)
@@ -48,13 +38,6 @@ import Testing
     // Attach connectors.
     await model.setConnectors([ConnectorPick(server: "github", account: "personal")])
     #expect(model.panel?.persona.mcp == [ConnectorPick(server: "github", account: "personal")])
-}
-
-@MainActor @Test func chiefCannotBeDeleted() async {
-    let service = FixtureService()
-    let model = PersonaPanelModel(personaId: "chief", service: service)
-    await model.load()
-    #expect(await model.deletePersona() == false)
 }
 
 @MainActor @Test func rulesOrderStrictestFirstFlagAgentGapsAndValidateAdd() async {

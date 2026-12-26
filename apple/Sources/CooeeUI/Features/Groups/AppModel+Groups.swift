@@ -2,9 +2,13 @@ import CooeeFFI
 import Foundation
 
 extension AppModel {
-    /// Gives a group's open chat its bots and name as Home has them now.
+    /// Gives an open chat its bot, or a group's its bots and name, as Home has them now.
     func seat(_ chat: ChatModel) {
         chat.cast = sessions.personas.map(Seated.init)
+        if let bot = sessions.personas.first(where: { $0.id == chat.persona?.id }), bot != chat.persona {
+            if chat.title == chat.persona?.name { chat.title = bot.name }
+            chat.persona = bot
+        }
         guard let row = sessions.rows.first(where: { $0.id == chat.id }), !row.members.isEmpty else { return }
         chat.seats = row.members
         chat.title = row.title

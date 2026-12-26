@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 use super::*;
 use crate::{
@@ -257,4 +257,38 @@ fn a_key_the_owner_named_is_not_shown_and_is_kept() {
     assert!(e.contains("BELL") && !e.contains("s3cret"), "{e}");
     r.delete(&id).unwrap();
     assert!(d.join("secrets/BELL").exists());
+}
+
+#[test]
+fn a_bots_routines_go_at_once_with_their_keys_and_none_when_that_cannot_be_saved() {
+    let (r, fake, d) = runner("sheet-gone", true);
+    let theirs = |id: &str, bot: &str| Thread {
+        profile: bot.to_owned(),
+        ..chat(id)
+    };
+    fake.with(|s| s.threads.insert("seat".to_owned(), theirs("seat", "ada")));
+    let make = |from: &Thread| r.add(webhook(), from, MON).unwrap().id;
+    let (own, kept) = (make(&theirs("t-1", "ada")), make(&theirs("t-1", "bo")));
+    let seated = make(&theirs("seat", "ada"));
+    r.change(|b| {
+        let thread = "seat".to_owned();
+        b.routines[2].place = Place::Chat { thread };
+        Ok(())
+    })
+    .unwrap();
+    let ids = |all: Vec<Routine>| all.into_iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_eq!(ids(r.of("ada").unwrap()), [own.clone(), seated.clone()]);
+
+    let was = fs::metadata(&d).unwrap().permissions();
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o555)).unwrap();
+    let failed = r.delete_of("ada");
+    fs::set_permissions(&d, was).unwrap();
+    assert!(failed.is_err());
+    assert_eq!(r.list().unwrap().len(), 3);
+    assert!(key_file(&d, &own).exists() && key_file(&d, &seated).exists());
+
+    r.delete_of("ada").unwrap();
+    assert_eq!(ids(r.list().unwrap()), std::slice::from_ref(&kept));
+    assert!(!key_file(&d, &own).exists() && !key_file(&d, &seated).exists());
+    assert!(key_file(&d, &kept).exists());
 }

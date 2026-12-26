@@ -30,6 +30,10 @@ impl Sheet for Memory {
         self.notes.text()
     }
 
+    fn asks(&self) -> bool {
+        matches!(self.notes.page, Page::Clear)
+    }
+
     fn back(&mut self) -> bool {
         self.notes.back()
     }

@@ -72,7 +72,7 @@
                 Rectangle().fill(look.palette.edge).frame(width: 1)
                 PersonaPanelView(
                     model: panelModel,
-                    onNewChat: { _ in }, onOpenSignIns: {}, onChanged: {}
+                    onNewChat: { _ in }, onChanged: {}, onRemoved: {}
                 )
                 .frame(width: 360)
             }
@@ -89,12 +89,13 @@
             }
         }
 
-        // 2. Agent Picker (icon rail + amber Codex gaps)
-        let picker = AgentPickerView(
-            personaName: "Analyst", selectedAgent: "codex", selectedAccount: "personal",
-            selectedModel: "gpt-5.5", agents: Fixtures.sampleAgents(), models: Fixtures.sampleModels(),
-            onPick: { _, _, _ in }, onSignIn: {})
-        #expect(renderView(picker, width: 640, height: 480, scheme: .dark) != nil)
+        // 2. The bot sheet: new, made, and Chief
+        for id in [nil, "analyst", "chief"] {
+            let bot = BotEditor(sheet: try await service.botSheet(id: id), service: service, saved: { _ in })
+            for scheme in [ColorScheme.dark, .light] {
+                #expect(renderView(BotSheetView(bot: bot), width: 390, height: 800, scheme: scheme) != nil)
+            }
+        }
 
         // 3. Rules view (strictest first + amber gap note + Anything else)
         let rulesModel = RulesModel(

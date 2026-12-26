@@ -8,7 +8,7 @@ use gpui::{
 use super::state::{Doing, Menu, Routine};
 use crate::app::Desk;
 use crate::app::sheet::Sheet;
-use crate::shared::card::{boxed, caption, line, quiet};
+use crate::shared::card::{boxed, caption, line, paragraph, quiet};
 use crate::shared::menu;
 use crate::shared::style::{button, color, switch};
 use crate::shared::theme::Palette;
@@ -176,31 +176,12 @@ impl Routine {
 
     fn prompt(&self, p: Palette, cx: &mut Context<Desk>) -> Stateful<Div> {
         let d = &self.sheet.draft;
-        let caret = if self.at(RoutineField::Prompt) {
-            "▏"
-        } else {
-            ""
-        };
-        let words = if d.prompt.is_empty() {
-            let hint = "List three things for today.";
-            let hint = div().text_color(color(p.mute)).child(hint);
-            div().flex().child(div().child(caret).w(px(3.))).child(hint)
-        } else {
-            div().child(format!("{}{caret}", d.prompt))
-        };
-        div()
+        let hint = "List three things for today.";
+        paragraph(&d.prompt, hint, self.at(RoutineField::Prompt), p)
             .id("routine-prompt")
             .aria_label("What to do")
-            .flex_none()
-            .min_h(px(66.))
-            .max_h(px(150.))
             .overflow_y_scroll()
-            .px(px(13.))
-            .py(px(10.))
-            .rounded(px(12.))
-            .bg(color(p.card))
             .when(d.script, |d| d.text_color(color(p.mute)))
-            .child(words)
             .on_click(change(cx, |s| s.field = RoutineField::Prompt))
     }
 

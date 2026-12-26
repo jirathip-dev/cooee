@@ -1,4 +1,4 @@
-// The bot panel's state (`@Observable`): what the server sent, the edit draft and the agent and model picker.
+// The bot panel's state (`@Observable`): what the server sent, and the sheet that edits the bot.
 // A feature keeps its own state in a model held here, or adds a call as `PersonaPanelModel+<Feature>.swift`.
 import CooeeFFI
 import Foundation
@@ -11,9 +11,8 @@ public final class PersonaPanelModel {
     public var models: [ModelOffer] = []
     public var connectors: ConnectorsData?
     public var loading = false
-    public var busy = false
     public var problem: String?
-    public var draft: PersonaDetail?
+    var editor: BotEditor?
     public internal(set) var rulesModel: RulesModel?
     public let memory: MemoryModel
     public let routines: RoutinesModel
@@ -85,61 +84,24 @@ public final class PersonaPanelModel {
         skills.library = data.library
     }
 
-    public func beginEdit() {
-        draft = panel?.persona
-    }
-
-    @discardableResult
-    public func saveDraft() async -> PersonaDetail? {
-        guard let service, let draft else { return nil }
-        busy = true
-        defer { busy = false }
+    /// Opens the sheet that edits this bot. `changed` hears of a save, `removed` of its end.
+    func edit(changed: @escaping () -> Void, removed: @escaping () -> Void) async {
+        guard let service, editor == nil else { return }
         do {
-            let saved = try await service.savePersona(draft: draft)
-            panel?.persona = saved
-            self.draft = nil
+            let sheet = try await service.botSheet(id: personaId)
             problem = nil
-            return saved
+            editor = BotEditor(
+                sheet: sheet, service: service,
+                saved: { [weak self] bot in
+                    self?.panel?.persona = bot
+                    changed()
+                },
+                removed: { [weak self] in
+                    self?.panel = nil
+                    removed()
+                })
         } catch {
             problem = error.localizedDescription
-            return nil
-        }
-    }
-
-    @discardableResult
-    public func deletePersona() async -> Bool {
-        guard let service, let persona = panel?.persona, !persona.chief else { return false }
-        busy = true
-        defer { busy = false }
-        do {
-            try await service.deletePersona(id: persona.id)
-            panel = nil
-            draft = nil
-            rulesModel = nil
-            problem = nil
-            return true
-        } catch {
-            problem = error.localizedDescription
-            return false
-        }
-    }
-
-    @discardableResult
-    public func pickAgent(agent: String, account: String?, model: String) async -> Bool {
-        guard let service, var updated = panel?.persona else { return false }
-        updated.agent = agent
-        updated.account = account
-        updated.model = model
-        busy = true
-        defer { busy = false }
-        do {
-            let saved = try await service.savePersona(draft: updated)
-            panel?.persona = saved
-            problem = nil
-            return true
-        } catch {
-            problem = error.localizedDescription
-            return false
         }
     }
 }

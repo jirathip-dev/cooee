@@ -10,6 +10,7 @@ mod ops_instances;
 mod pairing;
 mod persona_rules;
 mod personas;
+mod personas_gone;
 mod places;
 mod routines;
 mod send;

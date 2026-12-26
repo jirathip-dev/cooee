@@ -133,16 +133,33 @@ impl<H: Host> Runner<H> {
         })
     }
 
+    /// The routines of persona `persona`: those that run in a chat of its own or a seat in a group, or start new threads with it.
+    pub fn of(&self, persona: &str) -> Result<Vec<Routine>, String> {
+        let all = self.list()?.into_iter();
+        Ok(all.filter(|r| self.persona(r) == persona).collect())
+    }
+
     /// Deletes routine `id`; the threads it ran in stay.
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.change(|b| {
-            for r in b.routines.iter().filter(|r| r.id == id) {
-                self.forget(r);
-                self.drop_key(r);
-            }
-            b.routines.retain(|r| r.id != id);
-            Ok(())
-        })
+        self.drop_all(&[id.to_owned()])
+    }
+
+    /// Deletes all of persona `persona`'s routines ([`Runner::of`]) in one change: all go, or none.
+    pub fn delete_of(&self, persona: &str) -> Result<(), String> {
+        let ids: Vec<String> = self.of(persona)?.into_iter().map(|r| r.id).collect();
+        self.drop_all(&ids)
+    }
+
+    fn drop_all(&self, ids: &[String]) -> Result<(), String> {
+        let gone: Vec<Routine> = self.change(|b| {
+            let gone = b.routines.extract_if(.., |r| ids.contains(&r.id));
+            Ok(gone.collect())
+        })?;
+        for r in &gone {
+            self.forget(r);
+            self.drop_key(r);
+        }
+        Ok(())
     }
 
     /// The time now, for a run started from a card.

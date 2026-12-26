@@ -131,6 +131,26 @@ pub(crate) fn caption(text: impl Into<SharedString>, p: Palette) -> Div {
 }
 
 #[must_use]
+pub(crate) fn paragraph(text: &str, hint: &'static str, active: bool, p: Palette) -> Div {
+    let caret = if active { "▏" } else { "" };
+    let words = if text.is_empty() {
+        let hint = div().text_color(color(p.mute)).child(hint);
+        div().flex().child(div().child(caret).w(px(3.))).child(hint)
+    } else {
+        div().child(format!("{text}{caret}"))
+    };
+    div()
+        .flex_none()
+        .min_h(px(66.))
+        .max_h(px(150.))
+        .px(px(13.))
+        .py(px(10.))
+        .rounded(px(12.))
+        .bg(color(p.card))
+        .child(words)
+}
+
+#[must_use]
 pub(crate) fn typing(text: &str, hint: &'static str, active: bool, p: Palette) -> Div {
     let caret = if active { "▏" } else { "" };
     let field = div()

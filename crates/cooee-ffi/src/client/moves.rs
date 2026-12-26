@@ -36,13 +36,19 @@ impl CooeeClient {
                 self.tell(at("/read")?, ReadMark { item }).await
             }
             (ChatMove::Unread, _) => self.tell(at("/unread")?, ()).await,
-            (ChatMove::Pin { on }, Some(bot)) => self.edit_bot(&bot, |a| a.pinned = on).await,
+            (ChatMove::Pin { on }, Some(bot)) => {
+                self.edit_bot(&bot, |a| a.pinned = on).await?;
+                Ok(())
+            }
             (ChatMove::Pin { .. }, None) => Ok(()),
             (ChatMove::Mute { on }, _) => {
                 let until = if on { FOREVER } else { 0 };
                 self.tell(at("/mute")?, Mute { until }).await
             }
-            (ChatMove::Rename { name }, Some(bot)) => self.edit_bot(&bot, |a| a.name = name).await,
+            (ChatMove::Rename { name }, Some(bot)) => {
+                self.edit_bot(&bot, |a| a.name = name).await?;
+                Ok(())
+            }
             (ChatMove::Rename { name }, None) => {
                 self.tell(at("/title")?, Title { title: name }).await
             }
@@ -72,15 +78,14 @@ impl CooeeClient {
         Ok(())
     }
 
-    async fn edit_bot(
+    pub(super) async fn edit_bot(
         &self,
         bot: &str,
         change: impl FnOnce(&mut Agent) + Send,
-    ) -> Result<(), FfiError> {
+    ) -> Result<Agent, FfiError> {
         let path = safe_path("/personas", bot, "")?;
         let mut agent: Agent = self.get_typed(&path).await?;
         change(&mut agent);
-        self.put_typed::<_, IgnoredAny>(&path, agent).await?;
-        Ok(())
+        self.put_typed(&path, agent).await
     }
 }

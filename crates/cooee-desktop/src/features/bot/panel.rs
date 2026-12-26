@@ -168,6 +168,15 @@ impl Desk {
             }));
         let shown = &self.parts.panel;
         let bot = shown.data.as_ref().map(|d| &d.persona);
+        let edit = bot.map(|_| {
+            round(icon("pen", 18., p.foreground), p)
+                .id("edit-bot")
+                .aria_label("Edit")
+                .on_click(cx.listener(|desk, _, _, cx| {
+                    desk.edit_bot(cx);
+                    cx.notify();
+                }))
+        });
         let name = div()
             .max_w_full()
             .truncate()
@@ -189,7 +198,13 @@ impl Desk {
             .children(about);
         div()
             .flex_none()
-            .child(div().flex().justify_end().child(close))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .child(div().children(edit))
+                    .child(close),
+            )
             .child(who)
     }
 }

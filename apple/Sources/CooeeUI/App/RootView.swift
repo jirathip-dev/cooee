@@ -12,12 +12,8 @@ public struct RootView: View {
     @Bindable var app: AppModel
     var still = false
 
-    private enum PanelNext {
-        case newChat(PersonaCard)
-        case settings(SettingsSection)
-    }
-
-    @State private var pendingAfterPanel: PanelNext?
+    /// The bot to start a chat with once the panel has gone.
+    @State private var pendingAfterPanel: PersonaCard?
     @State private var openPairingAfterSettings = false
 
     public init(app: AppModel, still: Bool = false) {
@@ -52,6 +48,9 @@ public struct RootView: View {
         }
         .sheet(isPresented: $app.showNewGroup, onDismiss: app.openPendingChat) {
             NewGroupSheet(app: app).environment(\.look, look)
+        }
+        .sheet(item: $app.newBot, onDismiss: app.openMadeBot) { bot in
+            BotSheetView(bot: bot).environment(\.look, look)
         }
         .sheet(isPresented: $app.showSettings, onDismiss: runPendingAfterSettings) {
             SettingsView(
@@ -171,46 +170,34 @@ public struct RootView: View {
     private func panelView(for persona: PersonaCard, threadId: String, onClose: @escaping () -> Void) -> some View {
         PersonaPanelView(
             model: app.panelModel(for: persona.id, threadId: threadId),
-            onNewChat: { detail in
-                let card = PersonaCard(
-                    id: detail.id, name: detail.name, chief: detail.chief, pinned: detail.pinned,
-                    bird: detail.bird, agent: detail.agent, model: detail.model, job: detail.character)
-                finishPanel(then: .newChat(card))
-            },
-            onOpenSignIns: { finishPanel(then: .settings(.signins)) },
+            onNewChat: { finishPanel(then: PersonaCard($0)) },
             onChanged: { Task { await app.refresh() } },
+            onRemoved: { Task { await app.removed(persona.id) } },
             onClose: onClose
         )
         .id(persona.id)
     }
 
-    private func finishPanel(then next: PanelNext) {
+    private func finishPanel(then next: PersonaCard) {
         if (width == .compact || !wideInspector), app.showPanel {
             pendingAfterPanel = next
             app.showPanel = false
         } else {
             app.showPanel = false
-            apply(next)
+            app.newChat = next
         }
     }
 
     private func runPendingAfterPanel() {
         guard let next = pendingAfterPanel else { return }
         pendingAfterPanel = nil
-        apply(next)
+        app.newChat = next
     }
 
     private func runPendingAfterSettings() {
         guard openPairingAfterSettings else { return }
         openPairingAfterSettings = false
         app.showPairing = true
-    }
-
-    private func apply(_ next: PanelNext) {
-        switch next {
-        case .newChat(let card): app.newChat = card
-        case .settings(let section): app.openSettings(section)
-        }
     }
 
     private func newChat() {

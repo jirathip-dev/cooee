@@ -72,6 +72,7 @@ public final class FixtureService: ChatService, @unchecked Sendable {
 
     public func sessions() async throws -> Sessions {
         var home = Fixtures.sessions
+        settle(&home)
         home.rows = store.with { $0.groups } + home.rows
         return home
     }

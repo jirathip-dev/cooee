@@ -1,4 +1,8 @@
+mod birds;
+mod calls;
+mod edit;
 pub(crate) mod panel;
+mod sheet;
 
 use crate::app::Desk;
 use crate::shared::style::color;

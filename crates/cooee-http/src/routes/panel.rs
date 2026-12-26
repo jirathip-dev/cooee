@@ -10,7 +10,7 @@ use cooee_core::{
     api::{PersonaPanel, RoutineRow, Said, SkillName, SkillRow, Teach, TeachAsk},
     mcp::Pick,
     memory,
-    routines::{Mark, Place, Routine},
+    routines::{Mark, Routine},
     skills,
 };
 
@@ -89,34 +89,20 @@ fn row(r: &Routine, (url, next, when): (Option<String>, Option<String>, String))
 }
 
 pub(super) async fn panel(app: &AppState, id: String) -> Result<PersonaPanel, HubError> {
-    let all = on::runner(app, |r| {
+    let who = id.clone();
+    let routines = on::runner(app, move |r| {
         let t = now();
-        let rows = r.list()?.into_iter().map(|x| {
+        let rows = r.of(&who)?.into_iter().map(|x| {
             let shown = (r.url(&x), r.heard(&x, t), r.says(&x, t));
-            (row(&x, shown), x.place)
+            row(&x, shown)
         });
-        Ok(rows.collect::<Vec<_>>())
+        Ok(rows.chain(r.beat(&who, t)).collect::<Vec<_>>())
     })
     .await?;
-    let who = id.clone();
-    let beat = on::runner(app, move |r| Ok(r.beat(&who, now()))).await?;
     let index = app.config.skill_index.clone();
     let (data, config) = folders(app);
-    blocking(&app.hub, move |hub| {
+    blocking(&app.hub, move |_| {
         let persona = agents::find(config.as_deref(), &data, &id).map_err(refused)?;
-        let chats: Vec<String> = hub
-            .list()
-            .into_iter()
-            .filter(|t| t.persona == persona.id)
-            .map(|t| t.id)
-            .collect();
-        let mine = |(_, place): &&(RoutineRow, Place)| match place {
-            Place::Chat { thread } => chats.contains(thread),
-            Place::NewThread { who } => who.profile == persona.id,
-        };
-        let mut routines: Vec<RoutineRow> =
-            all.iter().filter(mine).map(|(r, _)| r.clone()).collect();
-        routines.extend(beat);
         let home = config
             .as_deref()
             .and_then(|c| agents::home(c, &persona.id).ok());

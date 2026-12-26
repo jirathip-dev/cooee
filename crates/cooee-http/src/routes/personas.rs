@@ -12,6 +12,7 @@ use cooee_core::{
 
 use super::on;
 use crate::{
+    HubError,
     http::{Answer, AppState, Json, Result, now},
     recipe::refused,
     routing::{delete, get, post, put},
@@ -75,12 +76,20 @@ async fn persona_put(
     Ok(Answer(on::save(&app, Agent { id, ..p }).await))
 }
 
+async fn removed(app: &AppState, id: String) -> Result<(), HubError> {
+    let (asked, who) = (id.clone(), id.clone());
+    on::personas(app, move |_, c| agents::removable(c, &asked).map(drop)).await?;
+    on::runner(app, move |r| r.delete_of(&who)).await?;
+    on::personas(app, move |_, c| agents::remove(c, &id)).await
+}
+
 async fn persona_delete(
     State(app): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Answer<Said>> {
-    let done = on::personas(&app, move |_, c| agents::remove(c, &id)).await;
-    Ok(Answer(done.map(|()| Said::new("deleted"))))
+    Ok(Answer(
+        removed(&app, id).await.map(|()| Said::new("deleted")),
+    ))
 }
 
 async fn memory_list(

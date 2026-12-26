@@ -26,7 +26,7 @@ impl<H: Host> Runner<H> {
         }
     }
 
-    fn persona(&self, r: &Routine) -> String {
+    pub(super) fn persona(&self, r: &Routine) -> String {
         match &r.place {
             Place::Chat { thread } => self.hub.thread(thread).map(|t| t.profile),
             Place::NewThread { who } => Ok(who.profile.clone()),

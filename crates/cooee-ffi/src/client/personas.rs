@@ -2,7 +2,7 @@ use cooee_proto::agents::Agent;
 use cooee_proto::api::{AgentRow, ModelList, PersonaPanel};
 
 use super::{CooeeClient, safe_path};
-use crate::models::{AgentOption, ModelOffer, PersonaDetail, PersonaPanelData};
+use crate::models::{AgentOption, BotDraft, BotSheet, ModelOffer, PersonaDetail, PersonaPanelData};
 use crate::{FfiError, runtime};
 
 #[uniffi::export]
@@ -28,26 +28,30 @@ impl CooeeClient {
         .await
     }
 
-    /// `POST /personas` (new when `id` is empty) or `PUT /personas/{id}`: saves persona edits.
-    pub async fn save_persona(&self, draft: PersonaDetail) -> Result<PersonaDetail, FfiError> {
-        let conn = self.conn.clone();
-        let is_new = draft.id.is_empty();
-        let path = if is_new {
-            "/personas".to_owned()
+    /// What the New bot sheet (`id` none) or bot `id`'s Edit sheet opens with.
+    pub async fn bot_sheet(&self, id: Option<String>) -> Result<BotSheet, FfiError> {
+        let agents: Vec<AgentRow> = self.get_typed("/agents").await?;
+        let models: Vec<ModelList> = self.get_typed("/models").await?;
+        if let Some(id) = id {
+            let path = safe_path("/personas", &id, "/panel")?;
+            let panel: PersonaPanel = self.get_typed(&path).await?;
+            return Ok(BotSheet::edit(&panel, &agents, &models));
+        }
+        let bots: Vec<Agent> = self.get_typed("/personas").await?;
+        Ok(BotSheet::blank(&bots, &agents, &models))
+    }
+
+    /// Makes the bot `now` describes, or changes only what differs from `was` on the one it names.
+    pub async fn save_bot(&self, was: BotDraft, now: BotDraft) -> Result<PersonaDetail, FfiError> {
+        let saved = if now.id.is_empty() {
+            let mut bot = Agent::default();
+            now.write(&BotDraft::default(), &mut bot);
+            self.post_typed("/personas", bot).await?
         } else {
-            safe_path("/personas", &draft.id, "")?
+            let id = now.id.clone();
+            self.edit_bot(&id, |bot| now.write(&was, bot)).await?
         };
-        let body = draft.into_agent();
-        runtime::run(async move {
-            let reply = if is_new {
-                conn.post(&path, &body).await?
-            } else {
-                conn.put(&path, &body).await?
-            };
-            let saved: Agent = reply.ok()?.decode()?;
-            Ok(saved.into())
-        })
-        .await
+        Ok(saved.into())
     }
 
     /// `DELETE /personas/{id}`: removes a persona.

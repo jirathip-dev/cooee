@@ -60,8 +60,9 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     await panel.load()
     #expect(panel.panel?.persona.name == "Analyst")
 
-    panel.beginEdit()
-    panel.draft?.name = "Unsaved Analyst Draft"
+    await panel.edit(changed: {}, removed: {})
+    let editor = try #require(panel.editor)
+    editor.draft.name = "Unsaved Analyst Draft"
 
     #if os(macOS)
         let hosting = NSHostingView(rootView: RootView(app: app, still: true))
@@ -86,11 +87,10 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     let afterUpdate = app.panelModel(for: "analyst", threadId: row.id)
     #expect(afterUpdate === panel)
     #expect(afterUpdate.panel?.persona.name == "Analyst")
-    #expect(afterUpdate.draft?.name == "Unsaved Analyst Draft")
+    #expect(afterUpdate.editor === editor && editor.draft.name == "Unsaved Analyst Draft")
 
     // Saving a draft followed by `onChanged` (`app.refresh()`) preserves the updated panel state.
-    let saved = await panel.saveDraft()
-    #expect(saved?.name == "Unsaved Analyst Draft")
+    #expect(await editor.save())
     await app.refresh()
     #expect(app.panelModel(for: "analyst", threadId: row.id) === panel)
     #expect(panel.panel?.persona.name == "Unsaved Analyst Draft")
@@ -179,8 +179,8 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
         let panelView = PersonaPanelView(
             model: panel,
             onNewChat: { _ in },
-            onOpenSignIns: {},
-            onChanged: {}
+            onChanged: {},
+            onRemoved: {}
         )
         .environment(\.look, Look(palette: .cooeeDark, still: true))
         let hosting = NSHostingView(rootView: panelView)
@@ -210,7 +210,11 @@ private final class SpyPairingTransport: PairingTransport, @unchecked Sendable {
     panel.clearRules()
     #expect(panel.rulesModel == nil)
 
-    #expect(await panel.pickAgent(agent: "claude", account: "work", model: "claude-opus-5-5"))
+    await panel.edit(changed: {}, removed: {})
+    let editor = try #require(panel.editor)
+    let claude = try #require(editor.sheet.plans.first { $0.agent == "claude" && $0.usable })
+    editor.pick("claude-opus-5-5", on: claude)
+    #expect(await editor.save())
     let reopened = try #require(panel.openRules())
     #expect(reopened !== rules)
     #expect(reopened.agentName == "Claude Code")
