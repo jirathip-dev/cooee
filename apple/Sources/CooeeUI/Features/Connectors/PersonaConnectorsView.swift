@@ -22,7 +22,7 @@ internal struct PersonaConnectorsView: View {
             } else {
                 ConnectorCard(items: model.rows, row: row)
             }
-            if !adding, let why = model.connectors.why("") { ConnectorProblem(text: why).padding(.top, 10) }
+            if !adding, let why = model.connectors.listProblem { ConnectorProblem(text: why).padding(.top, 10) }
         }
         .interactiveDismissDisabled(model.saving)
         .sheet(isPresented: $adding) { AddConnectorSheet(model: model.connectors).environment(\.look, look) }

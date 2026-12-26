@@ -1,6 +1,6 @@
 // Settings › Devices (`docs/design`): pending pairing approvals on top (check word + Decline /
-// `Approve · Face ID`), paired devices (`This device` badge, rename, Unpair/Remove confirm), `Pair a device`
-// QR + 6-digit code, and Passkeys management (`Register this device`, list, Remove confirm).
+// `Approve · Face ID`), pairing another device (QR + 6-digit code) or this one with another Mac, paired devices
+// (`This device` badge, rename, Unpair/Remove confirm), and Passkeys management (`Register this device`, list, Remove confirm).
 import CooeeFFI
 import SwiftUI
 
@@ -8,29 +8,35 @@ public struct DevicesView: View {
     @Environment(\.look) private var look
     @Bindable var model: DevicesModel
     var onUnpairSelf: () -> Void = {}
+    var onConnect: () -> Void = {}
 
     @State private var renaming: DeviceInfo?
     @State private var renameText = ""
     @State private var removingDevice: DeviceInfo?
     @State private var removingPasskey: PasskeyInfo?
 
-    public init(model: DevicesModel, onUnpairSelf: @escaping () -> Void = {}) {
+    public init(model: DevicesModel, onUnpairSelf: @escaping () -> Void = {}, onConnect: @escaping () -> Void = {}) {
         self.model = model
+        self.onConnect = onConnect
         self.onUnpairSelf = onUnpairSelf
     }
 
     public var body: some View {
         SettingsPage {
-            headerRow
+            PageTitle("Devices")
             if !model.pairAsks.isEmpty { approvalsSection }
-            if let code = model.pairCode { pairCodeCard(code) }
-            devicesSection
-            passkeysSection
-            if let problem = model.problem {
+            pairSection
+            if model.isPaired {
+                devicesSection
+                passkeysSection
+            }
+            connectSection
+            if let problem = model.problem ?? model.reading.problem {
                 Text(problem).ui(13, .regular, look).foregroundStyle(look.palette.red)
             }
         }
         .task { await model.load() }
+        .onDisappear { model.closePairCode() }
         .sheet(item: $renaming) { device in renameSheet(device).environment(\.look, look) }
         .confirmationDialog(
             removingDevice?.me == true ? "Unpair this device?" : "Remove \(removingDevice?.label ?? "device")?",
@@ -68,16 +74,32 @@ public struct DevicesView: View {
         }
     }
 
-    private var headerRow: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Devices").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
-                Text("Paired phones, tablets, Macs and passkeys.").ui(13, .regular, look).foregroundStyle(look.palette.mute)
+    private var pairSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.pairCode != nil || model.awaitsCode {
+                pairCodeCard
+            } else if model.isPaired {
+                GroupCard("Pair another device") {
+                    Button { Task { await model.openPairCode() } } label: {
+                        SettingRow(symbol: "qrcode", title: "Show a code", subtitle: "Scan it with an iPhone or iPad, or type it on a Mac")
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            Spacer()
-            ActionPill(title: "Pair a device", symbol: "qrcode", prominent: true) {
-                Task { await model.openPairCode() }
+            if let why = model.codeProblem {
+                Text(why).ui(13, .regular, look).foregroundStyle(look.palette.red).padding(.horizontal, 4)
             }
+        }
+    }
+
+    private var connectSection: some View {
+        GroupCard("This device") {
+            Button(action: onConnect) {
+                SettingRow(
+                    symbol: "desktopcomputer", title: model.isPaired ? "Connect to another Mac" : "Pair with your Mac",
+                    subtitle: "Scan its code or enter its address")
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -108,14 +130,23 @@ public struct DevicesView: View {
         }
     }
 
-    private func pairCodeCard(_ info: PairCodeInfo) -> some View {
-        GroupCard("Pair a new device", trailing: "Done", trailingAction: { model.pairCode = nil }) {
+    /// The code, or a spinner in its place until the server answers.
+    private var pairCodeCard: some View {
+        GroupCard("Pair a new device", trailing: "Done", trailingAction: model.closePairCode) {
             VStack(spacing: 14) {
-                QRCodeView(text: info.link, size: 170)
-                Text(spacedCode(info.code))
-                    .font(.system(size: 28, weight: .bold, design: .monospaced))
-                    .foregroundStyle(look.palette.foreground)
-                Text(info.host).ui(13, .regular, look).foregroundStyle(look.palette.mute)
+                VStack(spacing: 14) {
+                    if let info = model.pairCode {
+                        QRCodeView(text: info.link, size: 170)
+                        Text(spacedCode(info.code))
+                            .font(.system(size: 28, weight: .bold, design: .monospaced))
+                            .foregroundStyle(look.palette.foreground)
+                        Text(info.host).ui(13, .regular, look).foregroundStyle(look.palette.mute)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(minHeight: 272)
+                ActionPill(title: "New code", disabled: model.awaitsCode) { Task { await model.openPairCode() } }
             }
             .frame(maxWidth: .infinity)
             .padding(18)
@@ -132,11 +163,8 @@ public struct DevicesView: View {
                         .foregroundStyle(look.palette.lead)
                         .frame(width: 24)
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(device.label).ui(15, .semibold, look).foregroundStyle(look.palette.foreground)
-                            if device.me { BadgePill(text: "This device", tone: look.palette.lead) }
-                        }
-                        Text("Last seen \(Clock.since(device.used))")
+                        Text(device.label).ui(15, .semibold, look).foregroundStyle(look.palette.foreground).lineLimit(2)
+                        Text(device.me ? "This device" : "Last seen \(Clock.since(device.used))")
                             .ui(12, .regular, look).foregroundStyle(look.palette.mute)
                     }
                     Spacer()
@@ -167,11 +195,8 @@ public struct DevicesView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "key.fill").font(.system(size: 15)).foregroundStyle(look.palette.green)
                         VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(key.label).ui(15, .medium, look).foregroundStyle(look.palette.foreground)
-                                if key.mine { BadgePill(text: "This device", tone: look.palette.green) }
-                            }
-                            Text("Used \(Clock.since(key.used))")
+                            Text(key.label).ui(15, .medium, look).foregroundStyle(look.palette.foreground).lineLimit(2)
+                            Text(key.mine ? "This device · Used \(Clock.since(key.used))" : "Used \(Clock.since(key.used))")
                                 .ui(12, .regular, look).foregroundStyle(look.palette.mute)
                         }
                         Spacer()

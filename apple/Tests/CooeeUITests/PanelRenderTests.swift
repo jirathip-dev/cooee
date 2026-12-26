@@ -141,13 +141,17 @@
         await teacher.read()
         #expect(renderView(SkillLinkSheet(teacher: teacher), width: 390, height: 600, scheme: .dark) != nil)
 
-        // 4. Settings v2: Sign-ins, Devices, Connectors
+        // 4. Settings: each page beside the list, and the list alone
         let settings = SettingsModel(service: service)
         await settings.loadAll()
 
-        for section in [SettingsSection.signins, .devices, .connectors] {
-            let view = SettingsView(app: app, settings: settings, initial: section)
-            #expect(renderView(view, width: 900, height: 660, scheme: .dark) != nil)
+        for scheme in [ColorScheme.dark, .light] {
+            for section in SettingsSection.allCases {
+                let view = SettingsView(app: app, settings: settings, wide: true, initial: section)
+                #expect(renderView(view, width: 900, height: 660, scheme: scheme) != nil)
+            }
+            let list = SettingsList(settings: settings, push: app.push) { _ in }
+            #expect(renderView(list, width: 390, height: 300, scheme: scheme) != nil)
         }
 
         // Sign-ins: each kind of card

@@ -28,6 +28,8 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
     var unreachable = false
     var hold: (@Sendable () async -> Void)?
     var endpoints = ["apns:sandbox:tok"]
+    /// Holds back an answer the server has already read.
+    var endpointsOnTheirWay: (@Sendable () async -> Void)?
 
     var answers: [(thread: String, item: UInt64, option: String, value: String?)] { lock.withLock { _answers } }
     var stops: [String] { lock.withLock { _stops } }
@@ -115,7 +117,12 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
         lock.withLock { _activityRemoved += 1 }
         return "removed"
     }
-    func pushEndpoints() async throws -> [String] { endpoints }
+    func pushEndpoints() async throws -> [String] {
+        if unreachable { throw NSError(domain: "test", code: -1004) }
+        let read = endpoints
+        await endpointsOnTheirWay?()
+        return read
+    }
     func pushTest() async throws -> String { "sent" }
 }
 

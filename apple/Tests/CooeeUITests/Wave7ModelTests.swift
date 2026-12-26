@@ -120,7 +120,7 @@ import Testing
     #expect(settings.needsAttention)
     await settings.connectors.add("http://mcp.example.com/mcp")
     #expect(settings.connectors.problem != nil)
-    #expect(settings.signIns.problem == nil)
+    #expect(settings.signIns.reading.problem == nil)
     #expect(settings.devices.problem == nil)
 }
 

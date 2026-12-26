@@ -27,9 +27,9 @@ struct SearchShortcuts: ViewModifier {
                 if app.isPaired && !look.still {
                     HStack {
                         if wide {
-                            Button("Search chats") { state.reveal(focus: true) }.keyboardShortcut("k")
+                            Button("Search chats") { state.reveal() }.keyboardShortcut("k")
                             if let id = state.visit?.thread ?? app.chat?.id {
-                                Button("Find in chat") { state.reveal(in: id, focus: true) }.keyboardShortcut("f")
+                                Button("Find in chat") { state.reveal(in: id) }.keyboardShortcut("f")
                             }
                         }
                         if state.visible {
@@ -56,7 +56,7 @@ struct SearchLauncher: View {
 
     var body: some View {
         Button {
-            if app.search.visible { app.search.dismiss() } else { app.search.reveal(focus: true) }
+            if app.search.visible { app.search.dismiss() } else { app.search.reveal() }
         } label: {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
                 .foregroundStyle(look.palette.foreground).roundGlass(look, size: 44)
@@ -72,7 +72,6 @@ struct SearchableHome<Content: View>: View {
     let app: AppModel
     let opened: (SessionRow) -> Void
     @ViewBuilder let content: () -> Content
-    @State private var pull = SearchPull()
     @State private var dragging = false
     @FocusState private var typing: Bool
     private var state: HomeSearch { app.search }
@@ -81,22 +80,20 @@ struct SearchableHome<Content: View>: View {
         VStack(spacing: 0) {
             if state.visible { field }
             ScrollViewReader { proxy in
-                List {
-                    Group {
-                        Color.clear.frame(height: 0).id("search-top")
-                        if state.words.isEmpty { content() } else { SearchResults(app: app, opened: opened) }
+                Group {
+                    // What was found has no pull to refresh: Home says why that failed, and Home isn't shown then.
+                    if state.words.isEmpty {
+                        list { content() }.refreshable { await app.refresh() }
+                    } else {
+                        list { SearchResults(app: app, opened: opened) }
                     }
-                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
                 }
                 .listStyle(.plain).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 0)
                 .sensoryFeedback(.selection, trigger: state.visible) { _, shown in shown }
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
-                .onScrollPhaseChange { _, phase in
-                    dragging = phase == .interacting
-                    if !dragging { pull = SearchPull() }
-                }
+                .onScrollPhaseChange { _, phase in dragging = phase == .interacting }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, offset in adjust(offset) }
@@ -104,7 +101,7 @@ struct SearchableHome<Content: View>: View {
                 .onChange(of: state.visible) {
                     if state.visible { proxy.scrollTo("search-top", anchor: .top) } else { typing = false }
                 }
-                .accessibilityAction(named: "Search chats") { state.reveal(focus: true) }
+                .accessibilityAction(named: "Search chats") { state.reveal() }
             }
         }
         .onChange(of: app.connection) { if state.visible && state.visit == nil { state.retry() } }
@@ -112,13 +109,19 @@ struct SearchableHome<Content: View>: View {
         .onChange(of: state.focusRequest) { typing = true }
     }
 
-    private func adjust(_ offset: CGFloat) {
-        guard app.isPaired, !wide,
-            let show = pull.update(offset: offset, visible: state.visible, empty: state.words.isEmpty, dragging: dragging)
-        else { return }
-        withAnimation(reduced ? nil : .easeOut(duration: 0.16)) {
-            if show { state.reveal() } else { state.dismiss() }
+    private func list(@ViewBuilder _ rows: () -> some View) -> some View {
+        List {
+            Group {
+                Color.clear.frame(height: 0).id("search-top")
+                rows()
+            }
+            .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
         }
+    }
+
+    private func adjust(_ offset: CGFloat) {
+        guard !wide, state.visible else { return }
+        withAnimation(reduced ? nil : .easeOut(duration: 0.16)) { state.scrolled(to: offset, dragging: dragging) }
     }
 
     private var field: some View {
@@ -141,6 +144,6 @@ struct SearchableHome<Content: View>: View {
         .frame(minHeight: 44).background(look.palette.card, in: .capsule)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .accessibilityAction(.escape) { state.dismiss() }
-        .onAppear { if wide || state.typesFirst { typing = true } }
+        .onAppear { typing = true }
     }
 }

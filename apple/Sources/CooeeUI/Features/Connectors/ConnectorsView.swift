@@ -23,13 +23,13 @@ public struct ConnectorsView: View {
             VStack(alignment: .leading, spacing: 9) {
                 if width != .compact {
                     HStack {
-                        Text("Connectors").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
+                        PageTitle("Connectors")
                         Spacer()
                         ConnectorButton(label: "Add") { adding = true }
                     }
                 }
                 Text("Services your bots can use.").ui(14, .regular, look).foregroundStyle(look.palette.mute)
-                if !adding, let why = model.why("") { ConnectorProblem(text: why) }
+                if !adding, let why = model.listProblem { ConnectorProblem(text: why) }
                 if model.data.connectors.isEmpty {
                     Text("No connectors yet.").ui(14, .regular, look).foregroundStyle(look.palette.mute)
                 } else {
@@ -41,7 +41,6 @@ public struct ConnectorsView: View {
         }
         .background(Backdrop())
         #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if width == .compact {
                     Button("Add a connector", systemImage: "plus") { adding = true }

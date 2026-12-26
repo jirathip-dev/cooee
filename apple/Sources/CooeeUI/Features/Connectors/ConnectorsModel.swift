@@ -18,7 +18,7 @@ public final class ConnectorsModel {
     public var attachAfterConnect: String?
     public private(set) var busy = false
     public private(set) var problem: String?
-    /// The connector `problem` is about; empty for an address that was typed or the list itself.
+    /// The connector `problem` is about; empty for an address that was typed.
     public private(set) var problemAt = ""
 
     @ObservationIgnored let service: PanelService?
@@ -42,6 +42,9 @@ public final class ConnectorsModel {
     /// Why the last call about `name` failed.
     public func why(_ name: String) -> String? { problemAt == name ? problem : nil }
 
+    /// What a page of connectors says above or below its list.
+    var listProblem: String? { why("") ?? store.reading.problem }
+
     public func clearProblem() { problem = nil }
 
     public func stopPolling() {
@@ -51,12 +54,11 @@ public final class ConnectorsModel {
 
     public func load() async {
         guard let service else { return }
+        let asked = store.ask()
         do {
-            let asked = store.ask()
-            store.keep(try await service.connectors(), asked: asked)
-            if problemAt.isEmpty { problem = nil }
+            if store.keep(try await service.connectors(), asked: asked), problemAt.isEmpty { problem = nil }
         } catch {
-            fail(error, at: "")
+            store.failed(error, asked: asked)
         }
     }
 

@@ -88,6 +88,11 @@ final class FakeService: ChatService, @unchecked Sendable {
     var fails = false
     var startFails = false
     var pausePage: (@Sendable () async throws -> Void)?
+    var pausePairCode: (@Sendable () async throws -> Void)?
+    var pairCodes = ["730518", "164209"]
+    var pairCodeCalls = 0
+    /// The last code made, the only one that works.
+    var openCode: String?
 
     func sessions() async throws -> Sessions { Fixtures.sessions }
     func page(thread: String, around: UInt64?, before: UInt32) async throws -> ThreadPage {

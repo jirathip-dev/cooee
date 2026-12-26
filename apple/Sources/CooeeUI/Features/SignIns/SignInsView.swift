@@ -4,7 +4,6 @@ import SwiftUI
 
 public struct SignInsView: View {
     @Environment(\.look) private var look
-    @Environment(\.horizontalSizeClass) private var width
     let model: SignInsModel
     @State private var leaving: SignInRow?
 
@@ -15,11 +14,9 @@ public struct SignInsView: View {
     public var body: some View {
         StillScroll {
             VStack(alignment: .leading, spacing: 7) {
-                if width != .compact {
-                    Text("Sign-ins").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
-                }
+                PageTitle("Sign-ins")
                 Text("These accounts live on your Mini.").ui(14, .regular, look).foregroundStyle(look.palette.mute)
-                if let problem = model.problem { SignInProblem(text: problem) }
+                if let problem = model.reading.problem { SignInProblem(text: problem) }
                 if !model.rows.isEmpty { list }
                 if let card = model.card { SignInCard(model: model, card: card).padding(.top, 6) }
             }
@@ -28,7 +25,6 @@ public struct SignInsView: View {
         }
         .background(Backdrop())
         #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
         #endif
         .task {

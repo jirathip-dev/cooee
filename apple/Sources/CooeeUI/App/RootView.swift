@@ -1,12 +1,12 @@
 // The app's root: Sessions -> Chat on iPhone (with Persona Panel as a full-height sheet);
 // Sessions -> Chat -> optional 360-pt Persona Panel column on iPad and Mac (`list · chat · panel`).
-// Also hosts Settings v2, and Pairing overlays.
+// Also hosts Settings, and Pairing overlays.
 import CooeeFFI
 import SwiftUI
 
 public struct RootView: View {
     @Environment(\.colorScheme) private var scheme
-    @AppStorage("cooee.appearance") private var appearance = ""
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @State private var wideInspector = false
     @Environment(\.horizontalSizeClass) private var width
     @Bindable var app: AppModel
@@ -21,7 +21,7 @@ public struct RootView: View {
         self.still = still
     }
 
-    private var preferred: ColorScheme? { AppAppearance(rawValue: appearance)?.scheme }
+    private var preferred: ColorScheme? { appearance.scheme }
     private var look: Look {
         Look(palette: .cooee(still ? scheme : preferred ?? scheme), still: still)
     }
@@ -41,7 +41,7 @@ public struct RootView: View {
             }
         }
         .environment(\.look, look)
-        .preferredColorScheme(still ? nil : preferred)
+        .appearance(still ? .system : appearance)
         .tint(look.palette.foreground)
         .sheet(item: $app.newChat, onDismiss: app.openPendingChat) { persona in
             NewChatSheet(app: app, persona: persona).environment(\.look, look)
@@ -56,13 +56,16 @@ public struct RootView: View {
             SettingsView(
                 app: app,
                 settings: app.settings,
+                wide: width != .compact,
                 initial: app.settingsSection,
-                onPairAnother: {
+                onConnect: {
                     openPairingAfterSettings = true
                     app.showSettings = false
                 }
             )
             .environment(\.look, look)
+            .presentationSizing(.page)
+            .presentationCompactAdaptation(.fullScreenCover)
         }
         .sheet(isPresented: $app.showPairing, onDismiss: app.clearPairingModel) {
             if let pairing = app.pairingModel {

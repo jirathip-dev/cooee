@@ -34,6 +34,22 @@ internal struct SettingsPage<Content: View>: View {
     }
 }
 
+/// A page's name, where no bar above it says it.
+internal struct PageTitle: View {
+    @Environment(\.look) private var look
+    @Environment(\.horizontalSizeClass) private var width
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        if width != .compact {
+            Text(title).ui(22, .bold, look).foregroundStyle(look.palette.foreground)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
 /// A grouped section with an optional uppercase/muted header and a look-appropriate card container.
 internal struct GroupCard<Content: View>: View {
     @Environment(\.look) private var look

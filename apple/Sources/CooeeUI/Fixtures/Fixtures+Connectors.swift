@@ -25,7 +25,11 @@ extension FixtureService: ConnectorService {
         }
     }
 
-    public func connectors() async throws -> ConnectorsData { store.with { $0.connectors } }
+    public func connectors() async throws -> ConnectorsData {
+        let (read, onTheirWay) = store.with { ($0.connectors, $0.connectorsOnTheirWay) }
+        try await onTheirWay?()
+        return read
+    }
 
     public func addConnector(catalogue: String) async throws -> String {
         try store.with { s in

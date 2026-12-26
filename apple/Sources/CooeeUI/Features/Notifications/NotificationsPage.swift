@@ -7,7 +7,7 @@ internal struct NotificationsPage: View {
 
     var body: some View {
         SettingsPage {
-            Text("Notifications").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
+            PageTitle("Notifications")
             GroupCard("Alerts") {
                 Toggle(
                     isOn: Binding(

@@ -7,11 +7,21 @@ import Observation
 public final class DevicesModel {
     public private(set) var rows: [DeviceInfo] = []
     public private(set) var pairAsks: [PairAskInfo] = []
-    public var pairCode: PairCodeInfo?
+    private(set) var reading = Reading()
+    /// The code shown to pair another device. It works once, for ten minutes.
+    public private(set) var pairCode: PairCodeInfo?
     public private(set) var passkeys: [PasskeyInfo] = []
     public private(set) var busy = false
     public private(set) var problem: String?
+    /// Why no code to pair with could be shown.
+    public private(set) var codeProblem: String?
+    /// Whether the owner waits for a code. Until it comes, no other can be asked for.
+    private(set) var awaitsCode = false
 
+    /// Counts the codes asked for or put away, so only the answer to the last of these shows.
+    @ObservationIgnored private var codeTurn = 0
+    /// The last request for a code, which may still run after the owner left the page.
+    @ObservationIgnored private var codeRequest: Task<Void, Never>?
     @ObservationIgnored private let service: DeviceService?
     @ObservationIgnored private let deviceKey: @Sendable (URL) throws -> DeviceKey
     @ObservationIgnored private let ownerConfirm: @Sendable (String) async -> Bool
@@ -26,19 +36,24 @@ public final class DevicesModel {
         self.ownerConfirm = ownerConfirm
     }
 
+    /// Whether there is a server to let another device in to.
+    var isPaired: Bool { service != nil }
+
     public func load() async {
         guard let service else { return }
+        let asked = reading.ask()
         do {
             async let d = service.devices()
             async let a = service.pairAsks()
             async let p = service.passkeys()
             let (dev, asks, keys) = try await (d, a, p)
+            guard reading.answered(asked) else { return }
             rows = dev
             pairAsks = asks
             passkeys = keys
             problem = nil
         } catch {
-            problem = error.localizedDescription
+            reading.failed(error, asked)
         }
     }
 
@@ -102,14 +117,37 @@ public final class DevicesModel {
         }
     }
 
+    /// Asks for a code to show, and takes the last one off the page: it stops working once the server makes another,
+    /// even if the answer never comes. The server keeps only the last code it made, so requests go out one at a time:
+    /// two at once could be served in either order, and the code shown could be the one that no longer works.
     public func openPairCode() async {
-        guard let service else { return }
-        do {
-            pairCode = try await service.openPairCode()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
+        guard let service, !awaitsCode else { return }
+        awaitsCode = true
+        (pairCode, codeProblem) = (nil, nil)
+        codeTurn += 1
+        let (mine, before) = (codeTurn, codeRequest)
+        let request = Task {
+            await before?.value
+            guard mine == codeTurn else { return }
+            let answer: Result<PairCodeInfo, Error>
+            do { answer = .success(try await service.openPairCode()) } catch { answer = .failure(error) }
+            guard mine == codeTurn else { return }
+            awaitsCode = false
+            switch answer {
+            case .success(let code): pairCode = code
+            case .failure(let error): codeProblem = error.localizedDescription
+            }
         }
+        codeRequest = request
+        await request.value
+    }
+
+    /// Takes the code off the page, for good: by the next visit it may be used or too old.
+    func closePairCode() {
+        codeTurn += 1
+        awaitsCode = false
+        pairCode = nil
+        codeProblem = nil
     }
 
     public func registerThisPasskey() async {

@@ -6,24 +6,28 @@ import Observation
 @MainActor @Observable
 public final class ConnectorsStore {
     private(set) var data = ConnectorsData(catalogue: [], connectors: [])
+    private(set) var reading = Reading()
     @ObservationIgnored private var bots: [String: BotPicks] = [:]
-    @ObservationIgnored private var news = News()
-    @ObservationIgnored private var asked = 0
 
     public init() {}
 
+    private var asked: Int { reading.asked }
+
     /// Call it before asking the server, and hand the number in with the answer.
-    func ask() -> Int {
-        asked += 1
-        return asked
+    func ask() -> Int { reading.ask() }
+
+    /// Whether `data` was still news, and is shown now.
+    @discardableResult
+    func keep(_ data: ConnectorsData, asked: Int) -> Bool {
+        guard reading.answered(asked) else { return false }
+        self.data = data
+        return true
     }
 
-    func keep(_ data: ConnectorsData, asked: Int) {
-        if news.takes(asked) { self.data = data }
-    }
+    func failed(_ error: Error, asked: Int) { reading.failed(error, asked) }
 
     /// The connectors changed on the server: an answer asked for before now is old.
-    func changed() { news.passed(asked) }
+    func changed() { reading.changed() }
 
     func bot(_ id: String) -> BotPicks {
         if let known = bots[id] { return known }
@@ -86,19 +90,6 @@ final class BotPicks {
     func refused(_ why: String) {
         now = saved
         problem = (last, why)
-    }
-}
-
-/// Which answers are still news: not one asked for before the last change, or before an answer already shown.
-private struct News {
-    private var seen = 0
-
-    mutating func passed(_ asked: Int) { seen = max(seen, asked) }
-
-    mutating func takes(_ asked: Int) -> Bool {
-        guard asked > seen else { return false }
-        seen = asked
-        return true
     }
 }
 

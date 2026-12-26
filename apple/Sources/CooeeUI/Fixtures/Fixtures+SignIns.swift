@@ -27,6 +27,7 @@ extension FixtureService: SignInService {
             s.login = nil
             if let at = s.signins.firstIndex(where: { $0.provider == provider && $0.account == open?.account }) {
                 s.signins[at].state = .ready
+                s.signins[at].needsSignIn = false
                 s.signins[at].about = "Signed in"
                 s.signins[at].canSignOut = true
             }
@@ -39,6 +40,7 @@ extension FixtureService: SignInService {
         store.with { s in
             if let at = s.signins.firstIndex(where: { $0.provider == provider && $0.account == account }) {
                 s.signins[at].state = .signedOut
+                s.signins[at].needsSignIn = provider == "claude"
                 s.signins[at].about = "Signed out"
             }
         }
@@ -65,14 +67,14 @@ extension Fixtures {
         [
             SignInRow(
                 id: "claude/work", provider: "claude", account: "work", name: "Claude",
-                about: "Signed in · work account · 15% of this week used", state: .ready, canSignOut: true,
+                about: "Signed in · work account · 15% of this week used", state: .ready, needsSignIn: false, canSignOut: true,
                 signOutSays: "Chief and Planner use this account and can’t work until you sign in again."),
             SignInRow(
                 id: "codex/default", provider: "codex", account: "default", name: "ChatGPT",
-                about: "Not signed in", state: .signedOut, canSignOut: true, signOutSays: "No bot needs this account."),
+                about: "Not signed in", state: .signedOut, needsSignIn: false, canSignOut: true, signOutSays: "No bot needs this account."),
             SignInRow(
                 id: "gemini/work", provider: "gemini", account: "work", name: "Gemini",
-                about: "Signed in · work account", state: .ready, canSignOut: true,
+                about: "Signed in · work account", state: .ready, needsSignIn: false, canSignOut: true,
                 signOutSays: "No bot needs this account."),
         ]
     }

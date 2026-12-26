@@ -247,24 +247,32 @@ private func waiting() -> FlowAnswer { .success(ConnectorFlowInfo(state: "waitin
     #expect(panel.connectors.problem == nil && saved(service)?.map(\.server) == ["github"])
 }
 
-/// Loads `panel` again, but its answer arrives only after `during`, which starts once the server has read it.
-@MainActor private func loadLate(
-    _ panel: PersonaPanelModel, _ service: FixtureService, during: () async throws -> Void
+/// Makes `call`, but its answer arrives only after `during`, which starts once the server has read it. `hook` sets what the
+/// server does in between.
+@MainActor func answerLate(
+    _ call: @escaping @MainActor () async -> Void, hook: ((@Sendable () async -> Void)?) -> Void,
+    during: () async throws -> Void
 ) async rethrows {
     let (read, arrive) = (AsyncStream.makeStream(of: Void.self), AsyncStream.makeStream(of: Void.self))
-    service.store.with {
-        $0.panelOnItsWay = {
-            read.continuation.finish()
-            for await _ in arrive.stream {}
-        }
+    hook {
+        read.continuation.finish()
+        for await _ in arrive.stream {}
     }
-    let load = Task { await panel.load() }
+    let asked = Task { await call() }
     for await _ in read.stream {}
-    service.store.with { $0.panelOnItsWay = nil }
+    hook(nil)
     defer { arrive.continuation.finish() }
     try await during()
     arrive.continuation.finish()
-    await load.value
+    await asked.value
+}
+
+/// Loads `panel` again, and does `during` while the answer is on its way.
+@MainActor private func loadLate(
+    _ panel: PersonaPanelModel, _ service: FixtureService, during: () async throws -> Void
+) async rethrows {
+    try await answerLate(
+        { await panel.load() }, hook: { hook in service.store.with { $0.panelOnItsWay = hook } }, during: during)
 }
 
 @MainActor @Test func aLatePanelAnswerDoesNotGiveBackWhatWasTurnedOff() async {

@@ -12,7 +12,9 @@ public final class SettingsModel {
     }
 
     /// Whether something in Settings waits on the owner.
-    public var needsAttention: Bool { connectors.needsSignInCount > 0 || !devices.pairAsks.isEmpty }
+    public var needsAttention: Bool {
+        signIns.needsSignInCount > 0 || connectors.needsSignInCount > 0 || !devices.pairAsks.isEmpty
+    }
 
     public func loadAll() async {
         async let accounts: Void = signIns.load()

@@ -10,25 +10,11 @@ protocol SearchService: AnyObject, Sendable {
 
 extension CooeeClient: SearchService {}
 
-struct SearchPull {
-    private var triggered = false
-
-    mutating func update(offset: CGFloat, visible: Bool, empty: Bool, dragging: Bool) -> Bool? {
-        guard dragging else { triggered = false; return nil }
-        guard !triggered else { return nil }
-        if !visible && offset < -28 { triggered = true; return true }
-        if visible && empty && offset > 18 { triggered = true; return false }
-        return nil
-    }
-}
-
 @MainActor @Observable
 final class HomeSearch {
     enum Phase: Equatable { case idle, finding, results, offline, failed, shorter }
     private(set) var visible = false
     private(set) var focusRequest = 0
-    /// The field opens with the keyboard: from its button, not from a pull.
-    private(set) var typesFirst = false
     private(set) var scope: String?
     private(set) var query = ""
     private(set) var phase = Phase.idle
@@ -42,13 +28,13 @@ final class HomeSearch {
 
     var words: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    func reveal(in thread: String? = nil, focus: Bool = false) {
-        typesFirst = focus
+    /// Shows the field with the keyboard, to look in every chat or only in `thread`.
+    func reveal(in thread: String? = nil) {
         if scope != thread || visit != nil { reset("") }
         scope = thread
         visible = true
         visit = nil
-        if focus { focusRequest &+= 1 }
+        focusRequest &+= 1
     }
 
     func edit(_ text: String) {
@@ -76,6 +62,11 @@ final class HomeSearch {
         scope = nil
         visit = nil
         reset("")
+    }
+
+    /// Puts an empty field away once a finger scrolls the chats up past it.
+    func scrolled(to offset: CGFloat, dragging: Bool) {
+        if visible, words.isEmpty, dragging, offset > 18 { dismiss() }
     }
 
     func disconnect() {

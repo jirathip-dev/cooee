@@ -1,31 +1,24 @@
 import SwiftUI
 
-/// Settings › Look: light or dark, and the app icon.
+/// Settings › Look and sound: the system's look, light or dark, and the app icon.
 internal struct LookPage: View {
     @Environment(\.look) private var look
-    @AppStorage("cooee.appearance") private var appearance = ""
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     let icon: AppIconModel
 
     var body: some View {
         SettingsPage {
-            Text("Look").ui(22, .bold, look).foregroundStyle(look.palette.foreground)
-            GroupCard("Theme") {
-                ForEach(AppAppearance.allCases, id: \.rawValue) { choice in
-                    if choice == .dark { Hairline() }
-                    Button { appearance = choice.rawValue } label: {
-                        HStack {
-                            Label(choice == .dark ? "Dark" : "Light", systemImage: choice == .dark ? "moon" : "sun.max")
-                            Spacer()
-                            if (choice == .dark) == look.palette.dark { Image(systemName: "checkmark") }
-                        }
-                        .ui(15, .medium, look).foregroundStyle(look.palette.foreground)
-                        .padding(14).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits((choice == .dark) == look.palette.dark ? .isSelected : [])
-                }
+            PageTitle("Look and sound")
+            HStack {
+                Text("Look").ui(15, .medium, look).foregroundStyle(look.palette.foreground)
+                Spacer()
+                choices
             }
-            GroupCard("App Icon") {
+            .padding(.horizontal, 13).padding(.vertical, 10)
+            .frame(minHeight: 48)
+            .background(look.palette.card, in: .rect(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("App icon").ui(13, .semibold, look).foregroundStyle(look.palette.mute).padding(.horizontal, 4)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
                     ForEach(AppIconChoice.allCases) { choice in
                         let active = icon.choice == choice
@@ -49,7 +42,33 @@ internal struct LookPage: View {
                     }
                 }
                 .padding(12)
+                .background(look.palette.card, in: .rect(cornerRadius: 16))
             }
         }
+    }
+
+    private var choices: some View {
+        HStack(spacing: 0) {
+            ForEach(AppAppearance.allCases, id: \.self) { choice in
+                let on = appearance == choice
+                Button { appearance = choice } label: {
+                    Text(choice.title).ui(13, .medium, look).lineLimit(1).fixedSize()
+                        .foregroundStyle(on ? look.palette.foreground : look.palette.mute)
+                        .padding(.horizontal, 12).frame(minHeight: 28)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 8).fill(look.palette.background)
+                                    .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
+                            }
+                        }
+                        .padding(.vertical, 6).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 2)
+        .background { RoundedRectangle(cornerRadius: 10).fill(look.palette.raised).padding(.vertical, 4) }
+        .padding(.vertical, -4)
     }
 }

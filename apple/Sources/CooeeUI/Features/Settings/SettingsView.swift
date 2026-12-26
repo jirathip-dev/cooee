@@ -1,72 +1,66 @@
-// Settings v2 (`docs/design`): Avatar menu root on iPhone (`NavigationStack`), sidebar + active page on
-// Mac/iPad. Sections: Look (+ App Icon picker), Notifications, Sign-ins, Devices, and Connectors (with amber
-// `N needs sign-in`).
+// Settings (`docs/design`): one short list. A row opens its page on iPhone; on iPad the page is next to the list.
 import CooeeFFI
 import SwiftUI
 
 public struct SettingsView: View {
     @Environment(\.look) private var look
-    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dismiss) private var dismiss
-    @State private var refreshing = false
     @Bindable var app: AppModel
     let settings: SettingsModel
-    var onPairAnother: (() -> Void)?
-
-    @State private var selected: SettingsSection
-    @State private var path: [SettingsSection]
+    /// Whether the page goes next to the list. The window says so: a sheet on iPad always calls itself narrow.
+    let wide: Bool
+    /// Closes Settings and opens the screen that connects this device to another Mac.
+    let onConnect: () -> Void
+    /// The open page; none is the list alone.
+    @State private var page: SettingsSection?
 
     public init(
-        app: AppModel,
-        settings: SettingsModel,
-        initial: SettingsSection = .look,
-        onPairAnother: (() -> Void)? = nil
+        app: AppModel, settings: SettingsModel, wide: Bool, initial: SettingsSection? = nil,
+        onConnect: @escaping () -> Void = {}
     ) {
         self.app = app
         self.settings = settings
-        self.onPairAnother = onPairAnother
-        _selected = State(initialValue: initial)
-        _path = State(initialValue: initial == .look ? [] : [initial])
+        self.wide = wide
+        self.onConnect = onConnect
+        _page = State(initialValue: initial)
     }
 
     public var body: some View {
         Group {
-            if width == .compact {
-                compactRoot
-            } else {
-                wideRoot
-            }
+            if wide { wideRoot } else { compactRoot }
         }
+        .environment(\.horizontalSizeClass, wide ? .regular : .compact)
         .background(Backdrop())
-        .task { await settings.loadAll() }
-        .onChange(of: app.settingsSection) { _, next in
-            selected = next
-            path = next == .look ? [] : [next]
-        }
+        .task { await app.loadSettings() }
+        .onChange(of: app.settingsSection) { _, next in page = next }
         .onDisappear { settings.stopPolling() }
     }
 
     private var compactRoot: some View {
-        NavigationStack(path: $path) {
-            SettingsPage {
-                HStack {
-                    Text("Settings").ui(24, .bold, look).foregroundStyle(look.palette.foreground)
-                    Spacer()
-                    ActionPill(title: "Done") { dismiss() }
-                }
-                menuList { section in
-                    path.append(section)
+        NavigationStack(path: Binding(get: { page.map { [$0] } ?? [] }, set: { page = $0.last })) {
+            StillScroll {
+                SettingsList(settings: settings, push: app.push) { page = $0 }
+                    .padding(.horizontal, 16).padding(.vertical, 18)
+            }
+            .background(Backdrop())
+            .navigationTitle("Settings")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back", systemImage: "chevron.backward") { dismiss() }.labelStyle(.iconOnly)
                 }
             }
             .navigationDestination(for: SettingsSection.self) { section in
                 detailView(section)
                     .navigationTitle(section.title)
+                    .toolbarTitleDisplayMode(.inline)
             }
         }
     }
 
     private var wideRoot: some View {
-        VStack(spacing: 0) {
+        let shown = page ?? .signins
+        return VStack(spacing: 0) {
             HStack {
                 Text("Settings").ui(18, .semibold, look).foregroundStyle(look.palette.foreground)
                 Spacer()
@@ -76,131 +70,23 @@ public struct SettingsView: View {
             .padding(.vertical, 12)
             Hairline(inset: 0)
             HStack(spacing: 0) {
-                sidebar.frame(width: 244)
+                StillScroll {
+                    SettingsList(settings: settings, push: app.push, beside: shown) { page = $0 }.padding(10)
+                }
+                .frame(width: 284)
                 Rectangle().fill(look.palette.edge).frame(width: 1)
-                detailView(selected).frame(maxWidth: .infinity, maxHeight: .infinity)
+                detailView(shown).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
-    }
-
-    private var sidebar: some View {
-        StillScroll {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(SettingsSection.allCases) { section in
-                    sidebarRow(section)
-                }
-                refreshControl
-            }
-            .padding(12)
-        }
-    }
-
-    private func sidebarRow(_ section: SettingsSection) -> some View {
-        let active = selected == section
-        let badge = sectionBadge(section, compact: true)
-        return Button {
-            selected = section
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(active ? look.palette.lead : look.palette.mute)
-                    .frame(width: 20)
-                Text(section.title)
-                    .ui(14, active ? .semibold : .regular, look)
-                    .lineLimit(1)
-                    .foregroundStyle(active ? look.palette.foreground : look.palette.mute)
-                Spacer(minLength: 4)
-                if let badge { BadgePill(text: badge.text, tone: badge.tone) }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(
-                active ? look.palette.lead.opacity(look.palette.dark ? 0.2 : 0.12) : .clear,
-                in: RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func menuList(select: @escaping (SettingsSection) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            GroupCard("Appearance") {
-                menuButton(.look, subtitle: look.palette.dark ? "Dark" : "Light", select: select)
-                Hairline()
-                menuButton(.notifications, subtitle: app.push.enabled ? "On" : "Off", select: select)
-            }
-            GroupCard("Your Mac") {
-                menuButton(.signins, subtitle: "\(settings.signIns.rows.count) accounts", select: select)
-                Hairline()
-                menuButton(.devices, subtitle: "\(settings.devices.rows.count) paired", select: select)
-                Hairline()
-                menuButton(.connectors, subtitle: "\(settings.connectors.data.connectors.count) connected", select: select)
-            }
-            GroupCard {
-                refreshControl
-                if app.isPaired { Hairline() }
-                Button {
-                    if let onPairAnother {
-                        onPairAnother()
-                    } else {
-                        dismiss()
-                        app.showPairing = true
-                    }
-                } label: {
-                    SettingRow(symbol: "qrcode", title: "Pair another device", subtitle: "Connect to a Mac with QR or code")
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func menuButton(_ section: SettingsSection, subtitle: String, select: @escaping (SettingsSection) -> Void) -> some View {
-        Button { select(section) } label: {
-            SettingRow(symbol: section.symbol, title: section.title, subtitle: subtitle, badge: sectionBadge(section))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func sectionBadge(_ section: SettingsSection, compact: Bool = false) -> (text: String, tone: Color)? {
-        switch section {
-        case .connectors where settings.connectors.needsSignInCount > 0:
-            let label = compact ? "\(settings.connectors.needsSignInCount) sign-in" : "\(settings.connectors.needsSignInCount) needs sign-in"
-            return (label, look.palette.amber)
-        case .devices where settings.devices.pairAsks.count > 0:
-            return ("\(settings.devices.pairAsks.count) pending", look.palette.amber)
-        default:
-            return nil
         }
     }
 
     @ViewBuilder private func detailView(_ section: SettingsSection) -> some View {
         switch section {
-        case .look: LookPage(icon: app.icon)
-        case .notifications: NotificationsPage(push: app.push)
         case .signins: SignInsView(model: settings.signIns)
-        case .devices: DevicesView(model: settings.devices) { app.unpair(); dismiss() }
         case .connectors: ConnectorsView(model: settings.connectors)
-        }
-    }
-
-    @ViewBuilder private var refreshControl: some View {
-        if app.isPaired {
-            Button {
-                refreshing = true
-                Task {
-                    await app.refresh()
-                    refreshing = false
-                }
-            } label: {
-                Label(refreshing ? "Refreshing…" : "Refresh chats", systemImage: "arrow.clockwise")
-                    .ui(15, .medium, look).foregroundStyle(look.palette.foreground)
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .disabled(refreshing)
-            if let problem = app.problem {
-                Text(problem).font(.footnote).foregroundStyle(look.palette.red).padding(.horizontal, 14)
-            }
+        case .notifications: NotificationsPage(push: app.push)
+        case .devices: DevicesView(model: settings.devices, onUnpairSelf: { app.unpair(); dismiss() }, onConnect: onConnect)
+        case .look: LookPage(icon: app.icon)
         }
     }
 }

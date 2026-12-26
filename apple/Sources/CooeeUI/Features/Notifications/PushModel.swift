@@ -8,14 +8,16 @@ public final class PushModel {
     public var enabled = true
     public private(set) var endpoints: [String] = []
     public var status: String?
+    private(set) var reading = Reading()
+    /// Whether the owner turned notifications off here.
+    private(set) var turnedOff = false
+    private(set) var service: PushService?
 
     @ObservationIgnored private var apnsToken: String?
     @ObservationIgnored private var activityToken: String?
-    @ObservationIgnored internal private(set) var service: PushService?
     @ObservationIgnored private var moving: Task<Void, Never>?
     @ObservationIgnored private var catchingUp: Task<Void, Never>?
     @ObservationIgnored private var left: [LeftServer] = []
-    @ObservationIgnored private var turnedOff = false
     @ObservationIgnored private var alertsUnsent = false
     @ObservationIgnored private var startUnsent = false
     @ObservationIgnored private var update: (activity: String, token: String, unsent: Bool)?
@@ -38,6 +40,7 @@ public final class PushModel {
         if let service, service !== next { left.append(LeftServer(service: service, settling: before)) }
         service = next
         endpoints = []
+        reading = Reading()
         (alertsUnsent, startUnsent, update) = (false, false, nil)
         endedActivities.formUnion(onMoved?() ?? [])
         moving = Task {
@@ -98,12 +101,11 @@ public final class PushModel {
         guard let service else { return }
         do {
             let said = try await service.registerApns(token: token, env: env)
-            let registered = try? await service.pushEndpoints()
+            await reread(service, otherwise: [token])
             guard self.service === service else { return }
             alertsUnsent = false
             if turnedOff { return await unregister(env: env) }
             status = said
-            endpoints = registered ?? endpoints
             enabled = true
             onEnabledChange?(true)
         } catch {
@@ -122,12 +124,11 @@ public final class PushModel {
         guard let token = apnsToken else { return alertsUnsent = true }
         do {
             let said = try await service.unregisterApns(token: token, env: env)
-            let registered = try? await service.pushEndpoints()
+            await reread(service, otherwise: [])
             guard self.service === service else { return }
             alertsUnsent = !turnedOff
             if alertsUnsent { return }
             status = said
-            endpoints = registered ?? []
         } catch {
             guard self.service === service else { return }
             status = error.localizedDescription
@@ -159,10 +160,24 @@ public final class PushModel {
     public func refresh() async {
         await moving?.value
         guard let service else { return }
-        if let registered = try? await service.pushEndpoints(), self.service === service {
+        let asked = reading.ask()
+        do {
+            let registered = try await service.pushEndpoints()
+            guard self.service === service, reading.answered(asked) else { return }
             endpoints = registered
             if !alertsUnsent, !turnedOff { enabled = !registered.isEmpty }
+        } catch {
+            if self.service === service { reading.failed(error, asked) }
         }
+    }
+
+    /// Reads the endpoints after `service` took a change to them. When it can't say, they are `changed`.
+    private func reread(_ service: PushService, otherwise changed: [String]) async {
+        guard self.service === service else { return }
+        reading.changed()
+        let asked = reading.ask()
+        let registered = try? await service.pushEndpoints()
+        if self.service === service, reading.answered(asked) { endpoints = registered ?? changed }
     }
 
     /// Sends a test push alert to this device (`POST /push/test`).

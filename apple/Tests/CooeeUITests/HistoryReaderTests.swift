@@ -41,7 +41,7 @@ private func shown(_ lines: [HistoryLine]) -> [ChatRow] {
 
 @MainActor @Test func theDemoChatsCanBeSearched() async throws {
     let search = HomeSearch()
-    search.reveal(focus: true)
+    search.reveal()
     search.edit("ferry")
     await search.find(using: FixtureService(), offline: false, delay: .zero)
     #expect(search.phase == .results)
@@ -53,7 +53,7 @@ private func shown(_ lines: [HistoryLine]) -> [ChatRow] {
 
 @MainActor @Test func fastTypingSearchesForTheLastWord() async {
     let app = AppModel(service: FixtureService())
-    app.search.reveal(focus: true)
+    app.search.reveal()
     for text in ["f", "fe", "fer", "ferr", "ferry"] { app.search.edit(text) }
     await app.search.running?.value
     #expect(app.search.phase == .results)

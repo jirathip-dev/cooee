@@ -29,7 +29,7 @@ public final class SignInsModel {
     }
 
     public private(set) var rows: [SignInRow] = []
-    public private(set) var problem: String?
+    private(set) var reading = Reading()
     private(set) var card: Card?
     /// What the owner typed or pasted. It stays when it can't be sent.
     var answer = ""
@@ -49,6 +49,10 @@ public final class SignInsModel {
         self.pause = pause
     }
 
+    /// How many accounts a bot can't work without until the owner signs in.
+    var needsSignInCount: Int { rows.count { $0.needsSignIn } }
+    var signedInCount: Int { rows.count { $0.state == .ready || $0.state == .limited } }
+
     public func stopPolling() {
         poll?.cancel()
         poll = nil
@@ -57,11 +61,12 @@ public final class SignInsModel {
     /// Loads the accounts, and goes on following a sign-in that Settings was closed on.
     public func load() async {
         guard let service else { return }
+        let asked = reading.ask()
         do {
-            rows = try await service.signins()
-            problem = nil
+            let read = try await service.signins()
+            if reading.answered(asked) { rows = read }
         } catch {
-            problem = error.localizedDescription
+            reading.failed(error, asked)
         }
         if let card, !card.over, poll == nil { follow() }
     }
@@ -70,7 +75,9 @@ public final class SignInsModel {
     func check(after pause: Duration = .seconds(5)) async {
         guard let service, (try? await service.checkLogins()) != nil else { return }
         try? await Task.sleep(for: pause)
-        if !Task.isCancelled, let read = try? await service.signins() { rows = read }
+        guard !Task.isCancelled else { return }
+        let asked = reading.ask()
+        if let read = try? await service.signins(), reading.answered(asked) { rows = read }
     }
 
     /// Signs in to `account` of `provider`, or to a new account without one.
@@ -111,6 +118,7 @@ public final class SignInsModel {
         kept = nil
         do {
             try await service.loginSignout(provider: row.provider, account: row.account)
+            reading.changed()
             await load()
         } catch {
             kept = (row.id, error.localizedDescription)
@@ -172,6 +180,7 @@ public final class SignInsModel {
             card?.screen = screen
             if screen.step == .done || screen.step == .none {
                 close()
+                reading.changed()
                 await load()
             }
             return card?.over == false

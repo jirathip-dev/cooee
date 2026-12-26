@@ -62,7 +62,6 @@ import Testing
 }
 
 @Test @MainActor func fallbackSheetsCoverEveryPaintInBothAppearances() throws {
-    #expect(AppAppearance.allCases.map(\.rawValue) == ["light", "dark"])
     for night in [true, false] {
         var indices = Set<UInt8>()
         for species in [BirdSpecies.galah, .cockatoo, .budgie, .wren, .kookaburra] {

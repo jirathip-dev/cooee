@@ -16,7 +16,9 @@ const SIGNINS: &str = r#"[
   {"id":"claude/work","title":"claude · a@b.example","state":"ready","bots":["Chief","Writer"],"can_sign_out":true,
    "account":{"provider":"claude","name":"work","who":"a@b.example","usage":{"windows":[
      {"id":"5h","used_pct":34,"resets_at":null},{"id":"7d","used_pct":15,"resets_at":null}],"read_at":1700000000}}},
-  {"id":"codex/default","title":"codex · main login","state":"signed-out","account":{"provider":"codex","name":"default"}}]"#;
+  {"id":"codex/default","title":"codex · main login","state":"signed-out","account":{"provider":"codex","name":"default"}},
+  {"id":"codex/work","title":"codex · work","state":"signed-out","bots":["Planner"],"account":{"provider":"codex","name":"work"}},
+  {"id":"gemini/work","title":"gemini · work","state":"drifted","bots":["Chief"],"account":{"provider":"gemini","name":"work"}}]"#;
 
 fn answer(body: Vec<u8>) -> Response {
     ([(header::CONTENT_TYPE, codec::CONTENT_TYPE)], body).into_response()
@@ -97,6 +99,24 @@ async fn a_row_says_the_provider_the_account_the_week_and_who_uses_it() {
     assert_eq!(
         rows[0].sign_out_says,
         "Chief and Writer use this account and can’t work until you sign in again."
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_signed_out_account_that_a_bot_uses_needs_a_sign_in() {
+    let rows = client(&fake().await, Some("tok")).signins().await.unwrap();
+    let needs: Vec<_> = rows
+        .iter()
+        .map(|r| (r.id.as_str(), r.needs_sign_in))
+        .collect();
+    assert_eq!(
+        needs,
+        [
+            ("claude/work", false),
+            ("codex/default", false),
+            ("codex/work", true),
+            ("gemini/work", true)
+        ]
     );
 }
 

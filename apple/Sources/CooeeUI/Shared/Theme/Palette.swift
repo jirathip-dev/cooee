@@ -49,12 +49,6 @@ extension Color {
     }
 }
 
-/// The system provides the initial appearance. Only an explicit choice overrides it.
-enum AppAppearance: String, CaseIterable {
-    case light, dark
-    var scheme: ColorScheme { self == .dark ? .dark : .light }
-}
-
 /// What every view draws with: the palette, and `still` for a render where Liquid Glass can't draw.
 public struct Look: Sendable {
     public var palette: Palette

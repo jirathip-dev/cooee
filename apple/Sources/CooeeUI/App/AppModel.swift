@@ -23,7 +23,8 @@ public final class AppModel {
 
     // Wave 7 navigation & overlays
     public var showSettings = false
-    public var settingsSection: SettingsSection = .look
+    /// The page Settings opens on; none is its list.
+    public var settingsSection: SettingsSection?
     public var showPairing = false {
         didSet {
             if showPairing, !oldValue {
@@ -136,7 +137,7 @@ public final class AppModel {
         forgetGlance()
     }
 
-    public func openSettings(_ section: SettingsSection = .look) {
+    public func openSettings(_ section: SettingsSection? = nil) {
         settingsSection = section
         showSettings = true
     }
@@ -189,6 +190,13 @@ public final class AppModel {
             self.unpair()
         }
         return model
+    }
+
+    /// Reads what the rows of Settings say. Settings asks for it when it opens.
+    func loadSettings() async {
+        async let pages: Void = settings.loadAll()
+        async let alerts: Void = push.refresh()
+        _ = await (pages, alerts)
     }
 
     /// Loads Sessions and Settings, then reloads Sessions whenever the home stream reports a change.

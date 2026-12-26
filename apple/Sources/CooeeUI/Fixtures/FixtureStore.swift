@@ -20,6 +20,8 @@ internal final class FixtureStore: @unchecked Sendable {
     var connectors: ConnectorsData = Fixtures.sampleConnectors()
     /// Keeps a panel answer on its way, after the server has read it.
     var panelOnItsWay: (@Sendable () async -> Void)?
+    /// The same for the connectors. It may also lose the answer.
+    var connectorsOnTheirWay: (@Sendable () async throws -> Void)?
     var connectorSignIn: String?
     var connectorRefusal: String?
     var flowAnswers: [FlowAnswer] = []

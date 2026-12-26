@@ -33,6 +33,8 @@ pub struct SignInRow {
     /// `Signed in · work account · 15% of this week used`.
     pub about: String,
     pub state: AccountState,
+    /// Whether a bot can't work until the owner signs in to it.
+    pub needs_sign_in: bool,
     pub can_sign_out: bool,
     /// What the question before a sign-out says: the bots that use the account.
     pub sign_out_says: String,
@@ -41,11 +43,13 @@ pub struct SignInRow {
 impl From<SignIn> for SignInRow {
     fn from(s: SignIn) -> Self {
         let (provider, account) = (s.account.provider.clone(), s.account.name.clone());
+        let out = matches!(s.state, AccountSignIn::SignedOut | AccountSignIn::Drifted);
         Self {
             id: s.id,
             name: label(&provider),
             about: about(&s.account, s.state),
             state: s.state.into(),
+            needs_sign_in: out && !s.bots.is_empty(),
             can_sign_out: s.can_sign_out,
             sign_out_says: sign_out_says(&provider, &account, &s.bots),
             provider,

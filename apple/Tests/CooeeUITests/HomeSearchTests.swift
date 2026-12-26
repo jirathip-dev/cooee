@@ -33,25 +33,28 @@ private actor DelayedLookup: SearchService {
     func messageContext(thread: String, item: UInt64) async throws -> [HistoryLine] { [] }
 }
 
-@Test func searchPullRequiresAPersonAndOneDirectionPerGesture() {
-    var pull = SearchPull()
-    let rubberBand = pull.update(offset: -33, visible: false, empty: true, dragging: false)
-    let slight = pull.update(offset: -8, visible: false, empty: true, dragging: true)
-    let reveal = pull.update(offset: -30, visible: false, empty: true, dragging: true)
-    let bounce = pull.update(offset: 80, visible: true, empty: true, dragging: true)
-    #expect(rubberBand == nil && slight == nil)
-    #expect(reveal == true && bounce == nil)
-    _ = pull.update(offset: 0, visible: true, empty: true, dragging: false)
-    let results = pull.update(offset: 60, visible: true, empty: false, dragging: true)
-    let hide = pull.update(offset: 60, visible: true, empty: true, dragging: true)
-    #expect(results == nil && hide == false)
+@Test @MainActor func onlyAFingerScrollingUpPutsAnEmptySearchFieldAway() {
+    let state = HomeSearch()
+    state.scrolled(to: -80, dragging: true)
+    #expect(!state.visible, "a pull down refreshes and never opens search")
+    state.reveal()
+    for (offset, dragging) in [(CGFloat(-80), true), (10, true), (60, false)] {
+        state.scrolled(to: offset, dragging: dragging)
+        #expect(state.visible)
+    }
+    state.edit("ferry")
+    state.scrolled(to: 60, dragging: true)
+    #expect(state.visible)
+    state.edit("")
+    state.scrolled(to: 60, dragging: true)
+    #expect(!state.visible)
 }
 
 @Test @MainActor func lateSearchAndDisconnectCannotReplaceTheCurrentResults() async throws {
     let state = HomeSearch()
     let service = DelayedLookup()
     state.reveal()
-    #expect(state.focusRequest == 0)
+    #expect(state.focusRequest == 1)
     state.edit("first")
     let first = Task { await state.find(using: service, offline: false, delay: .zero) }
     await service.started("first")
@@ -82,7 +85,7 @@ private actor DelayedLookup: SearchService {
 @Test @MainActor func scopedLookupErrorsAreRetryableAndNeverShowPriorSnippets() async {
     let state = HomeSearch()
     let service = DelayedLookup()
-    state.reveal(in: "trip", focus: true)
+    state.reveal(in: "trip")
     #expect(state.focusRequest == 1 && state.scope == "trip")
     state.edit("    ")
     await state.find(using: nil, offline: false, delay: .zero)
