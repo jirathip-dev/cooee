@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::{fs::File, io, path::Path};
 
 use serde_json::Value;
 
@@ -93,6 +93,7 @@ fn raise(
         tool.run(&["system", "start", "--enable-kernel-install"], b"")?;
     }
     place.open().map_err(|e| e.to_string())?;
+    let _alone = alone(place, say).map_err(|e| e.to_string())?;
     let is = state(tool, place)?;
     if !matches!(is, State::Running | State::Stopped) {
         prepare(tool, place, say)?;
@@ -111,6 +112,15 @@ fn raise(
         }
     }
     let_in(tool, place, &program)
+}
+
+fn alone(place: &Place, say: &mut dyn FnMut(&str)) -> io::Result<File> {
+    let lock = place.making()?;
+    if lock.try_lock().is_err() {
+        say("waiting: the Cooee server is already setting it up");
+        lock.lock()?;
+    }
+    Ok(lock)
 }
 
 /// Turns the computer off and stops it, or says why it may still run; its files stay.

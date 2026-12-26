@@ -121,6 +121,13 @@ fn a_bot_starts_on_its_computer_with_cooees_tools_and_only_while_that_is_on() {
         said.starts_with(&format!("{} ", there.id)),
         "no address of this Mac"
     );
+    let browser = &run["mcp_servers"][1];
+    assert_eq!(
+        browser["name"], "Browser",
+        "no server the owner adds has a capital"
+    );
+    assert_eq!(browser["command"], "/usr/local/bin/cooee-browser");
+    assert_eq!(browser["args"], json!(["scout"]), "its own window");
 
     "done".clone_into(&mut lock(&hub.live(&there.id).unwrap()).chat.turn.state);
     let codex = hub.switch(&there.id, "codex-acp", &Recipe::default());

@@ -1,0 +1,9 @@
+{
+  "BackgroundModeEnabled": false,
+  "BrowserSignin": 0,
+  "DefaultNotificationsSetting": 2,
+  "DownloadDirectory": "/home/bot/Downloads",
+  "PasswordManagerEnabled": false,
+  "PromptForDownloadLocation": false,
+  "TranslateEnabled": false
+}

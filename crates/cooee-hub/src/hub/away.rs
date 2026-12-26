@@ -16,6 +16,8 @@ use super::{Hub, HubError, Recipe, Seed, lock, refused};
 const HOME: &str = "/home/bot";
 const AGENTS: [&str; 1] = ["claude-acp"];
 const TOOLS: &str = "/usr/local/bin/cooee-tools";
+const BROWSER: &str = "/usr/local/bin/cooee-browser";
+pub(super) const SCREEN: &str = "Browser";
 const OFF: &str = "The bots' computer is off or still starting. Try again in a minute, or turn it on with `cooee computer up` on the Mac.";
 const PART: usize = 4 << 20;
 
@@ -57,6 +59,10 @@ pub(super) fn key_ended(items: &[Item]) -> bool {
 pub(super) fn tools(server: &str, chat: &str, token: &str) -> Value {
     let var = json!([{ "name": cooee_core::mcp::VAR, "value": format!("{chat} {token}") }]);
     json!({ "name": server, "command": TOOLS, "args": [server], "env": var })
+}
+
+pub(super) fn browser(bot: &str) -> Value {
+    json!({ "name": SCREEN, "command": BROWSER, "args": [bot], "env": [] })
 }
 
 pub(super) fn said(e: HubError) -> HubError {

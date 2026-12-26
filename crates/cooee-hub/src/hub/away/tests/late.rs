@@ -101,7 +101,7 @@ fn a_queued_message_with_no_sign_of_the_bot_taking_it_waits_for_the_owner() {
     assert_eq!(queue(&hub, &chat), [BILL]);
     let lines = said(&hub, &chat);
     assert!(lines[0].contains("may not have reached"), "{lines:?}");
-    assert_eq!(state(&hub, &chat), "done");
+    until(|| state(&hub, &chat) == "done");
 
     hub.unqueue(&chat.id, "k1", true).unwrap();
     let times = (given(&server, BILL).len(), told(&hub, &chat, BILL));

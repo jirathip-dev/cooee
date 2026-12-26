@@ -85,6 +85,7 @@ impl Hub {
             let token = cooee_core::mcp::token(&self.areas.grants.mcp_key, id);
             let names = std::iter::once(COOEE).chain(picked.iter().map(|s| s.name.as_str()));
             launch.mcp = names.map(|n| away::tools(n, id, &token)).collect();
+            launch.mcp.push(away::browser(&recipe.profile));
             return Ok(launch);
         }
         let var = json!([{ "name": cooee_core::mcp::VAR, "value": format!("{url} {}", cooee_core::mcp::token(&self.areas.grants.mcp_key, id)) }]);

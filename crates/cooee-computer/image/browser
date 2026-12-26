@@ -1,0 +1,177 @@
+#!/usr/bin/python3 -I
+"""The tools a bot uses its own window of the shared browser with, as an MCP server on stdin and stdout."""
+
+import json
+import pathlib
+import re
+import sys
+
+sys.path[:0] = [str(pathlib.Path(__file__).parent), "/usr/local/lib/cooee"]
+from page import Asked, Trouble, Window
+
+NUMBER = {"type": "integer", "description": "The number in [ ] from the last look"}
+TEXT = {"type": "string"}
+
+
+KINDS = {"string": (str, "text"), "integer": (int, "a whole number"), "number": ((int, float), "a number"), "boolean": (bool, "true or false")}
+
+
+def wrong(fields, needs, a):
+    """What is wrong with what the bot sent, or None."""
+    if not isinstance(a, dict):
+        return "it needs its fields by name"
+    for name in needs:
+        if name not in a:
+            return f"it needs {name}"
+    for name in (n for n in fields if n in a):
+        if options := fields[name].get("enum"):
+            if a[name] not in options:
+                return f"{name} is one of: {', '.join(options)}"
+            continue
+        kind, words = KINDS[fields[name]["type"]]
+        if not isinstance(a[name], kind) or isinstance(a[name], bool) != (kind is bool):
+            return f"{name} must be {words}"
+    return None
+
+
+def spot(a):
+    """The number the bot gave, or else its position."""
+    if "number" in a:
+        return {"number": a["number"]}
+    if "x" in a and "y" in a:
+        return {"at": (a["x"], a["y"])}
+    raise Trouble("it needs a number, or x and y")
+
+
+def noted(window, note):
+    return f"{note}\n{window.look()}" if note else None
+
+
+def open_(window, a):
+    window.open(a["address"])
+
+
+def click(window, a):
+    return noted(window, window.click(**spot(a), twice=a.get("twice", False)))
+
+
+def type_(window, a):
+    return noted(window, window.type(a["text"], a.get("replace", True), a.get("number"), a.get("enter", False)))
+
+
+def choose(window, a):
+    window.choose(a["number"], a["option"])
+
+
+def key(window, a):
+    window.key(a["key"])
+
+
+def scroll(window, a):
+    return noted(window, window.scroll(a.get("up", False), **(spot(a) if {"number", "x", "y"} & set(a) else {})))
+
+
+def back(window, a):
+    window.private("history.back()", window.onward())
+    window.settle()
+
+
+def answer(window, a):
+    window.answer(a["yes"], a.get("text"))
+
+
+def tab(window, a):
+    if a["do"] == "new" and window.silent():
+        window.fresh()
+    elif a["do"] == "new":
+        window.private("void open('about:blank')", userGesture=True)
+    else:
+        does = {"show": window.show, "close": window.close}[a["do"]]
+        does(window.told_tab(a.get("tab", 0)))
+    window.settle()
+
+
+def hand_over():
+    return "The owner can't see or use your window yet, so this can't be done for now. Say that in your reply, and what it was for."
+
+
+def look(window, a):
+    return window.whole(a["number"], a.get("start", 0)) if "number" in a else None
+
+
+TOOLS = {
+    "browser_open": (open_, "Opens a web address in your own window. Your website sign-ins are shared with the owner's other bots.", {"address": TEXT}, ["address"]),
+    "browser_look": (look, "Shows your window: a picture, and its text with a number for each thing you can use. With a number, all that this one thing holds.", {"number": NUMBER, "start": {"type": "integer", "description": "Where in a long text to start"}}, []),
+    "browser_click": (click, "Clicks a number from the last look, or a position in the picture.", {"number": NUMBER, "x": {"type": "number"}, "y": {"type": "number"}, "twice": {"type": "boolean"}}, []),
+    "browser_type": (type_, "Fills in a text box, over what is there unless replace is false. Also sets a date (2026-12-26), time (10:30), number, slider or color (#ff8800) box.", {"number": NUMBER, "text": TEXT, "replace": {"type": "boolean"}, "enter": {"type": "boolean", "description": "Press Enter after it"}}, ["text"]),
+    "browser_choose": (choose, "Picks an option of a list. In a list for several, adds it, or takes it out when it is picked already.", {"number": NUMBER, "option": TEXT}, ["number", "option"]),
+    "browser_key": (key, "Presses one key, such as Enter, Tab, Escape or ArrowDown.", {"key": TEXT}, ["key"]),
+    "browser_scroll": (scroll, "Scrolls down, or up, by most of a screen: what is in the middle, or the part of the page a number or position is in.", {"up": {"type": "boolean"}, "number": NUMBER, "x": {"type": "number"}, "y": {"type": "number"}}, []),
+    "browser_back": (back, "Goes back a page.", {}, []),
+    "browser_tab": (tab, "Opens a new tab, or shows or closes one by its place in the list.", {"do": {"enum": ["new", "show", "close"]}, "tab": {"type": "integer"}}, ["do"]),
+    "browser_answer": (answer, "Answers a question box the page put up.", {"yes": {"type": "boolean"}, "text": TEXT}, ["yes"]),
+    "browser_hand_over": (hand_over, "For what only the owner may do: a password, a code sent to their phone, a payment, or a check that you are human. Says what to tell them. Never ask for those in the chat.", {"why": TEXT}, ["why"]),
+}
+
+
+class Desk:
+    def __init__(self, bot):
+        self.bot, self.window = bot, None
+
+    def use(self, name, a):
+        does, _, fields, needs = TOOLS[name]
+        if why := wrong(fields, needs, a):
+            return self.say(why, bad=True)
+        if does is hand_over:
+            return self.say(hand_over())
+        try:
+            if self.window and not self.window.browser.alive():
+                self.window = None
+            window = self.window = self.window or Window(self.bot)
+            if does is not answer:
+                window.free(leaving=does in (open_, tab))
+            said = does(window, a) or window.look(a.get("start", 0))
+            return self.say(said, window.picture() if does in (look, open_) else None)
+        except Asked as asked:
+            window.asked = asked.about
+            return self.say("\n".join([str(asked), *window.listed()]), window.display())
+        except Trouble as e:
+            why = str(e)
+        except OSError:
+            self.window, why = None, "the browser closed, and that may have been done or not: look before you do it again"
+        except (LookupError, TypeError, ValueError):
+            why = "that didn't work: look again first"
+        return self.say(why, bad=True)
+
+    def say(self, text, picture=None, bad=False):
+        content = [{"type": "text", "text": text}]
+        if picture:
+            content.append({"type": "image", "data": picture, "mimeType": "image/jpeg"})
+        return {"content": content, **({"isError": True} if bad else {})}
+
+    def answer(self, method, params):
+        if method == "initialize":
+            about = {"name": "cooee-browser", "version": "1"}
+            return {"protocolVersion": params["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": about}
+        if method == "tools/list":
+            shape = lambda fields, needs: {"type": "object", "properties": fields, "required": needs}
+            return {"tools": [{"name": n, "description": d, "inputSchema": shape(f, r)} for n, (_, d, f, r) in TOOLS.items()]}
+        if method == "tools/call" and params["name"] in TOOLS:
+            return self.use(params["name"], params.get("arguments") or {})
+        return {} if method == "ping" else None
+
+
+def main(bot):
+    if not re.fullmatch(r"[a-z0-9-]+", bot):
+        sys.exit("that isn't a bot")
+    desk = Desk(bot)
+    for line in sys.stdin:
+        asked = json.loads(line)
+        if "id" in asked and "method" in asked:
+            got = desk.answer(asked["method"], asked.get("params") or {})
+            said = {"result": got} if got is not None else {"error": {"code": -32601, "message": "no such thing"}}
+            print(json.dumps({"jsonrpc": "2.0", "id": asked["id"], **said}), flush=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

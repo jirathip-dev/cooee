@@ -1,0 +1,19 @@
+#!/bin/sh
+# One tall display and one browser for every bot. Each bot's window has its own place on it (page.py).
+export DISPLAY=:1
+run=/run/user/1000
+exec >>"$run/desktop.log" 2>&1
+if ! pgrep -x Xvfb >/dev/null; then
+  # What a stopped display left behind can keep a new one from starting.
+  rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+  Xvfb :1 -screen 0 1280x7200x24 -nolisten tcp &
+fi
+for try in 1 2 3 4 5 6 7 8 9 10; do
+  [ -S /tmp/.X11-unix/X1 ] && break
+  sleep 0.3
+done
+pgrep -x openbox >/dev/null || openbox --config-file /etc/cooee-openbox.xml &
+rm -f "$HOME/.browser/SingletonLock"
+exec chromium --user-data-dir="$HOME/.browser" --remote-debugging-port=9222 --proxy-server=http://127.0.0.1:3128 \
+  --proxy-bypass-list='localhost;127.0.0.1' --password-store=basic --no-first-run --disable-gpu --hide-crash-restore-bubble \
+  --window-position=0,0 --window-size=1280,800 about:blank

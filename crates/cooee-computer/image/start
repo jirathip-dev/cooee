@@ -7,4 +7,5 @@ if [ ! -d /home/bot ]; then
 fi
 mkdir -p /run/sshd
 install -d -o bot -g bot -m 700 /run/user/1000
+install -d -m 1777 /tmp/.X11-unix
 exec sleep infinity

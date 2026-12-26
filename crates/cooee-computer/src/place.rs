@@ -1,17 +1,31 @@
+#[cfg(test)]
+mod tests;
+
 use std::{
     fs, io,
     os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
 };
 
-use cooee_base::{sha256, write_private};
+use cooee_base::{lock_file, sha256, write_private};
 
-const IMAGE: [(&str, &str); 5] = [
+const IMAGE: [(&str, &str); 16] = [
     ("Containerfile", include_str!("../image/Containerfile")),
     ("sshd_config", include_str!("../image/sshd_config")),
     ("start", include_str!("../image/start")),
     ("ready", include_str!("../image/ready")),
     ("tools", include_str!("../image/tools")),
+    ("desktop", include_str!("../image/desktop")),
+    ("openbox.xml", include_str!("../image/openbox.xml")),
+    ("policy.json", include_str!("../image/policy.json")),
+    ("browser", include_str!("../image/browser")),
+    ("wire.py", include_str!("../image/wire.py")),
+    ("places.py", include_str!("../image/places.py")),
+    ("page.py", include_str!("../image/page.py")),
+    ("outline.js", include_str!("../image/outline.js")),
+    ("fill.js", include_str!("../image/fill.js")),
+    ("choose.js", include_str!("../image/choose.js")),
+    ("scroll.js", include_str!("../image/scroll.js")),
 ];
 
 /// Where one cooee keeps its computer's keys and settings, and what the computer is called.
@@ -56,6 +70,10 @@ impl Place {
     pub(crate) fn open(&self) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
         fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o700))
+    }
+
+    pub(crate) fn making(&self) -> io::Result<fs::File> {
+        lock_file(&self.dir.join("making"))
     }
 
     pub(crate) fn want(&self, on: bool) -> io::Result<()> {

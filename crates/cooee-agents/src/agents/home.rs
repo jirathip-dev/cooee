@@ -66,3 +66,20 @@ pub fn home(config: &Path, id: &str) -> io::Result<Home> {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::is_id;
+
+    #[test]
+    fn ids_are_lowercase_letters_digits_and_hyphens() {
+        let long = ["a".repeat(64), "a".repeat(65), "a".repeat(255)];
+        let short = ["a", "7", "-", "-a", "a-"];
+        for id in short.into_iter().chain(long.iter().map(String::as_str)) {
+            assert!(is_id(id), "{id}");
+        }
+        for id in ["", "A", "a_b", "a b", "a\n", "a.b", "../x", "é"] {
+            assert!(!is_id(id), "{id:?}");
+        }
+    }
+}

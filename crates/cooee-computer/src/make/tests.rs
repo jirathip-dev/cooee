@@ -304,3 +304,21 @@ fn up_and_down_touch_only_what_they_must() {
     let why = up(&Missing, &p, &mut |_| {}).unwrap_err();
     assert!(why.contains("brew install container"), "{why}");
 }
+
+#[test]
+fn only_one_cooee_sets_the_computer_up_at_a_time() {
+    let place = place("make-alone");
+    place.open().unwrap();
+    let server = place.making().unwrap();
+    server.lock().unwrap();
+    let mut server = Some(server);
+    let tool = Fake::new(None, false);
+    let mut heard = Vec::new();
+    let mut say = |step: &str| {
+        heard.push(step.to_owned());
+        server.take();
+    };
+    up(&tool, &place, &mut say).unwrap();
+    assert!(heard[0].starts_with("waiting"), "{heard:?}");
+    assert_eq!(state(&tool, &place), Ok(State::Running));
+}

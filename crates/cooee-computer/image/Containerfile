@@ -2,6 +2,7 @@ FROM node:22-trixie-slim
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
     ca-certificates curl file git jq less openssh-server procps python3 ripgrep unzip xz-utils zip \
+    chromium ffmpeg fonts-noto-color-emoji fonts-noto-core openbox xdotool xvfb \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL -o /usr/local/bin/shed https://github.com/jirathip-dev/shed/releases/download/v0.5.1/shed-aarch64-unknown-linux-gnu \
  && echo "4c01f6d2142fee73be397fae2d909d915ba4b6d85f1b2de4f018bd56280d57c5  /usr/local/bin/shed" | sha256sum -c - \
@@ -12,4 +13,9 @@ COPY sshd_config /etc/ssh/cooee_sshd_config
 COPY start /usr/local/bin/cooee-start
 COPY --chmod=755 ready /usr/local/bin/cooee-ready
 COPY --chmod=755 tools /usr/local/bin/cooee-tools
+COPY --chmod=755 desktop /usr/local/bin/cooee-desktop
+COPY --chmod=755 browser /usr/local/bin/cooee-browser
+COPY --chmod=755 openbox.xml /etc/cooee-openbox.xml
+COPY --chmod=755 policy.json /etc/chromium/policies/managed/cooee.json
+COPY --chmod=755 wire.py places.py page.py outline.js fill.js choose.js scroll.js /usr/local/lib/cooee/
 CMD ["sh", "/usr/local/bin/cooee-start"]
