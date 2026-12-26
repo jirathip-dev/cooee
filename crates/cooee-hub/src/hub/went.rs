@@ -50,13 +50,13 @@ fn over(live: &Live, asked: &Item, after: &[Item], now: u64) -> Went {
 }
 
 fn went(live: &Live, key: &str, now: u64) -> Went {
-    let waits = live.meta.queue.iter().chain(&live.pending);
+    let waits = live.meta.queue.iter().chain(live.pending());
     let waits = waits.into_iter().any(|q| q.random_id == key) || on_its_way(live, key).is_err();
     let items = &live.chat.items;
     let at = items.iter().position(|i| sent_as(i, key));
     let Some((asked, after)) = at.and_then(|at| items.get(at..)?.split_first()) else {
         let broke = Failure::of(&live.chat.turn, items);
-        return match broke.filter(|_| live.pending.is_some()) {
+        return match broke.filter(|_| live.pending().is_some()) {
             Some(f) => Went::Failed { why: f.why },
             None if waits => Went::Running,
             None => failed("it was taken out of the queue"),

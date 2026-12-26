@@ -87,11 +87,9 @@ impl Hub {
     }
 
     fn launch(&self, who: &Who, l: Launch<'_>) -> Result<String, HubError> {
-        let (agent, name, folder, mut recipe) = self.starts(who)?;
-        if let Some(policy) = l.policy {
-            recipe.launch.policy = Some(policy.to_owned());
-        }
+        let (agent, name, folder, recipe) = self.starts(who)?;
         let recipe = Recipe {
+            policy: l.policy.map(str::to_owned),
             routine: Some(l.routine.clone()),
             ..recipe
         };

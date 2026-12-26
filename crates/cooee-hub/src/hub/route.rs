@@ -150,6 +150,7 @@ impl Hub {
         if let Some(item) = Self::sent(&l, random_id) {
             return Ok(Some(item));
         }
+        l.not_first(random_id)?;
         let table = self.table();
         let to = table.named(word).map_err(|e| refused(e.to_string()))?;
         if to.mode() == Mode::Delegate && rest.is_empty() {

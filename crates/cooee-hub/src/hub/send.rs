@@ -7,7 +7,7 @@ use super::{Hub, HubError, live::Live, lock, now, refused};
 mod deliver;
 mod unsure;
 
-pub(super) use unsure::Proof;
+pub(super) use unsure::{PROOF_WAIT, Proof};
 
 /// A file sent with a message: its name on the phone and its bytes.
 pub struct Upload {
@@ -47,6 +47,7 @@ impl Hub {
         via: Option<Via>,
     ) -> Result<Item, HubError> {
         self.send_made(id, random_id, before, |l| {
+            l.not_first(random_id)?;
             Ok(Queued {
                 via,
                 ..self.take(l, text, random_id, files)?
@@ -62,7 +63,7 @@ impl Hub {
         make: impl FnOnce(&Live) -> Result<Queued, HubError>,
     ) -> Result<Item, HubError> {
         let live = self.live(id)?;
-        let mut l = lock(&live);
+        let mut l = Self::first_settled(&live, random_id);
         if let Some(item) = Self::sent(&l, random_id) {
             return Ok(item);
         }

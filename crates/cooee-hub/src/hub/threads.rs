@@ -170,7 +170,7 @@ impl Hub {
             turn: live.turn(),
             taking: live.taking(),
             cursor: format!("{}.{}", self.boot, REV.load(Ordering::Relaxed)),
-            pending: live.pending.as_ref().map(|q| Pending {
+            pending: live.pending().map(|q| Pending {
                 text: q.text.clone(),
                 random_id: live.meta.random_id.clone(),
             }),

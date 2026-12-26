@@ -67,3 +67,5 @@ fn a_thread_on_its_providers_default_login_opens_on_auto_and_a_chosen_default_st
     let all = ["old", "label", "chosen", "named", "plain"].map(on);
     assert_eq!(all, ["auto", "auto", "default", "work", ""]);
 }
+
+mod first;

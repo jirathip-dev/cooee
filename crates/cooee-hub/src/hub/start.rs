@@ -1,14 +1,15 @@
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, PoisonError},
-    thread,
     time::Duration,
 };
 
-use cooee_core::{Agent, Calls as _, Change, Launch, Queued, provider::Gap, routines::Mark};
+use cooee_core::{Agent, Calls as _, Launch, Queued, provider::Gap, routines::Mark};
 
 use super::{Hub, HubError, Upload, lock, now};
+use first::Begin;
 
+mod first;
 mod launch;
 
 pub(super) const AGENTS_FOR: u64 = 60_000;
@@ -24,6 +25,8 @@ pub struct Recipe {
     pub profile: String,
     /// The account's folder, the profile's settings, env and policy.
     pub launch: Launch,
+    /// The approval policy it starts under, if not the profile's.
+    pub policy: Option<String>,
     /// Sent ahead of the first message, which is stored alone.
     pub instructions: String,
     /// The model picked (#553 row 34; empty: the agent's default), its words in `launch`.
@@ -137,6 +140,9 @@ impl Hub {
     ) -> Result<String, HubError> {
         self.shed.hello()?;
         let (id, fresh) = self.admit(agent, folder, text, random_id, recipe)?;
+        if self.holds_first(&id, random_id) {
+            return Ok(id);
+        }
         let files = if files.is_empty() {
             Vec::new()
         } else {
@@ -168,67 +174,15 @@ impl Hub {
         } else {
             text.to_owned()
         };
-        let (id, fresh) = self.admit(agent, &folder, &titled, random_id, &recipe)?;
-        if fresh {
-            let files = self.keep(&id, files)?;
-            let live = self.live(&id)?;
-            lock(&live).pending = Some(Queued {
-                text: text.to_owned(),
-                random_id: random_id.to_owned(),
-                files,
-                ..Queued::default()
-            });
-        }
-        self.retry(&id, recipe, name)?;
+        let (id, _) = self.admit(agent, &folder, &titled, random_id, &recipe)?;
+        self.hold_first(&id, (text, random_id, files), recipe.policy.clone())?;
+        self.open_first(&id, recipe, name, Begin::New)?;
         Ok(id)
     }
 
     /// Starts thread `id`'s agent again after its start failed (none failed, or one runs: nothing), and sends its first message; as [`Hub::create_later`].
     pub fn retry(self: &Arc<Self>, id: &str, recipe: Recipe, name: &str) -> Result<(), HubError> {
-        let live = self.live(id)?;
-        let (first, agent, fresh) = {
-            let mut l = lock(&live);
-            let Some(first) = l
-                .pending
-                .clone()
-                .filter(|_| l.chat.turn.state != "connecting")
-            else {
-                return Ok(());
-            };
-            let fresh = l.chat.turn.state.is_empty();
-            "connecting".clone_into(&mut l.chat.turn.state);
-            l.chat.turn.note = None;
-            let turn = l.chat.turn.clone();
-            l.publish(self, vec![Change::State(turn)])?;
-            (first, l.meta.agent.clone(), fresh)
-        };
-        let (hub, id, name) = (Arc::clone(self), id.to_owned(), name.to_owned());
-        thread::spawn(move || {
-            let done = hub.shed.hello().map_err(HubError::from);
-            let done = done.and_then(|()| hub.connect(&id, (fresh, true), first, &recipe));
-            let mut l = lock(&live);
-            match done {
-                Ok(()) if l.chat.turn.state == "connecting" => {
-                    "working".clone_into(&mut l.chat.turn.state);
-                }
-                Ok(()) => return,
-                Err(e) => {
-                    "unconnected".clone_into(&mut l.chat.turn.state);
-                    let limited = match &e {
-                        HubError::Shed(s) => cooee_core::Shed::all_limited(s),
-                        _ => None,
-                    };
-                    l.chat.turn.note = Some(limited.unwrap_or_else(|| {
-                        format!("{name} stopped: {}", e.to_string().replace(&agent, &name))
-                    }));
-                }
-            }
-            let turn = l.chat.turn.clone();
-            if let Err(e) = l.publish(&hub, vec![Change::State(turn)]) {
-                cooee_core::note!("cooee: {e}");
-            }
-        });
-        Ok(())
+        self.open_first(id, recipe, name, Begin::Retry)
     }
 }
 

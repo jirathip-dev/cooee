@@ -11,7 +11,7 @@ use crate::hub::{
     Hub, HubError, LABEL,
     away::{machine, said},
     live::Live,
-    lock, now,
+    lock, now, terminal_alive,
 };
 
 impl Hub {
@@ -100,6 +100,10 @@ impl Hub {
         };
         let scratch = folder.is_none();
         let folder = folder.unwrap_or_else(|| self.scratch.join(id));
+        let stopped = |t| !terminal_alive(&t);
+        if !fresh && keep && self.shed.get(&terminal).is_ok_and(stopped) {
+            self.discard(&terminal);
+        }
         if fresh || (keep && self.shed.get(&terminal).is_err()) {
             let made = if scratch || machine(&terminal).is_some() {
                 self.make_folder(&terminal, &folder)

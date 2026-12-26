@@ -17,6 +17,8 @@ const CUT: &str = "Stopped while the bots' computer was off.";
 pub(super) struct Reach {
     before: (String, Option<String>),
     pub(super) restarting: bool,
+    pub(super) left: bool,
+    pub(super) starting: bool,
     pub(super) starts: Arc<Mutex<()>>,
     lost: String,
 }
@@ -86,7 +88,8 @@ impl Live {
     }
 
     fn unsettled(&self) -> bool {
-        let settling = self.reach.restarting || self.pending.is_some() || !self.sending.is_empty();
+        let settling =
+            self.reach.restarting || self.pending().is_some() || !self.sending.is_empty();
         !settling && (self.turning() || self.chat.turn.state.is_empty())
     }
 
@@ -184,6 +187,9 @@ impl Hub {
         if let Err(e) = self.load(&mut l) {
             cooee_core::note!("cooee: {e}");
             return Ok(None);
+        }
+        if l.untold(&got) {
+            return Ok((got.is_ok() || l.doubtful()).then_some(l.applied));
         }
         let there = machine(terminal).is_some();
         let (was, off) = (l.was.clone(), l.off());

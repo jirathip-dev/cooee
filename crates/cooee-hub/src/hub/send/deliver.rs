@@ -21,7 +21,7 @@ impl Hub {
         before: &str,
     ) -> Result<Item, HubError> {
         let start = cooee_core::clock::instant();
-        let (terminal, was, (handover, skills), prompt, dir) = {
+        let (terminal, was, (handover, skills), (prompt, tried), dir) = {
             let mut l = lock(live);
             if !l.sending.contains(&q.random_id) {
                 l.sending.push(q.random_id.clone());
@@ -40,16 +40,18 @@ impl Hub {
             let prompt = self.compose(&l, &q, before.trim()).trim().to_owned();
             let from_idle = l.was_idle();
             l.proof.unsure.retain(|u| u.q.random_id != q.random_id);
+            let tried = self.trying(&mut l, &q.random_id, &prompt);
             (
                 l.meta.terminal.clone(),
                 (l.chat.turn.state.clone(), from_idle),
                 (handover, skills),
-                prompt,
+                (prompt, tried),
                 self.files.join(&l.meta.id),
             )
         };
         let files = q.files.iter().map(|f| dir.join(f));
-        let sent = self.prompt(&terminal, (&was.0, was.1), (&prompt, files));
+        let give = |()| self.prompt(&terminal, (&was.0, was.1), (&prompt, files));
+        let sent = tried.and_then(give);
         let mut l = lock(live);
         self.judged(&mut l, &q.random_id, &sent);
         let id = q.random_id.clone();
@@ -85,6 +87,7 @@ impl Hub {
             return self.store_sent(l, u);
         };
         if !matches!(e, HubError::Unsure(_)) {
+            self.untried(l, &u.q.random_id, &u.prompt);
             return Err(e);
         }
         let card = card_of(l, &u.q);
@@ -155,10 +158,19 @@ impl Hub {
             aside: sent.aside,
         };
         let item = live.chat.push(now(), 0, body);
-        if first {
-            live.pending = None;
-        }
         live.publish(self, vec![Change::Item(item.clone())])?;
+        if first && live.meta.first.take().is_some() {
+            self.save(live)
+                .unwrap_or_else(|e| cooee_core::note!("cooee: {e}"));
+            live.reach.left = false;
+            let turn = &mut live.chat.turn;
+            if matches!(turn.state.as_str(), "connecting" | "unconnected") {
+                "working".clone_into(&mut turn.state);
+                turn.note = None;
+                let turn = Change::State(turn.clone());
+                live.publish(self, vec![turn])?;
+            }
+        }
         Ok(item)
     }
 

@@ -1,10 +1,10 @@
 use std::time::Instant;
 
-use cooee_core::{Body, Change, Queued};
+use cooee_core::{Body, Queued};
 
-use crate::hub::{Hub, HubError, live::Live, lock, start::opening};
+use crate::hub::{Hub, HubError, live::Live, lock, now, start::opening};
 
-const PROOF_WAIT: u64 = 5_000;
+pub(in crate::hub) const PROOF_WAIT: u64 = 5_000;
 
 const KEPT_FOR: u64 = 60 * 60_000;
 
@@ -50,8 +50,11 @@ impl Hub {
             l.proof.accepted.remove(at);
             return;
         }
-        let Some(at) = l.proof.unsure.iter().position(|u| u.prompt == prompt) else {
+        if l.ambiguous(prompt) {
             return;
+        }
+        let Some(at) = l.proof.unsure.iter().position(|u| u.prompt == prompt) else {
+            return self.first_taken(l, prompt);
         };
         let u = l.proof.unsure.remove(at);
         if Self::sent(l, &u.q.random_id).is_some() {
@@ -83,7 +86,7 @@ impl Hub {
                     cooee_core::note!("cooee: {e}");
                 }
             }
-            let idle = l.proof.untaken && l.pending.is_none();
+            let idle = l.proof.untaken && l.pending().is_none();
             let (member, given) = (l.meta.clone(), given(&l));
             let overtaken = tried.is_some_and(|t| given > Some(t));
             if let Err(e) = l.unopened(self) {
@@ -99,6 +102,27 @@ impl Hub {
             {
                 cooee_core::note!("cooee: {e}");
             }
+        }
+    }
+}
+
+impl Hub {
+    fn first_taken(&self, l: &mut Live, prompt: &str) {
+        let Some(q) = l.pending().filter(|_| l.tried(prompt)).cloned() else {
+            return;
+        };
+        let sent = Unsure {
+            q,
+            prompt: prompt.to_owned(),
+            handover: String::new(),
+            skills: None,
+            start: cooee_core::clock::instant(),
+            at: now(),
+            told: false,
+            aside: false,
+        };
+        if let Err(e) = self.store_sent(l, sent) {
+            cooee_core::note!("cooee: {e}");
         }
     }
 }
@@ -144,15 +168,18 @@ impl Live {
     }
 
     fn unopened(&mut self, hub: &Hub) -> Result<(), HubError> {
-        let turn = &mut self.chat.turn;
+        let turn = &self.chat.turn;
         let shown = matches!(turn.state.as_str(), "connecting" | "unconnected");
-        if shown || self.pending.is_none() {
+        if shown || self.pending().is_none() {
             return Ok(());
         }
-        "unconnected".clone_into(&mut turn.state);
-        turn.note = Some("The first message may not have reached it.".to_owned());
-        let turn = Change::State(turn.clone());
-        Ok(self.publish(hub, vec![turn])?)
+        self.doubted(hub)
+    }
+
+    pub(in crate::hub) fn doubted(&mut self, hub: &Hub) -> Result<(), HubError> {
+        let why = self.meta.first.as_ref().and_then(|f| f.failed.clone());
+        let why = why.unwrap_or_else(|| "The first message may not have reached it.".to_owned());
+        self.unconnected(hub, why, true)
     }
 
     pub(in crate::hub) fn waits(

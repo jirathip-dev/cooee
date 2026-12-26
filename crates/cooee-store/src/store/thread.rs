@@ -53,6 +53,9 @@ pub struct Thread {
     /// The owner's messages queued during a turn, sent in order as each turn ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue: Vec<Queued>,
+    /// A new chat's first message, until its agent has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<First>,
     /// Retired (#1080): a session a tool started; an open one is closed and archived once on start.
     #[serde(default, skip_serializing)]
     pub workflow: crate::Retired,
@@ -128,6 +131,26 @@ impl Thread {
             && self.asked_by.is_empty()
             && !self.setup
     }
+}
+
+/// A new chat's first message while its agent starts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct First {
+    /// The message.
+    pub message: Queued,
+    /// The approval policy the start runs under, if not the agent's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<String>,
+    /// The whole prompt of each send of it that may have reached the agent, saved before it goes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tried: Vec<String>,
+    /// The whole prompt of each other message sent while it waits: one that is also in `tried` proves nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
+    /// Why the start failed (none: it is still to finish).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
 }
 
 /// What a [`Thread`] is.

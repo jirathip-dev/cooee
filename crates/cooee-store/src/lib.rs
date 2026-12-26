@@ -20,4 +20,6 @@ use cooee_proto::{CardKind, env_var};
 
 pub use chat::{Change, Chat};
 pub use retention::History;
-pub use store::{Kind, Member, Message, Queued, Reason, Role, RoomTurn, Store, StoreError, Thread};
+pub use store::{
+    First, Kind, Member, Message, Queued, Reason, Role, RoomTurn, Store, StoreError, Thread,
+};

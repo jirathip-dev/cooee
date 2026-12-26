@@ -196,8 +196,10 @@ impl Hub {
             changes.push(Change::Item(l.chat.push(now(), 0, note)));
         }
         self.save(&l)?;
+        let shown = l.chat.turn.note.take();
         l.chat.turn.report("done", None);
         changes.push(Change::State(l.chat.turn.clone()));
+        let changes = l.still_waits(shown, changes);
         l.publish(self, changes)?;
         Ok(true)
     }

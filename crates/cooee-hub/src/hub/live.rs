@@ -41,7 +41,6 @@ pub(super) struct Live {
     pub(super) moved: u64,
     pub(super) stuck: bool,
     pub(super) reach: Reach,
-    pub(super) pending: Option<Queued>,
     pub(super) sent: Option<Instant>,
     pub(super) stopped_starting: bool,
     pub(super) asks: rooms::OpenAsks,
@@ -79,7 +78,6 @@ impl Live {
             moved: now(),
             stuck: false,
             reach: Reach::default(),
-            pending: None,
             sent: None,
             stopped_starting: false,
             asks: rooms::OpenAsks::default(),
@@ -154,7 +152,7 @@ impl Live {
         let turn = &self.chat.turn;
         let busy = matches!(turn.state.as_str(), "working" | "connecting" | "blocked")
             || !turn.text.is_empty()
-            || self.pending.is_some()
+            || self.pending().is_some()
             || self.sent.is_some()
             || self.stopped_starting
             || !self.sending.is_empty()

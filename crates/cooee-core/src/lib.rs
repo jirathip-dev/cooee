@@ -37,6 +37,6 @@ pub use cooee_proto::{
     action, env_var, mention_key, mentions, plain, shed_proto, storage,
 };
 pub use cooee_routines::{api, history, ops, routines};
-pub use cooee_store::{Change, Chat, Kind, Message, Role, Store, StoreError, Thread, perf};
+pub use cooee_store::{Change, Chat, First, Kind, Message, Role, Store, StoreError, Thread, perf};
 pub use cooee_voice as voice;
 pub use profiles::Profile;

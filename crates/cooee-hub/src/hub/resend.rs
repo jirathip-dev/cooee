@@ -48,7 +48,7 @@ impl Hub {
                 "error" | "limited" | "ended" | "unconnected"
             );
             let own = l.meta.kind != Kind::Room && l.meta.room.is_empty();
-            if !failed || !own || l.meta.closed || l.pending.is_some() {
+            if !failed || !own || l.meta.closed || l.pending().is_some() {
                 return Ok(());
             }
             let Some(q) = last_said(&l.chat.items) else {

@@ -46,6 +46,9 @@ pub fn start(s: &Turns, new: Start) -> Result<String, HubError> {
     let profile = new.profile.clone().unwrap_or_default();
     let main = persona_of((data, config), &profile, new.setup);
     if let Some(open) = main.as_ref().and_then(|a| open_chat(&s.hub, a)) {
+        if s.hub.holds_first(&open, &new.random_id.0) {
+            return Ok(open);
+        }
         let a = Again::of(s, open.clone());
         a.send((&new.text, &new.random_id.0), &files, None)?;
         return Ok(open);

@@ -46,6 +46,13 @@ fn read(
     id: &str,
 ) -> Result<(Live, Vec<(String, RoomAsk)>), StoreError> {
     let mut meta = store.load(id)?;
+    if let Some(first) = &meta.first {
+        let same = |i: &Item| matches!(&i.body, Body::You { random_id, .. } if *random_id == first.message.random_id);
+        if store.items(id)?.iter().any(same) {
+            meta.first = None;
+            store.save(&meta)?;
+        }
+    }
     if ["", "System default"].contains(&meta.account.as_str()) {
         let signs_in = providers.for_agent(&meta.agent).is_some();
         if signs_in { AUTO } else { "" }.clone_into(&mut meta.account);
@@ -54,6 +61,7 @@ fn read(
     let asks = open_asks(&meta, &items);
     let mut live = Live::new(meta, Chat::default());
     live.unloaded = Some(summary(&live.meta, &items, unseen));
+    live.left_off();
     Ok((live, asks))
 }
 

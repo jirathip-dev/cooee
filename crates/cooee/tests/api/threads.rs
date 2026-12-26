@@ -1,16 +1,16 @@
-use std::{sync::mpsc, time::Duration};
+use std::{fs, sync::mpsc, time::Duration};
 
 use cooee_core::{
     Body, Item, Summary,
     api::{Alive, Created, Home, Slice},
     history::Hit,
-    shed_proto::Method,
+    shed_proto::{ErrorCode, Method, RpcError},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     served,
-    support::{Cooee, FakeShed},
+    support::{Cooee, FakeShed, scratch, version},
 };
 
 /// `cooee serve` on a fake shed whose agents start.
@@ -174,4 +174,48 @@ fn search_finds_a_message_by_its_words() {
     assert_eq!(cooee.stranger().get("/search?q=purple").status, 401);
     let none: Vec<Hit> = cooee.typed("/search?q=giraffe");
     assert_eq!(none, []);
+}
+
+#[test]
+fn a_first_message_saved_before_a_restart_is_sent_once_cooee_serves_again() {
+    let dir = scratch("api-threads-first");
+    let threads = dir.join("data/threads");
+    fs::create_dir_all(&threads).unwrap();
+    let first = json!({ "message": { "text": "book the hotel", "random_id": "r1" } });
+    let thread = json!({ "id": "t1", "title": "book", "messages": [], "agent": "fake-acp",
+        "terminal": "cooee-t1", "random_id": "r1", "first": first });
+    let stored = json!({ "format": 2, "thread": thread });
+    fs::write(threads.join("t1.json"), stored.to_string()).unwrap();
+    let shed = FakeShed::start(&dir.join("shed"), version());
+    shed.acp();
+    shed.handle(Method::Get, |w, p| {
+        let name = p["name"].as_str().unwrap_or_default();
+        Ok(json!(w.terminal(name)?))
+    });
+    let cooee = Cooee::start(&dir, &shed.dir, "");
+    item(&cooee, "t1", |i| yours(i, "book the hotel"));
+    assert_eq!(shed.prompts("t1").len(), 1);
+    assert!(page(&cooee, "t1").pending.is_none());
+    let seen = shed.seen();
+    let run = seen.iter().find(|(m, _)| *m == Method::Run).unwrap();
+    assert_ne!(run.1["mcp_servers"], json!([]), "with cooee's own tools");
+}
+
+#[test]
+fn a_bots_chat_started_twice_does_not_send_a_first_message_that_may_have_arrived_again() {
+    let (cooee, shed) = chat("api-threads-twice");
+    let _: Value = cooee.post("/personas", &json!({ "name": "Ada", "agent": "fake-acp" }));
+    shed.handle(Method::Send, |_, _| {
+        Err(RpcError::new(ErrorCode::Internal, "no answer"))
+    });
+    let start = json!({ "agent": "fake-acp", "text": "book", "random_id": "b1", "profile": "ada",
+        "background": true });
+    let id = cooee.post::<_, Created>("/threads", &start).id;
+    eventually(|| page(&cooee, &id).turn.state == "unconnected");
+    let again: Created = cooee.post("/threads", &start);
+    assert_eq!(again.id, id);
+    let shown = page(&cooee, &id);
+    assert_eq!(shown.pending.unwrap().text, "book");
+    assert_eq!(shown.turn.state, "unconnected");
+    assert_eq!(shed.prompts(&id).len(), 1);
 }

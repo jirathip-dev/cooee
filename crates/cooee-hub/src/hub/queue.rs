@@ -102,6 +102,7 @@ impl Hub {
                 return Ok(l.meta.queue.clone());
             }
             on_its_way(&l, random_id)?;
+            l.not_first(random_id)?;
             let q = make(&l)?;
             if between(&l) && l.meta.queue.iter().all(|q| waits_until(&l, q) == OWNER) {
                 l.sending.push(q.random_id.clone());
@@ -129,6 +130,10 @@ impl Hub {
         let q = q.cloned();
         let q = q.ok_or_else(|| refused("that message isn't queued any more"))?;
         if now {
+            if l.pending().is_some() {
+                let why = "that message waits for the chat's first one to go".to_owned();
+                return Err(HubError::Stale(why));
+            }
             l.sending.push(q.random_id.clone());
             drop(l);
             self.send_queued(&live, Some(q))?;
@@ -254,6 +259,7 @@ fn waits_until(live: &Live, q: &Queued) -> u64 {
 fn between(live: &Live) -> bool {
     let busy = ["working", "blocked", "ended", "connecting", "unconnected"];
     (!busy.contains(&live.chat.turn.state.as_str()) || live.lost())
+        && live.pending().is_none()
         && !live.reach.restarting
         && !live.meta.closed
         && live.sending.is_empty()

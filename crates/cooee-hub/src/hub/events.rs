@@ -14,6 +14,7 @@ use cooee_core::{
 use crate::push::Note;
 
 use super::live::{After, Live};
+use super::send::PROOF_WAIT;
 use super::{Hub, HubError, Out, STUCK, lock, now};
 
 /// What a page subscription starts with: replayed events, or a reset (the page reloads its slice).
@@ -47,8 +48,10 @@ impl Hub {
         h.shed_seen(None);
         said.clear();
         drop(h);
+        let mut due = now() + PROOF_WAIT;
         for item in events {
             let Some(h) = hub.upgrade() else { return false };
+            let quiet = matches!(item, Streamed::Quiet);
             match item {
                 Streamed::Item(event) => {
                     *last = Some(event.seq);
@@ -61,10 +64,15 @@ impl Hub {
                         break;
                     }
                 }
-                Streamed::Quiet => h.settle_unsure(now()),
+                Streamed::Quiet => {}
                 Streamed::Skipped(line) => {
                     cooee_core::note!("cooee: dropped a shed event: {line}");
                 }
+            }
+            if quiet || now() >= due {
+                h.settle_unsure(now());
+                h.finish_starts();
+                due = now() + PROOF_WAIT;
             }
         }
         true
@@ -193,6 +201,11 @@ impl Hub {
                 self.taken(live, &prompt);
                 Vec::new()
             }
+            shed_proto::EventKind::Exited { .. } | shed_proto::EventKind::Killed
+                if live.reach.left =>
+            {
+                Vec::new()
+            }
             k if !live.meta.profile.is_empty()
                 && matches!(&k, shed_proto::EventKind::ApprovalRequest { id, .. } if !id.is_empty()) =>
             {
@@ -209,7 +222,11 @@ impl Hub {
             {
                 live.lose(event.seq)
             }
-            k => live.chat.apply(now(), event.seq, k, &read),
+            k => {
+                let shown = live.pending().and(live.chat.turn.note.clone());
+                let changes = live.chat.apply(now(), event.seq, k, &read);
+                live.still_waits(shown, changes)
+            }
         }
     }
 
