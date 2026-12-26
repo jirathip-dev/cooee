@@ -99,3 +99,22 @@ fn a_linked_skill_is_shown_before_it_is_added_and_going_back_keeps_the_link() {
     assert_eq!(s.page, Page::Ways);
     assert!(!s.back());
 }
+
+#[test]
+fn the_ways_page_offers_the_library_and_takes_one_ask_at_a_time() {
+    let bills = SkillItem {
+        name: "bills".into(),
+        description: "Reads a bill".into(),
+    };
+    let mut s = Skills::ways(vec![bills]);
+    let names: Vec<_> = s.library.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["bills"]);
+    assert!(s.begin(Change::Library("bills".into())));
+    assert!(!s.begin(Change::Teach("thread-1".into())));
+    assert_eq!(s.changing, Some(Change::Library("bills".into())));
+    assert!(!s.finish(Err("The bot is busy.".into())), "it stays open");
+    assert_eq!(s.library.len(), 1);
+    assert!(s.begin(Change::Teach("thread-1".into())));
+    assert_eq!(s.problem, None);
+    assert!(s.finish(Ok(None)), "and closes once the bot is asked");
+}
