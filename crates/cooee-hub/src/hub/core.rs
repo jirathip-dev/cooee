@@ -36,7 +36,7 @@ pub enum HubError {
     Refused(String),
     #[error("{0}")]
     Stale(String),
-    #[error(transparent)]
+    #[error("{}", super::away::plain(.0))]
     Shed(#[from] ShedError),
     #[error("The message may not have reached the agent: {0}")]
     Unsure(ShedError),

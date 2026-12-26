@@ -101,6 +101,9 @@ impl Hub {
 
     /// Applies one shed event to the thread whose terminal it names.
     pub fn apply(&self, event: Event) {
+        if lock(&self.discarded).contains(&event.name) {
+            return;
+        }
         let Some(found) = lock(&self.terminals).get(&event.name).cloned() else {
             return;
         };
@@ -128,8 +131,8 @@ impl Hub {
         }
         live.moved = now();
         let mut changes = Vec::new();
-        if live.stuck {
-            live.stuck = false;
+        changes.extend(live.back());
+        if std::mem::take(&mut live.stuck) && live.turning() {
             "working".clone_into(&mut live.chat.turn.state);
             live.chat.turn.note = None;
             changes.push(Change::State(live.chat.turn.clone()));
@@ -199,6 +202,11 @@ impl Hub {
             {
                 live.chat.ended(now(), event.seq, said)
             }
+            shed_proto::EventKind::Flow { fact, .. }
+                if fact == "lost" && live.turning() && !live.reach.restarting =>
+            {
+                live.lose(event.seq)
+            }
             k => live.chat.apply(now(), event.seq, k, &read),
         }
     }
@@ -232,6 +240,8 @@ impl Hub {
 
     /// Surfaces each working turn with no shed event for 30 minutes before `now` as needs-you, once: the thread shows blocked with a note, and a push says so.
     pub fn watch(&self, now: u64) {
+        self.discard_there();
+        self.look_again();
         self.deadlines(now);
         self.expire(now);
         self.settle_unsure(now);

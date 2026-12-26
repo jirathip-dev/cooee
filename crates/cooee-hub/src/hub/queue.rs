@@ -18,14 +18,40 @@ pub(super) struct Again {
 
 impl Again {
     pub(super) fn failed(&mut self, now: u64, why: &HubError) {
+        self.wait(now);
+        if asks_owner(why) {
+            self.at = OWNER;
+        }
+    }
+
+    fn wait(&mut self, now: u64) {
         let wait = FIRST_WAIT << self.tries.min(MOST_WAITS);
         self.tries += 1;
-        self.at = if asks_owner(why) { OWNER } else { now + wait };
+        self.at = now + wait;
+    }
+
+    pub(super) const fn due(&mut self) {
+        if self.at != OWNER {
+            self.at = 0;
+        }
     }
 }
 
 const fn asks_owner(why: &HubError) -> bool {
     matches!(why, HubError::Unsure(_) | HubError::Refused(_))
+}
+
+impl Live {
+    pub(super) fn wait_longer(&mut self, now: u64) {
+        let mut queue = self.meta.queue.iter();
+        let next = queue.find(|q| waits_until(self, q) != OWNER);
+        if let Some(id) = next.map(|q| q.random_id.clone()) {
+            let again = self.again.entry(id).or_default();
+            if again.at <= now {
+                again.wait(now);
+            }
+        }
+    }
 }
 
 impl Hub {
@@ -125,7 +151,11 @@ impl Hub {
         live: &Mutex<Live>,
         next: Option<Queued>,
     ) -> Result<(), HubError> {
-        next.map_or(Ok(()), |q| self.deliver(live, q, "").map(drop))
+        let Some(q) = next else { return Ok(()) };
+        match self.deliver(live, q.clone(), "") {
+            Err(e) if lock(live).gone_there(&e) => self.keep_for_restart(live, q),
+            sent => sent.map(drop),
+        }
     }
 
     pub(super) fn send_queued(
@@ -134,20 +164,29 @@ impl Hub {
         next: Option<Queued>,
     ) -> Result<(), HubError> {
         let what = next.as_ref().map_or_else(String::new, |q| opening(&q.text));
-        let sent = self.send_next(live, next);
+        self.said_refused(live, &what, self.send_next(live, next))
+    }
+
+    pub(super) fn said_refused(
+        &self,
+        live: &Mutex<Live>,
+        what: &str,
+        sent: Result<(), HubError>,
+    ) -> Result<(), HubError> {
         let why = match &sent {
             Err(HubError::Refused(why)) => {
                 format!("couldn’t be sent: {}", why.trim_end_matches('.'))
             }
             _ => return sent,
         };
-        lock(live).waits(self, &what, &why)?;
+        lock(live).waits(self, what, &why)?;
         sent
     }
 
     pub(super) fn send_waiting(&self, now: u64) {
         let ready = |l: &Live| {
-            matches!(l.chat.turn.state.as_str(), "done" | "error") && next_up(l, now).is_some()
+            let idle = matches!(l.chat.turn.state.as_str(), "done" | "error") || l.lost();
+            idle && next_up(l, now).is_some()
         };
         let mut waiting = self.all();
         waiting.retain(|live| ready(&lock(live)));
@@ -200,7 +239,7 @@ impl Hub {
         self.queued(live)
     }
 
-    fn queued(&self, live: &mut Live) -> Result<(), HubError> {
+    pub(super) fn queued(&self, live: &mut Live) -> Result<(), HubError> {
         self.save(live)?;
         let queue = live.meta.queue.clone();
         live.emit(StreamEvent::Queue(queue));
@@ -214,7 +253,8 @@ fn waits_until(live: &Live, q: &Queued) -> u64 {
 
 fn between(live: &Live) -> bool {
     let busy = ["working", "blocked", "ended", "connecting", "unconnected"];
-    !busy.contains(&live.chat.turn.state.as_str())
+    (!busy.contains(&live.chat.turn.state.as_str()) || live.lost())
+        && !live.reach.restarting
         && !live.meta.closed
         && live.sending.is_empty()
         && !live.unproven()

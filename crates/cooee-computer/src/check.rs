@@ -43,12 +43,21 @@ pub fn check(place: &Place) -> Vec<Finding> {
         .into()
 }
 
-fn try_one(place: &Place, what: &'static str, script: &str, wanted: &str) -> Finding {
+/// Whether the shed inside the computer answers, so that the Mac's can link to it.
+#[must_use]
+pub fn ready(place: &Place) -> bool {
+    inside(place, "shed ls").is_ok()
+}
+
+fn inside(place: &Place, script: &str) -> Result<String, String> {
     let config = place.ssh_config();
     let config = config.to_string_lossy();
-    let script = format!("{script}; true");
-    let args = ["-F", &config, "-o", "BatchMode=yes", place.name(), &script];
-    let said = said(Path::new("/usr/bin/ssh"), &args, b"", REASON);
+    let args = ["-F", &config, "-o", "BatchMode=yes", place.name(), script];
+    said(Path::new("/usr/bin/ssh"), &args, b"", REASON)
+}
+
+fn try_one(place: &Place, what: &'static str, script: &str, wanted: &str) -> Finding {
+    let said = inside(place, &format!("{script}; true"));
     let said = one_line(&said.unwrap_or_else(|e| e));
     Finding {
         what,

@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::{
     collections::BTreeMap,
     fmt,
@@ -5,14 +8,16 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+use crate::agents::DEFAULT;
 use serde_json::Value;
 use shed_client::{
     Calls, Stream,
     proto::{
-        ErrorCode, Event, EventsParams, Hello, Input, Method, Reported, RunParams, SendParams,
-        TerminalInfo, UploadParams, frame,
+        ErrorCode, Event, EventsParams, Hello, Input, MachineInfo, MachineParams, Method, Reported,
+        RunParams, SendParams, TerminalInfo, UploadParams, flow, frame,
     },
 };
+
 pub use shed_client::{Error as ShedError, MIN_PROTOCOL as SHED_MIN_PROTOCOL, Streamed};
 
 const CHUNK: usize = 1 << 20;
@@ -188,6 +193,35 @@ impl Shed {
         })
     }
 
+    /// # Errors [`ShedError`] when shed can't be asked for, or given, machine `name`, reached with `ssh -F ssh_config`; nothing changes when it has it.
+    pub fn link(&self, name: &str, ssh_config: &Path) -> Result<(), ShedError> {
+        let ssh_config = Some(ssh_config.to_owned());
+        if self
+            .machine(name)?
+            .is_some_and(|m| m.ssh_config == ssh_config)
+        {
+            return Ok(());
+        }
+        let machine = MachineParams {
+            name: name.to_owned(),
+            target: name.to_owned(),
+            ssh_config,
+        };
+        let machine = serde_json::to_value(machine).map_err(|e| ShedError::Bad(e.to_string()))?;
+        self.call_raw(Method::MachineAdd, machine).map(drop)
+    }
+
+    /// # Errors [`ShedError`] when shed can't be asked for, or told to forget, machine `name`.
+    pub fn unlink(&self, name: &str) -> Result<(), ShedError> {
+        self.machine(name)?
+            .map_or(Ok(()), |_| self.machine_rm(name))
+    }
+
+    fn machine(&self, name: &str) -> Result<Option<MachineInfo>, ShedError> {
+        let held = |m: &MachineInfo| m.name == name && m.flow.state != flow::Machine::Removed;
+        Ok(self.machines()?.into_iter().find(held))
+    }
+
     /// # Errors [`ShedError`] when shed's `agents` (of which these are the installed ones) fails.
     pub fn installed(&self) -> Result<Vec<Agent>, ShedError> {
         let agents = self.agents()?.into_iter();
@@ -259,12 +293,14 @@ pub struct Launch {
     pub mcp: Vec<Value>,
     /// The session's options, sent as ACP `_meta` (a persona's provider's session setup, #503).
     pub meta: Option<Value>,
+    /// The variable naming its own config home on this Mac; not used on another machine.
+    pub home: Option<(String, String)>,
     /// The agent session to load instead of a new one (#613).
     pub resume: Option<String>,
 }
 
 impl Launch {
-    /// # Errors `String` for args without an installed adapter or a policy shed lacks; else `agent`'s run in `name`.
+    /// # Errors `String` for args without an installed adapter or a policy shed lacks; else `agent`'s run in `name`, on the machine named before its `/`, which is lent this Mac's sign-in.
     pub fn run(
         &self,
         name: &str,
@@ -272,7 +308,10 @@ impl Launch {
         cwd: &Path,
         labels: &BTreeMap<String, String>,
     ) -> Result<RunParams, String> {
-        if !self.args.is_empty() && adapter.is_empty() {
+        let (machine, name) = name
+            .split_once('/')
+            .map_or((None, name), |(m, n)| (Some(m.to_owned()), n));
+        if !self.args.is_empty() && (adapter.is_empty() || machine.is_some()) {
             return Err(format!("ACP agent {agent} is not installed"));
         }
         let cmd = if self.args.is_empty() {
@@ -280,6 +319,8 @@ impl Launch {
         } else {
             adapter.iter().chain(&self.args).cloned().collect()
         };
+        let home = self.home.iter().filter(|_| machine.is_none());
+        let lent = machine.as_ref().map(|_| DEFAULT.to_owned());
         let policy = self.policy.clone().map(Value::String);
         let policy = policy.map(serde_json::from_value).transpose();
         let meta = match &self.meta {
@@ -292,13 +333,14 @@ impl Launch {
             cwd: cwd.to_owned(),
             cmd,
             effort: self.effort.clone(),
-            env: self.env.iter().cloned().collect(),
+            env: self.env.iter().chain(home).cloned().collect(),
             acp: Some(agent.to_owned()),
             policy: policy.map_err(|e| format!("policy: {e}"))?,
             resume: self.resume.clone(),
             mcp_servers: self.mcp.clone(),
             meta,
-            account: self.account.clone(),
+            account: self.account.clone().or(lent),
+            machine,
             ..RunParams::default()
         })
     }

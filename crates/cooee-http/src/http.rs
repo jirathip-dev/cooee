@@ -130,6 +130,9 @@ impl From<HubError> for ApiError {
             HubError::Shed(e) if let Some(said) = cooee_core::Shed::all_limited(&e) => {
                 (StatusCode::TOO_MANY_REQUESTS, said)
             }
+            HubError::Shed(e) if let Some(off) = cooee_hub::unlinked(&e) => {
+                (StatusCode::BAD_GATEWAY, off.to_owned())
+            }
             HubError::Shed(e)
                 if e.code() == Some(cooee_core::shed_proto::ErrorCode::NoSuchTerminal) =>
             {

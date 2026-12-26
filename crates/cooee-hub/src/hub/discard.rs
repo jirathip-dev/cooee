@@ -2,7 +2,7 @@ use std::{collections::BTreeSet, fs, path::Path};
 
 use cooee_core::{Calls as _, ShedError, shed_proto::ErrorCode};
 
-use super::{Hub, lock};
+use super::{Hub, away::machine, lock};
 
 const KEPT: &str = "discarded";
 
@@ -24,6 +24,24 @@ impl Hub {
         let mut kept = lock(&self.discarded);
         kept.retain(|t| !done.contains(t));
         self.save_kept(&kept);
+    }
+
+    pub(super) fn discard_there(&self) {
+        let there = lock(&self.discarded)
+            .iter()
+            .find(|t| machine(t).is_some())
+            .cloned();
+        let back = |t: &String| !self.shed.get(t).is_err_and(|e| not_yet(&e));
+        if there.as_ref().is_some_and(back) {
+            self.discard_kept();
+        }
+    }
+
+    pub(super) fn discard_first(&self, terminal: &str) {
+        let kept = lock(&self.discarded).contains(terminal);
+        if kept {
+            self.discard_kept();
+        }
     }
 
     fn closed(&self, terminal: &str) -> bool {

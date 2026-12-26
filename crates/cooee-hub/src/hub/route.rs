@@ -106,9 +106,7 @@ impl Hub {
         let offline = |e: HubError| refused(format!("OFFLINE: {} can't start: {e}", to.name()));
         let x = match open {
             Some(x) if text.is_empty() => x,
-            Some(x) => self
-                .send_after(&x, text, &rid, &[], before, None)
-                .map(|_| x)?,
+            Some(x) => self.send_on(&x, (text, &rid), before).map(|_| x)?,
             None if text.is_empty() => {
                 return Err(refused(format!("say what to hand to {}", to.name())));
             }

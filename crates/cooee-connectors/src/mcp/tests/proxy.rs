@@ -64,9 +64,12 @@ fn cooees_own_server_lists_its_tools_and_chiefs_and_routes_each_call() {
     let asked: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
     let seen = Arc::clone(&asked);
     let out = Mutex::new(Vec::new());
-    serve_on("t1", Cursor::new(own_server_input()), &out, &move |p, b| {
-        fake_ask(&seen, p, b)
-    });
+    serve_on(
+        ("t1", false),
+        Cursor::new(own_server_input()),
+        &out,
+        &move |p, b| fake_ask(&seen, p, b),
+    );
     let got = lines(&out);
     assert_eq!(got.len(), 6, "a notification gets no answer");
     assert_eq!(got[0]["result"]["protocolVersion"], "2025-03-26");

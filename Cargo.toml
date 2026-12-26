@@ -75,6 +75,8 @@ toml_edit = { version = "=0.25.18", default-features = false, features = ["parse
 # The HTTP server of cooee serve (#4): pinned as legacy (tokio and flate2 at the versions staging already locks), only the features it uses.
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "matched-path", "original-uri", "query", "tokio"] }
 tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "sync"] }
+# How many files cooee serve may hold open: launchd gives it 256.
+rustix = { version = "=1.1.6", features = ["process"] }
 futures-util = { version = "=0.3.34", default-features = false }
 # Gzip replies: gzip only, no brotli.
 flate2 = "=1.1.11"

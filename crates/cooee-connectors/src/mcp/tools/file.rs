@@ -52,7 +52,7 @@ fn data(path: &str) -> Result<Vec<u8>, String> {
     fs::read(&path).map_err(said)
 }
 
-pub(crate) fn read(args: Value) -> Result<Value, String> {
+pub(crate) fn read(args: Value, away: bool) -> Result<Value, String> {
     let ask: Ask = serde_json::from_value(args).map_err(|e| format!("send_file: {e}"))?;
     let (name, bytes) = match (ask.path.as_str(), ask.html.is_empty()) {
         ("", false) if ask.title.trim().is_empty() => {
@@ -63,13 +63,24 @@ pub(crate) fn read(args: Value) -> Result<Value, String> {
         (path, true) => {
             let name = found(path);
             let name = name.file_name().unwrap_or_default().to_string_lossy();
-            (name.into_owned(), data(path)?)
+            let name = name.into_owned();
+            if away {
+                let there = FileSend {
+                    name,
+                    title: ask.title,
+                    path: path.to_owned(),
+                    ..FileSend::default()
+                };
+                return serde_json::to_value(there).map_err(|e| e.to_string());
+            }
+            (name, data(path)?)
         }
     };
     let send = FileSend {
         name,
         title: ask.title,
         data: STANDARD.encode(bytes),
+        path: String::new(),
     };
     serde_json::to_value(send).map_err(|e| e.to_string())
 }
@@ -80,7 +91,7 @@ mod tests {
 
     #[test]
     fn a_page_or_a_readable_file_is_sent_and_nothing_else() {
-        let page = read(json!({ "html": "<p>hi", "title": "Plan" })).unwrap();
+        let page = read(json!({ "html": "<p>hi", "title": "Plan" }), false).unwrap();
         assert_eq!(
             page,
             json!({ "name": "page.html", "title": "Plan", "data": "PHA+aGk=" })
@@ -89,10 +100,15 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("costs.csv");
         fs::write(&path, "a,b").unwrap();
-        let file = read(json!({ "path": path })).unwrap();
+        let file = read(json!({ "path": path }), false).unwrap();
         assert_eq!(
             file,
             json!({ "name": "costs.csv", "title": "", "data": "YSxi" })
+        );
+        let there = read(json!({ "path": "~/costs.csv" }), true).unwrap();
+        assert_eq!(
+            there,
+            json!({ "name": "costs.csv", "title": "", "data": "", "path": "~/costs.csv" })
         );
         let refused = [
             (json!({}), "give path or html"),
@@ -105,13 +121,13 @@ mod tests {
             (json!({ "path": dir.join("gone.pdf") }), "gone.pdf"),
         ];
         for (ask, why) in refused {
-            let said = read(ask).unwrap_err();
+            let said = read(ask, false).unwrap_err();
             assert!(said.contains(why), "{said}");
         }
         let big = fs::File::create(dir.join("big.bin")).unwrap();
         big.set_len((16 << 20) + 1).unwrap();
         assert!(
-            read(json!({ "path": dir.join("big.bin") }))
+            read(json!({ "path": dir.join("big.bin") }), false)
                 .unwrap_err()
                 .contains("over 16 MB")
         );

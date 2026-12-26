@@ -13,7 +13,7 @@ use cooee_core::{
     },
 };
 
-use super::{Hub, HubError, Recipe, now};
+use super::{Hub, HubError, Recipe, away, now};
 use crate::{
     push::{Category, Level, Note},
     recipe::{profiles, recipe, refused},
@@ -62,13 +62,21 @@ impl Hub {
     pub fn starts(&self, who: &Who) -> Result<(String, String, PathBuf, Recipe), HubError> {
         let logins = self.logins().ok_or_else(|| refused("no sign-ins yet"))?;
         let list = profiles((&self.data, self.config_dir()));
-        let (agent, folder, recipe) = recipe(
+        let bot = list.iter().find(|a| a.id == who.profile);
+        let there = bot.and_then(away::folder);
+        let folder = Some(&who.folder).filter(|f| there.as_ref() != Some(f));
+        let folder = folder.cloned().unwrap_or_default();
+        let unplaced = self.unplaced(&folder);
+        let (agent, folder, mut recipe) = recipe(
             logins,
             (&self.data, self.config_dir(), &list, &self.mcp()?),
             (&who.agent, Some(&who.account), &who.profile),
-            who.folder.clone(),
+            folder,
             ((who.model.clone(), who.effort.clone()), false),
         )?;
+        if unplaced {
+            recipe.away = there;
+        }
         let name = logins.provider_name(&agent);
         Ok((agent, name, folder, recipe))
     }

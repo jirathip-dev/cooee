@@ -1,0 +1,115 @@
+#!/usr/bin/python3 -I
+"""Carries a bot's messages with one tool server to cooee on the Mac, and joins again when cooee restarts."""
+
+import json
+import os
+import socket
+import sys
+import threading
+import time
+
+PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 3129
+HELLO = f"{sys.argv[1]} {os.environ['COOEE_MCP']}\n".encode()
+REACH, OPEN, FIRST, AWAY, LONGEST = 5, 60, 20, 60, 30
+LOST = "cooee restarted while this ran: check whether it was done before you try again"
+GONE = "cooee isn't running: try again in a minute"
+SLOW = "this tool server is still starting again: try again in a minute"
+
+
+class Link:
+    def __init__(self):
+        self.lock = threading.Condition(threading.RLock())
+        self.sock = None
+        self.answered = False
+        self.away = GONE
+        self.refused = None
+        self.opening = []
+        self.waiting = {}
+
+    def say(self, message):
+        with self.lock:
+            sys.stdout.write(json.dumps(message) + "\n")
+            sys.stdout.flush()
+
+    def fail(self, id, why):
+        self.say({"jsonrpc": "2.0", "id": id, "error": {"code": -32000, "message": why}})
+
+    def send(self, line):
+        message = json.loads(line)
+        method, id = message.get("method"), message.get("id")
+        with self.lock:
+            if not self.lock.wait_for(lambda: self.sock, AWAY):
+                if method and id is not None:
+                    self.fail(id, self.away)
+                return
+            if method in ("initialize", "notifications/initialized"):
+                self.opening.append(line)
+            if method and id is not None:
+                self.waiting[json.dumps(id)] = id
+            try:
+                self.sock.sendall(line)
+            except OSError:
+                pass
+
+    def read(self, line):
+        message = json.loads(line)
+        if "refused" in message:
+            self.away = self.refused = message["refused"]
+            raise ConnectionRefusedError(self.away)
+        return message
+
+    def join(self):
+        self.refused = None
+        try:
+            sock = socket.create_connection(("127.0.0.1", PORT), REACH)
+        except OSError:
+            self.away = GONE
+            raise
+        self.away = SLOW
+        sock.settimeout(OPEN)
+        sock.sendall(HELLO)
+        lines = sock.makefile("rb")
+        for line in self.opening:
+            sock.sendall(line)
+            id = json.loads(line).get("id")
+            while id is not None and self.read(lines.readline()).get("id") != id:
+                pass
+        sock.settimeout(None)
+        with self.lock:
+            self.sock = sock
+            self.lock.notify_all()
+        return lines
+
+    def hear(self, lines):
+        for line in lines:
+            message = self.read(line)
+            with self.lock:
+                if "method" not in message:
+                    self.answered = True
+                    self.waiting.pop(json.dumps(message.get("id")), None)
+                self.say(message)
+
+    def keep(self):
+        start, wait = time.monotonic(), 1
+        while True:
+            joined = time.monotonic()
+            try:
+                self.hear(self.join())
+            except (OSError, ValueError):
+                pass
+            with self.lock:
+                self.sock = None
+                lost, self.waiting = self.waiting, {}
+                for id in lost.values():
+                    self.fail(id, self.refused or LOST)
+            now = time.monotonic()
+            if not self.answered and (lost or now - start > FIRST):
+                os._exit(1)
+            wait = 1 if now - joined > LONGEST else min(wait * 2, LONGEST)
+            time.sleep(wait)
+
+
+link = Link()
+threading.Thread(target=link.keep, daemon=True).start()
+for line in sys.stdin.buffer:
+    link.send(line)

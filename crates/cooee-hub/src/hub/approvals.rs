@@ -1,4 +1,7 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 use cooee_core::{
     Body, Calls as _, Card, Change, Item, Thread,
@@ -7,7 +10,17 @@ use cooee_core::{
     shed_proto::EventKind,
 };
 
-use super::{Hub, HubError, live::Live, lock, now};
+use super::{
+    Hub, HubError,
+    away::{folder, machine, runs_there},
+    live::Live,
+    lock, now,
+};
+
+fn starts_in(persona: &Agent, thread: &Thread) -> Option<PathBuf> {
+    let there = || machine(&thread.terminal).and_then(|_| thread.folder.clone());
+    persona.work_folder().or_else(there)
+}
 
 impl Hub {
     pub(super) fn asked(&self, live: &mut Live, seq: u64, request: EventKind) -> Vec<Change> {
@@ -27,7 +40,7 @@ impl Hub {
         let persona = self.persona(&live.meta.profile);
         let place = self.place_of(&persona, &live.meta);
         let who = (live.meta.agent.as_str(), persona.policy.as_deref());
-        let rules = self.rules_of(&persona);
+        let rules = self.rules_in(&persona, &live.meta);
         let verdict = rules.judge(&self.providers, who, (&action, &request), &place);
         let mut asked = Asked::of(id, &options, &action, &place.folder);
         asked.rule = place.narrowed(&action, asked.rule);
@@ -68,9 +81,24 @@ impl Hub {
     }
 
     pub(super) fn rules_of(&self, persona: &Agent) -> Rules {
-        self.rules_home(persona).map_or_else(Rules::default, |h| {
-            Rules::load(&h, persona.work_folder().as_deref())
-        })
+        self.rules_at(persona, persona.work_folder().as_deref())
+    }
+
+    fn rules_in(&self, persona: &Agent, thread: &Thread) -> Rules {
+        self.rules_at(persona, starts_in(persona, thread).as_deref())
+    }
+
+    /// Where the starter rules of `persona` allow reading: its work folder, or its folder on the bots' computer while that is on.
+    #[must_use]
+    pub fn rules_folder(&self, persona: &Agent) -> Option<PathBuf> {
+        let on = || runs_there(&persona.agent) && self.computer_on();
+        let there = || folder(persona).filter(|_| on());
+        persona.work_folder().or_else(there)
+    }
+
+    fn rules_at(&self, persona: &Agent, folder: Option<&Path>) -> Rules {
+        let home = self.rules_home(persona);
+        home.map_or_else(Rules::default, |h| Rules::load(&h, folder))
     }
 
     pub(super) fn shed_approve(
@@ -95,8 +123,8 @@ impl Hub {
                 .approve(terminal, option, None)
                 .map_err(Into::into),
             Some(a) => {
-                let profile = lock(live).meta.profile.clone();
-                self.answer(&profile, terminal, a, option)
+                let thread = lock(live).meta.clone();
+                self.answer(&thread, terminal, a, option)
             }
         };
         let mut live = lock(live);
@@ -133,19 +161,23 @@ impl Hub {
 
     fn answer(
         &self,
-        profile: &str,
+        thread: &Thread,
         terminal: &str,
         a: &Asked,
         option: &str,
     ) -> Result<(), HubError> {
         let harness = a.harness(option).map_err(HubError::Refused)?;
         if option == "always" {
-            let persona = self.persona(profile);
+            let persona = self.persona(&thread.profile);
             let home = self.rules_home(&persona).ok_or_else(|| {
                 HubError::Refused("this persona has no space to keep rules in".to_owned())
             })?;
-            Rules::add(&home, persona.work_folder().as_deref(), a.always(now()))
-                .map_err(|e| HubError::Refused(format!("the rule wasn't saved: {e}")))?;
+            Rules::add(
+                &home,
+                starts_in(&persona, thread).as_deref(),
+                a.always(now()),
+            )
+            .map_err(|e| HubError::Refused(format!("the rule wasn't saved: {e}")))?;
         }
         Ok(self.shed.approve(terminal, harness, Some(&a.id))?)
     }

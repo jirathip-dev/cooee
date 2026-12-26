@@ -7,12 +7,7 @@ use std::{
 };
 
 use axum::Router;
-use cooee_core::{
-    Config,
-    computer::{self, Place},
-    logins::Logins,
-    routines::runtime::Runner,
-};
+use cooee_core::{Config, computer::Place, logins::Logins, routines::runtime::Runner};
 use cooee_http::{API, Served, crash, hooks, router};
 use cooee_hub::{Hub, Seed, now};
 
@@ -138,13 +133,12 @@ fn run(
         .block_on(async {
             let listener = tokio::net::TcpListener::from_std(listener)?;
             let addr = listener.local_addr()?;
-            hub.listening(format!("http://127.0.0.1:{}{API}", addr.port()));
+            let url = format!("http://127.0.0.1:{}{API}", addr.port());
+            hub.listening(url.clone());
             if let Some(bind) = hooks {
                 listen(&runner, bind, until.clone())?;
             }
-            tokio::spawn(computer::keep(place, |line| {
-                cooee_core::note!("cooee: {line}");
-            }));
+            crate::computer::hold(place, hub.shed().clone(), url);
             Runner::every(&runner, Duration::from_secs(30));
             ready(addr);
             served(listener, router, until).await

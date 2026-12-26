@@ -1,10 +1,22 @@
-use std::{collections::BTreeMap, fs, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+};
 
 use cooee_core::{Body, Calls as _, Change, Kind, Launch, ShedError, shed_proto::AcpSession};
 
-use super::{Hub, HubError, LABEL, Recipe, live::Live, lock, now, refused};
+use super::{
+    Hub, HubError, LABEL, Recipe,
+    away::{self, machine},
+    live::Live,
+    lock, now,
+};
 
 const FRESH: &str = "The agent started again fresh: it couldn't pick up where it left off.";
+
+pub(super) fn not_started(e: &HubError) -> String {
+    format!("The agent couldn't start again: {e}")
+}
 
 impl Hub {
     /// Starts chat `id`'s agent again once it is gone or stopped (#613), same persona and folder, as `recipe` says: it resumes the agent's last session when the agent can, else starts fresh with one line saying so.
@@ -36,26 +48,55 @@ impl Hub {
         live: &Mutex<Live>,
         fallback: bool,
     ) -> Result<bool, HubError> {
-        let (old, agent, folder, session) = {
+        let (was, starts) = {
+            let l = lock(live);
+            (l.meta.terminal.clone(), Arc::clone(&l.reach.starts))
+        };
+        let _one = lock(&starts);
+        lock(live).reach.restarting = true;
+        let started = self.start_anew((id, &was), recipe, live, fallback);
+        lock(live).reach.restarting = false;
+        started
+    }
+
+    fn start_anew(
+        &self,
+        (id, was): (&str, &str),
+        recipe: &Recipe,
+        live: &Mutex<Live>,
+        fallback: bool,
+    ) -> Result<bool, HubError> {
+        let (old, agent, folder, session, refused) = {
             let l = lock(live);
             let m = &l.meta;
             let folder = m.folder.clone().unwrap_or_else(|| self.scratch.join(id));
             let session = Some(m.session.clone()).filter(|s| !s.is_empty());
-            (m.terminal.clone(), m.agent.clone(), folder, session)
+            let refused = m.terminal == was
+                && machine(&m.terminal).is_some()
+                && away::key_ended(&l.chat.items);
+            (
+                m.terminal.clone(),
+                m.agent.clone(),
+                folder,
+                session,
+                refused,
+            )
         };
-        if self.shed.get(&old).is_ok_and(|t| super::terminal_alive(&t)) {
+        self.discard_first(&old);
+        if !refused && (self.shed.get(&old)).is_ok_and(|t| super::terminal_alive(&t)) {
             return Ok(true);
         }
         if !fallback && session.is_none() {
             return Ok(false);
         }
-        fs::create_dir_all(&folder).map_err(|e| refused(&folder, &e))?;
         self.shed.hello()?;
-        let (launch, labels) = self.restart_launch(id, recipe)?;
+        self.make_folder(&old, &folder)?;
+        let (launch, labels) = self.restart_launch((id, &old), recipe)?;
         let cmd = self.adapter(&agent);
         let stamp = now();
         let start = |resume: Option<String>, tail: &str| {
             let terminal = format!("cooee-{id}-{stamp:x}{tail}");
+            let terminal = self.terminal(terminal, machine(&old).is_some());
             let launch = Launch {
                 resume,
                 ..launch.clone()
@@ -72,7 +113,10 @@ impl Hub {
             None if fallback => start(None, "f")?,
             None => return Ok(false),
         };
-        self.restarted(live, (&old, &terminal), resumed.is_none().then_some(recipe))?;
+        if !self.restarted(live, (&old, &terminal), resumed.is_none().then_some(recipe))? {
+            self.discard(&terminal);
+            return Ok(true);
+        }
         if let Err(e) = self.settle(id, &terminal, &ready) {
             cooee_core::note!("cooee: {id}: model: {e}");
         }
@@ -84,7 +128,7 @@ impl Hub {
         let code = self.shed.get(terminal).ok().and_then(|t| t.exit);
         let said = code.and_then(|c| self.exit_said(agent, terminal, c));
         self.discard(terminal);
-        said.map_or_else(|| e.into(), HubError::Refused)
+        said.map_or_else(|| away::said(e.into()), HubError::Refused)
     }
 
     pub(super) fn ready_unless_exited(
@@ -110,23 +154,17 @@ impl Hub {
     }
 
     fn restart_failed(&self, live: &Mutex<Live>, e: &HubError) {
-        let mut l = lock(live);
-        let text = format!("The agent couldn't start again: {e}");
-        let item = l.chat.push(now(), 0, Body::Note { text });
-        if let Err(e) = l.publish(self, vec![Change::Item(item)]) {
+        if let Err(e) = lock(live).note(self, not_started(e)) {
             cooee_core::note!("cooee: {e}");
         }
     }
 
     fn restart_launch(
         &self,
-        id: &str,
+        (id, old): (&str, &str),
         recipe: &Recipe,
     ) -> Result<(Launch, BTreeMap<String, String>), HubError> {
-        let mut launch = self.mcp_launch(id, recipe)?;
-        for (_, v) in &mut launch.env {
-            *v = v.replace("{thread}", id);
-        }
+        let launch = self.mcp_launch((id, old), recipe)?;
         let labels = BTreeMap::from([
             (LABEL.to_owned(), "1".to_owned()),
             (format!("{LABEL}.thread"), id.to_owned()),
@@ -139,8 +177,11 @@ impl Hub {
         live: &Mutex<Live>,
         (old, terminal): (&str, &str),
         fresh: Option<&Recipe>,
-    ) -> Result<(), HubError> {
+    ) -> Result<bool, HubError> {
         let mut l = lock(live);
+        if l.meta.closed || l.meta.terminal != old {
+            return Ok(false);
+        }
         l.applied = 0;
         terminal.clone_into(&mut l.meta.terminal);
         self.retarget(old, terminal);
@@ -158,6 +199,6 @@ impl Hub {
         l.chat.turn.report("done", None);
         changes.push(Change::State(l.chat.turn.clone()));
         l.publish(self, changes)?;
-        Ok(())
+        Ok(true)
     }
 }

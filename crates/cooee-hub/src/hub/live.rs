@@ -12,7 +12,7 @@ use cooee_core::{
 use tokio::sync::broadcast;
 
 use super::glance::{Glance, glance};
-use super::{Hub, HubError, Out, now, queue::Again, rooms, send::Proof};
+use super::{Hub, HubError, Out, now, queue::Again, reattach::Reach, rooms, send::Proof};
 use crate::push::note;
 
 pub(super) static REV: AtomicU64 = AtomicU64::new(0);
@@ -36,6 +36,7 @@ pub(super) struct Live {
     pub(super) was: String,
     pub(super) moved: u64,
     pub(super) stuck: bool,
+    pub(super) reach: Reach,
     pub(super) pending: Option<Queued>,
     pub(super) sent: Option<Instant>,
     pub(super) stopped_starting: bool,
@@ -72,6 +73,7 @@ impl Live {
             tx: None,
             moved: now(),
             stuck: false,
+            reach: Reach::default(),
             pending: None,
             sent: None,
             stopped_starting: false,

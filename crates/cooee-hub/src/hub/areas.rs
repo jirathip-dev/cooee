@@ -1,10 +1,11 @@
 use super::{
-    HubError, Seed, ask, events, expire, folders, fresh, grants, host, mail, models, proposals,
-    rooms, route, servers, setup, start, surface,
+    HubError, Seed, ask, away, events, expire, folders, fresh, grants, host, mail, models,
+    proposals, rooms, route, servers, setup, start, surface,
 };
 
 pub(super) struct Areas {
     pub(super) ask: ask::State,
+    pub(super) away: away::State,
     pub(super) events: events::State,
     pub(super) expire: expire::State,
     pub(super) folders: folders::State,
@@ -26,6 +27,7 @@ impl Areas {
     pub(super) fn open(seed: &Seed<'_>) -> Result<Self, HubError> {
         Ok(Self {
             ask: ask::State::default(),
+            away: away::State::open(seed),
             events: events::State::default(),
             expire: expire::State::open(seed),
             folders: folders::State::open(seed),

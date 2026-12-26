@@ -24,8 +24,12 @@ pub struct FileSend {
     /// The name the owner sees; empty: its file name.
     #[serde(default)]
     pub title: String,
-    /// Its bytes in base64.
+    /// Its bytes in base64; empty with a `path`.
+    #[serde(default)]
     pub data: String,
+    /// Where it is on the bots' computer: cooee reads it from there.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub path: String,
 }
 
 /// An agent's `skill` proposal (#218): the skill, and the one it edits.

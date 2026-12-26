@@ -13,7 +13,7 @@ use cooee_core::{
 
 use crate::{
     Hub, HubError, Upload,
-    recipe::{Data, profiles, recipe, seated},
+    recipe::{Data, again, profiles, recipe, seated},
 };
 
 /// What a turn runs on: the hub, the providers' sign-ins and the data and config folders.
@@ -139,17 +139,9 @@ impl Again {
     }
 
     fn recipe(&self) -> Result<(crate::Recipe, String), HubError> {
-        let (t, _) = self.hub.thread(&self.id)?;
-        let (data, config) = (&self.data.0, self.data.1.as_deref());
-        let list = profiles((data, config));
-        let (_, _, recipe) = recipe(
-            &self.logins,
-            (data, config, &list, &self.hub.mcp()?),
-            (&t.agent, Some(&t.account), &t.profile),
-            PathBuf::new(),
-            ((t.model, t.effort), t.setup),
-        )?;
-        Ok((recipe, self.logins.provider_name(&t.agent)))
+        let dirs = (self.data.0.as_path(), self.data.1.as_deref());
+        let (recipe, agent) = again(&self.hub, &self.logins, dirs, &self.id)?;
+        Ok((recipe, self.logins.provider_name(&agent)))
     }
 
     /// Starts the thread's agent again with its recipe now.

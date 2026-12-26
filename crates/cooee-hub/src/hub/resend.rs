@@ -59,6 +59,7 @@ impl Hub {
             l.chat.turn.report("working", None);
             let turn = Change::State(l.chat.turn.clone());
             l.publish(self, waited.into_iter().chain([turn]).collect())?;
+            l.reach.restarting = true;
             q
         };
         let started = self.start_again(id, recipe, &live, true);

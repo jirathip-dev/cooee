@@ -6,7 +6,11 @@ use cooee_core::{
 };
 use serde_json::json;
 
-use super::{Hub, HubError, Recipe, lock, refused};
+use super::{
+    Hub, HubError, Recipe,
+    away::{self, machine},
+    lock, refused,
+};
 
 #[derive(Default)]
 pub(super) struct State {
@@ -51,8 +55,15 @@ impl Hub {
         self.config.as_deref().and_then(Path::parent)
     }
 
-    pub(super) fn mcp_launch(&self, id: &str, recipe: &Recipe) -> Result<Launch, HubError> {
+    pub(super) fn mcp_launch(
+        &self,
+        (id, terminal): (&str, &str),
+        recipe: &Recipe,
+    ) -> Result<Launch, HubError> {
         let mut launch = recipe.launch.clone();
+        for (_, v) in &mut launch.env {
+            *v = v.replace("{thread}", id);
+        }
         let (Some(url), Ok(exe)) = (self.url.get(), std::env::current_exe()) else {
             return Ok(launch);
         };
@@ -69,6 +80,12 @@ impl Hub {
                 )));
             }
             s.resolved(&self.data).map_err(HubError::Refused)?;
+        }
+        if machine(terminal).is_some() {
+            let token = cooee_core::mcp::token(&self.areas.grants.mcp_key, id);
+            let names = std::iter::once(COOEE).chain(picked.iter().map(|s| s.name.as_str()));
+            launch.mcp = names.map(|n| away::tools(n, id, &token)).collect();
+            return Ok(launch);
         }
         let var = json!([{ "name": cooee_core::mcp::VAR, "value": format!("{url} {}", cooee_core::mcp::token(&self.areas.grants.mcp_key, id)) }]);
         let exe = exe.to_string_lossy();

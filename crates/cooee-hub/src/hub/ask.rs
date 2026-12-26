@@ -204,8 +204,12 @@ impl Hub {
         let reply = self.returned(e, reply)?;
         let text = format!("[Late reply from {}]: {reply}", e.name);
         let rid = format!("late-{}-{}", e.x, e.ask);
-        let (meta, turn) = self.thread(&e.id)?;
-        if !meta.closed && turn.state != "ended" {
+        let open = {
+            let live = self.live(&e.id)?;
+            let l = lock(&live);
+            !l.meta.closed && (l.chat.turn.state != "ended" || l.lost())
+        };
+        if open {
             self.queue_as(&e.id, (&text, &rid), &[], (None, None))?;
         }
         Ok(())
@@ -252,7 +256,7 @@ impl Hub {
             (m.asked_by == id && m.profile == target && !m.closed).then(|| m.id.clone())
         });
         match open {
-            Some(x) => self.send_after(&x, message, rid, &[], by, None).map(|_| x),
+            Some(x) => self.send_on(&x, (message, rid), by).map(|_| x),
             None => self.seat(target, (message, rid, &[]), |r| {
                 id.clone_into(&mut r.asked_by);
                 format!("{}\n\n{by}", r.instructions.trim_end())

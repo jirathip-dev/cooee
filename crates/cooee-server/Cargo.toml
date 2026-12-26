@@ -15,6 +15,7 @@ cooee-core.workspace = true
 cooee-http.workspace = true
 cooee-hub.workspace = true
 cooee-push.workspace = true
+rustix.workspace = true
 tokio = { workspace = true, features = ["macros", "signal", "time"] }
 
 [dev-dependencies]

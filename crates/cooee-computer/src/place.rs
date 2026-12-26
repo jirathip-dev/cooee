@@ -6,10 +6,12 @@ use std::{
 
 use cooee_base::{sha256, write_private};
 
-const IMAGE: [(&str, &str); 3] = [
+const IMAGE: [(&str, &str); 5] = [
     ("Containerfile", include_str!("../image/Containerfile")),
     ("sshd_config", include_str!("../image/sshd_config")),
     ("start", include_str!("../image/start")),
+    ("ready", include_str!("../image/ready")),
+    ("tools", include_str!("../image/tools")),
 ];
 
 /// Where one cooee keeps its computer's keys and settings, and what the computer is called.
@@ -39,7 +41,9 @@ impl Place {
         &self.name
     }
 
-    pub(crate) fn ssh_config(&self) -> PathBuf {
+    /// The SSH settings that reach it, written once cooee is let in.
+    #[must_use]
+    pub fn ssh_config(&self) -> PathBuf {
         self.dir.join("ssh_config")
     }
 
@@ -67,6 +71,10 @@ impl Place {
 
     pub(crate) fn web(&self) -> PathBuf {
         self.dir.join("web.sock")
+    }
+
+    pub(crate) fn door(&self) -> PathBuf {
+        self.dir.join("tools.sock")
     }
 
     pub(crate) fn key(&self) -> PathBuf {

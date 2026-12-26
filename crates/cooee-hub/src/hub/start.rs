@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, PoisonError},
     thread,
     time::Duration,
@@ -46,6 +46,8 @@ pub struct Recipe {
     pub skills: String,
     /// What its persona's harness can't be told on this account (#503).
     pub gaps: Vec<Gap>,
+    /// Its folder on the bots' computer, where it works while the owner has that on and its agent can run there; none: it works on this Mac.
+    pub away: Option<PathBuf>,
 }
 
 const TITLE: usize = 28;

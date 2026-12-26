@@ -1,0 +1,15 @@
+#!/bin/sh
+log=/run/user/1000/ready.log
+exec 2>>"$log"
+installed() {
+  shed agents --json | jq -e 'any(.[]; .id == "claude-acp" and .installed)' >/dev/null
+}
+pgrep -f /agents/claude-acp/ >/dev/null || shed agents add claude-acp --update >&2
+while :; do
+  if installed || shed agents add claude-acp; then
+    shed ls >/dev/null 2>&1 || shed serve --detach
+  fi
+  sleep 10
+done >&2 &
+cat >/dev/null
+kill $!

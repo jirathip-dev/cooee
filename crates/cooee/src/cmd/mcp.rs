@@ -2,7 +2,7 @@ use cooee_core::Config;
 
 use crate::cli::{Failed, Flag, Invocation};
 
-pub(super) const USAGE: &str = "mcp ls | mcp add <name> (<command> [<arg>...] | --url <url> [--type sse]) [--env K=secret:N|env:N]... [--header K=secret:N|env:N]... | mcp rm|enable|disable <name> | mcp proxy <server> --thread <id> | mcp serve --thread <id>";
+pub(super) const USAGE: &str = "mcp ls | mcp add <name> (<command> [<arg>...] | --url <url> [--type sse]) [--env K=secret:N|env:N]... [--header K=secret:N|env:N]... | mcp rm|enable|disable <name> | mcp proxy <server> --thread <id> | mcp serve [--away] --thread <id>";
 pub(super) const FLAGS: &[Flag] = &[];
 
 pub(super) fn run(inv: &Invocation) -> Result<(), Failed> {
@@ -15,7 +15,8 @@ pub(super) fn run(inv: &Invocation) -> Result<(), Failed> {
 fn mcp_agent(agent: &str, args: &[&str], usage: &str) -> Result<(), String> {
     match (agent, args) {
         ("proxy", [server, "--thread", thread]) => cooee_core::mcp::proxy(server, thread),
-        ("serve", ["--thread", thread]) => cooee_core::mcp::serve(thread),
+        ("serve", ["--thread", thread]) => cooee_core::mcp::serve(thread, false),
+        ("serve", ["--away", "--thread", thread]) => cooee_core::mcp::serve(thread, true),
         _ => Err(usage.to_owned()),
     }
 }

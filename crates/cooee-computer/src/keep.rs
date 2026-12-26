@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::{fs, io, process::Stdio, sync::Arc, thread, time::Duration};
+use std::{fs, io, path::Path, process::Stdio, sync::Arc, thread, time::Duration};
 
 use tokio::{
     net::UnixListener,
@@ -11,7 +11,7 @@ use tokio::{
 };
 
 use crate::{
-    Container, Place,
+    Container, Place, door,
     make::restore,
     tail::{REASON, Tail, one_line},
     web,
@@ -26,13 +26,21 @@ enum Held {
     TurnedOff,
 }
 
-/// Holds the computer's way to the web while the owner has it on, starts it again when it stopped, and stops it when turned off.
-pub async fn keep(place: Place, say: fn(&str)) {
-    let room = web::room();
+struct Rooms {
+    web: Arc<Semaphore>,
+    door: door::Room,
+}
+
+/// Holds the computer's way to the web and to cooee's tools (`open`) while the owner has it on, starts it again when it stopped, and stops it when turned off.
+pub async fn keep(place: Place, open: door::Open, say: fn(&str)) {
+    let rooms = Rooms {
+        web: web::room(),
+        door: door::room(),
+    };
     let mut stopped = true;
     loop {
         if place.wanted() || !stopped {
-            let held = hold(&place, &room, say).await;
+            let held = hold(&place, &rooms, &open, say).await;
             stopped = held == Ok(Held::Stopped);
             if let Err(e) = held {
                 say(&format!("the bots' computer: {e}"));
@@ -45,7 +53,12 @@ pub async fn keep(place: Place, say: fn(&str)) {
     }
 }
 
-async fn hold(place: &Place, room: &Arc<Semaphore>, say: fn(&str)) -> Result<Held, String> {
+async fn hold(
+    place: &Place,
+    rooms: &Rooms,
+    open: &door::Open,
+    say: fn(&str),
+) -> Result<Held, String> {
     let of = place.clone();
     let restored = aside(move || {
         restore(&Container, &of, &mut |step| {
@@ -55,14 +68,18 @@ async fn hold(place: &Place, room: &Arc<Semaphore>, say: fn(&str)) -> Result<Hel
     if !restored.await?? {
         return Ok(Held::Stopped);
     }
-    let listener = listen(place).map_err(|e| e.to_string())?;
+    let web = listen(&place.web()).map_err(|e| e.to_string())?;
+    let door = listen(&place.door()).map_err(|e| e.to_string())?;
     tokio::select! {
         done = tunnel(place) => done.map(|()| Held::TurnedOff),
-        end = web::serve(listener, room) => Err(match end {
-            Ok(()) => "its web filter ended".to_owned(),
-            Err(e) => format!("its web filter ended: {e}"),
-        }),
+        end = web::serve(web, &rooms.web) => Err(ended("web filter", end)),
+        end = door::serve(door, &rooms.door, open) => Err(ended("way to cooee's tools", end)),
     }
+}
+
+fn ended(what: &str, end: io::Result<()>) -> String {
+    let why = end.err().map_or_else(String::new, |e| format!(": {e}"));
+    format!("its {what} ended{why}")
 }
 
 async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -73,9 +90,8 @@ async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
     end.await.map_err(|e| e.to_string())
 }
 
-fn listen(place: &Place) -> io::Result<UnixListener> {
-    let at = place.web();
-    match fs::remove_file(&at) {
+fn listen(at: &Path) -> io::Result<UnixListener> {
+    match fs::remove_file(at) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
@@ -92,8 +108,11 @@ async fn tunnel(place: &Place) -> Result<(), String> {
     ] {
         ssh.args(["-o", option]);
     }
-    let from = format!("127.0.0.1:3128:{}", place.web().display());
-    ssh.args(["-T", "-R", &from, place.name(), "cat"]);
+    for (port, at) in [(3128, place.web()), (3129, place.door())] {
+        let from = format!("127.0.0.1:{port}:{}", at.display());
+        ssh.args(["-R", &from]);
+    }
+    ssh.args(["-T", place.name(), "cooee-ready"]);
     held(ssh, LOOK, || place.wanted()).await
 }
 

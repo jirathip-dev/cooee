@@ -10,8 +10,10 @@ use tokio::{
     io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, copy_bidirectional},
     net::UnixListener,
     sync::Semaphore,
-    time::{sleep, timeout},
+    time::timeout,
 };
+
+use crate::guests::each;
 
 pub use address::public;
 
@@ -20,9 +22,6 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const LAUNCHD_FILES: usize = 256;
 const FILES_EACH: usize = 2;
 const AT_ONCE: usize = LAUNCHD_FILES / 2 / FILES_EACH;
-const FILES_BACK: Duration = Duration::from_secs(1);
-const ENFILE: i32 = 23;
-const EMFILE: i32 = 24;
 
 pub(crate) fn room() -> Arc<Semaphore> {
     Arc::new(Semaphore::new(AT_ONCE))
@@ -30,31 +29,7 @@ pub(crate) fn room() -> Arc<Semaphore> {
 
 /// Lets the bots' computer reach the public web, and nothing else: an HTTP proxy that looks each name up itself; `room` is how many connections it holds at once.
 pub async fn serve(listener: UnixListener, room: &Arc<Semaphore>) -> io::Result<()> {
-    loop {
-        let Ok(kept) = Arc::clone(room).acquire_owned().await else {
-            return Ok(());
-        };
-        let from = match listener.accept().await {
-            Ok((from, _)) => from,
-            Err(e) => {
-                outlast(e).await?;
-                continue;
-            }
-        };
-        tokio::spawn(async move {
-            drop(answer(from, public).await);
-            drop(kept);
-        });
-    }
-}
-
-async fn outlast(e: io::Error) -> io::Result<()> {
-    match e.raw_os_error() {
-        Some(ENFILE | EMFILE) => sleep(FILES_BACK).await,
-        _ if e.kind() == io::ErrorKind::ConnectionAborted => {}
-        _ => return Err(e),
-    }
-    Ok(())
+    each(listener, room, |from| answer(from, public)).await
 }
 
 async fn answer<S>(mut from: S, may: fn(SocketAddrV4) -> bool) -> io::Result<()>

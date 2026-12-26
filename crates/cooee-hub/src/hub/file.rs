@@ -3,7 +3,7 @@ use cooee_core::{
     api::{File, FileSend},
 };
 
-use super::{Hub, HubError, lock, now};
+use super::{Hub, HubError, Upload, lock, now};
 use crate::turns::uploads;
 
 fn no(why: impl Into<String>) -> HubError {
@@ -54,6 +54,8 @@ impl Hub {
     #[expect(clippy::missing_errors_doc, reason = "a refusal is the tool's answer")]
     pub fn send_file(&self, (id, token): (&str, &str), f: FileSend) -> Result<String, HubError> {
         let meta = self.token_of(id, token)?;
+        let there = Some(f.path.trim()).filter(|p| !p.is_empty());
+        let there = there.map(|p| self.file_there(&meta, p)).transpose()?;
         let (to, speaker) = if meta.room.is_empty() {
             (meta.id, String::new())
         } else {
@@ -62,10 +64,14 @@ impl Hub {
         let title = f.title.trim();
         let title = if title.is_empty() { &f.name } else { title };
         let title: String = title.chars().take(120).collect();
-        let kept = uploads(&[File {
-            name: f.name,
-            data: f.data,
-        }])?;
+        let kept = if let Some(data) = there {
+            vec![Upload { name: f.name, data }]
+        } else {
+            uploads(&[File {
+                name: f.name,
+                data: f.data,
+            }])?
+        };
         let Some(file) = kept.first() else {
             return Err(no("no file"));
         };

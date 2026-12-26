@@ -1,7 +1,11 @@
 pub use cooee_core::api::SecretAsk;
 use cooee_core::{Calls as _, mcp, secrets};
 
-use super::{Hub, HubError, LABEL, proposals::Proposed};
+use super::{
+    Hub, HubError, LABEL,
+    away::{said, typed_into},
+    proposals::Proposed,
+};
 
 pub(super) struct Asked {
     name: String,
@@ -17,19 +21,21 @@ fn entered(name: &str) -> String {
 
 impl Hub {
     /// An agent's `secret` in thread `id`: a saved one (its persona's, else a shared one) is typed into the terminal at once once the persona used it, its first use asks the owner (#1043).
-    pub fn secret(&self, id: &str, token: &str, a: SecretAsk) -> Result<String, HubError> {
-        let persona = self.token_of(id, token)?.profile;
+    pub fn secret(&self, id: &str, token: &str, mut a: SecretAsk) -> Result<String, HubError> {
+        let me = self.token_of(id, token)?;
         if !mcp::var(&a.name) {
             return Err(HubError::Refused(
                 "name the secret like a variable: CRUNCHBASE_KEY".to_owned(),
             ));
         }
+        a.terminal = typed_into(&me, a.terminal)?;
+        let persona = me.profile;
         if a.save && persona.is_empty() {
             return Err(HubError::Refused(
                 "only a persona's thread can save a secret".to_owned(),
             ));
         }
-        let t = self.shed.get(&a.terminal)?;
+        let t = self.shed.get(&a.terminal).map_err(|e| said(e.into()))?;
         if t.acp.is_some() || t.labels.contains_key(&format!("{LABEL}.owner")) {
             return Err(HubError::Refused(format!(
                 "{} is an agent's session or the owner's shell: cooee types a secret only into a program's terminal",
@@ -40,7 +46,7 @@ impl Hub {
             .then(|| self.mail_code(&persona))
             .flatten()
         {
-            self.shed.type_line(&a.terminal, &code)?;
+            self.enter(&a.terminal, &code)?;
             return Ok(entered(&a.name));
         }
         let key = secrets::persona(&persona, &a.name);
@@ -71,6 +77,11 @@ impl Hub {
         Ok(said)
     }
 
+    fn enter(&self, terminal: &str, value: &str) -> Result<(), HubError> {
+        let typed = self.shed.type_line(terminal, value);
+        typed.map_err(|e| said(e.into()))
+    }
+
     fn saved_key(&self, persona: &str, key: &str, name: &str) -> Result<Option<String>, HubError> {
         let refused = |e: std::io::Error| HubError::Refused(e.to_string());
         if persona.is_empty() {
@@ -95,7 +106,7 @@ impl Hub {
             let v = secrets::get(&self.data, &key)
                 .map_err(|e| HubError::Refused(e.to_string()))?
                 .ok_or_else(|| HubError::Refused(format!("secret {} is gone", a.name)))?;
-            self.shed.type_line(&a.terminal, &v)?;
+            self.enter(&a.terminal, &v)?;
             secrets::used(&self.data, &key, persona).ok();
             return Ok(entered(&a.name));
         }
@@ -146,9 +157,7 @@ impl Hub {
             }
             secrets::used(&self.data, key, &a.persona).map_err(|e| e.to_string())?;
         }
-        self.shed
-            .type_line(&a.terminal, &v)
-            .map_err(|e| e.to_string())?;
+        self.enter(&a.terminal, &v).map_err(|e| e.to_string())?;
         let said = entered(&a.name);
         self.queue(id, &said, &format!("secret-{item}"), &[], None)
             .ok();

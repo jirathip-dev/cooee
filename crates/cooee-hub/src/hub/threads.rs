@@ -9,6 +9,7 @@ use tokio::sync::broadcast;
 
 use super::{
     Hub, HubError, LAG, Out, Resume,
+    away::unlinked,
     live::{Live, REV},
     lock, now, waits,
 };
@@ -86,7 +87,13 @@ impl Hub {
         if kind == Kind::Room {
             return self.stop_round(id, "stop", "");
         }
-        Ok(self.shed.cancel(&terminal)?)
+        let Err(e) = self.shed.cancel(&terminal) else {
+            return Ok(());
+        };
+        if self.stopped(&live, &terminal, &e)? {
+            return Ok(());
+        }
+        Err(e.into())
     }
 
     /// Closes the thread: kills and removes its terminal, once.
@@ -99,13 +106,13 @@ impl Hub {
             }
             l.meta.terminal.clone()
         };
-        self.shed.close(&terminal)?;
+        match self.shed.close(&terminal) {
+            Err(e) if unlinked(&e).is_some() => self.discard(&terminal),
+            done => done?,
+        }
         let mut live = lock(&live);
         live.meta.closed = true;
-        if !live.meta.asked_by.is_empty() {
-            let key = format!("{}>{}", live.meta.asked_by, live.meta.profile);
-            lock(&self.areas.ask.asks).remove(&key);
-        }
+        self.unask(&live.meta);
         self.save(&live)?;
         if live.chat.turn.state != "ended" {
             let changes = live

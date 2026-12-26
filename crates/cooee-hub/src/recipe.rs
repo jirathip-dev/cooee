@@ -31,6 +31,7 @@ pub fn recipe(
     folder: PathBuf,
     (mut picked, setup): ((String, String), bool),
 ) -> Result<(String, PathBuf, Recipe), HubError> {
+    let asked = !matches!(folder.to_str(), Some("" | "scratch"));
     let (agent, folder, mut recipe) = if id.is_empty() {
         let (account, launch) = logins.home(agent, account);
         let recipe = Recipe {
@@ -49,6 +50,7 @@ pub fn recipe(
         }
         let recipe = Recipe {
             mcp: a.mcp.iter().map(|k| k.server.clone()).collect(),
+            away: crate::hub::folder_away(a).filter(|_| !asked),
             ..crate::hub::persona(logins, a, account, (data, config, registry))?
         };
         (a.agent.clone(), a.work_folder().unwrap_or(folder), recipe)
@@ -67,6 +69,25 @@ pub fn recipe(
         recipe.setup = true;
     }
     Ok((agent, folder, recipe))
+}
+
+/// What thread `id`'s agent starts again with, and that agent.
+pub fn again(
+    hub: &Hub,
+    logins: &Logins,
+    (data, config): (&Path, Option<&Path>),
+    id: &str,
+) -> Result<(Recipe, String), HubError> {
+    let (t, _) = hub.thread(id)?;
+    let list = profiles((data, config));
+    let (_, _, recipe) = recipe(
+        logins,
+        (data, config, &list, &hub.mcp()?),
+        (&t.agent, Some(&t.account), &t.profile),
+        PathBuf::new(),
+        ((t.model, t.effort), t.setup),
+    )?;
+    Ok((recipe, t.agent))
 }
 
 /// What thread `id` launches with on fallback `seat` (#1126): its persona on the seat's agent and account.

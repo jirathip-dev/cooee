@@ -48,7 +48,7 @@ pub fn persona(
         .then(|| logins.own_home(&a.agent, &run))
         .flatten();
     let own = default_login && home.is_none();
-    launch.env.extend(home);
+    launch.home = home;
     let gaps = setup.gaps.into_iter();
     Ok(Recipe {
         account,

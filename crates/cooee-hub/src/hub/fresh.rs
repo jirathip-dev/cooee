@@ -2,7 +2,7 @@ use std::{sync::mpsc, time::Duration};
 
 use cooee_core::{Body, Change, Item};
 
-use super::{Hub, HubError, Recipe, Seed, lock, now, refused};
+use super::{Hub, HubError, Recipe, Seed, away::machine, lock, now};
 
 const HOUR: u64 = 3_600_000;
 const SUMMARY_WAIT: Duration = Duration::from_secs(180);
@@ -133,8 +133,12 @@ impl Hub {
                 "only a persona's chat starts fresh".to_owned(),
             ));
         }
-        std::fs::create_dir_all(&folder).map_err(|e| refused(&folder, &e))?;
-        let terminal = format!("cooee-{id}-{:x}n", now());
+        let moves = self.away(&agent, recipe);
+        let moves = moves.filter(|_| t.folder.as_deref().is_none_or(|f| self.unplaced(f)));
+        let away = moves.is_some() || machine(&t.terminal).is_some();
+        let folder = moves.cloned().unwrap_or(folder);
+        let terminal = self.terminal(format!("cooee-{id}-{:x}n", now()), away);
+        self.make_folder(&terminal, &folder)?;
         let session = self.start_terminal(id, (&terminal, &folder), &agent, recipe)?;
         let live = self.live(id)?;
         let mut l = lock(&live);
@@ -149,6 +153,9 @@ impl Hub {
         l.meta.handover = brief.join("\n\n");
         l.meta.skills.clone_from(&recipe.skills);
         l.meta.session.clear();
+        if moves.is_some() {
+            l.meta.folder = Some(folder);
+        }
         l.chat.turn.context = None;
         "done".clone_into(&mut l.chat.turn.state);
         self.retarget(&old, &terminal);

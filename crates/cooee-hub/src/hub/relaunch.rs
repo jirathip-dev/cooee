@@ -3,10 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use cooee_core::{
-    Body, Calls as _, Change, Item, Kind, ShedError, history,
-    shed_proto::{self, AcpSession},
-};
+use cooee_core::{Body, Calls as _, Change, Item, history, shed_proto::AcpSession};
 
 use super::{Hub, HubError, LABEL, Recipe, live::Live, lock, now, outside};
 
@@ -15,7 +12,7 @@ impl Hub {
     pub fn attach(&self, id: &str, folder: &Path, recipe: &Recipe) -> Result<Item, HubError> {
         let folder = self.allowed(folder).ok_or_else(|| outside(folder))?;
         let (_, agent) = self.idle(id)?;
-        self.relaunch(id, &folder, (&agent, recipe), None)
+        self.relaunch(id, (&folder, false), (&agent, recipe), None)
     }
 
     /// Switches thread `id` to ACP agent `agent` (#503) and `recipe`'s account (#76): a new session gets its brief and a handoff of the thread so far, as `relaunch` says; the thread keeps its id.
@@ -24,8 +21,9 @@ impl Hub {
         if was == agent && lock(&*self.live(id)?).meta.account == recipe.account {
             return Err(HubError::Refused(format!("it already runs on {agent}")));
         }
+        let away = self.stays_away(id, agent)?;
         let handoff = history::handoff(&self.store, id, 4_000)?;
-        self.relaunch(id, &folder, (agent, recipe), Some(&handoff))
+        self.relaunch(id, (&folder, away), (agent, recipe), Some(&handoff))
     }
 
     pub(super) fn idle(&self, id: &str) -> Result<(PathBuf, String), HubError> {
@@ -35,10 +33,8 @@ impl Hub {
             return Err(under_way());
         }
         let folder = l.meta.folder.clone();
-        Ok((
-            folder.unwrap_or_else(|| self.scratch.join(id)),
-            l.meta.agent.clone(),
-        ))
+        let folder = folder.unwrap_or_else(|| self.scratch.join(id));
+        Ok((folder, l.meta.agent.clone()))
     }
 
     pub(super) fn start_terminal(
@@ -52,7 +48,7 @@ impl Hub {
             (LABEL.to_owned(), "1".to_owned()),
             (format!("{LABEL}.thread"), id.to_owned()),
         ]);
-        let launch = self.mcp_launch(id, recipe)?;
+        let launch = self.mcp_launch((id, terminal), recipe)?;
         let cmd = self.adapter(agent);
         let run = (agent, cmd.as_slice());
         self.shed
@@ -64,7 +60,7 @@ impl Hub {
     fn relaunch(
         &self,
         id: &str,
-        folder: &Path,
+        (folder, away): (&Path, bool),
         (agent, recipe): (&str, &Recipe),
         handoff: Option<&str>,
     ) -> Result<Item, HubError> {
@@ -78,7 +74,7 @@ impl Hub {
             }
             l.meta.terminal.clone()
         };
-        let terminal = format!("cooee-{id}-{:x}", now());
+        let terminal = self.terminal(format!("cooee-{id}-{:x}", now()), away);
         let session = self.start_terminal(id, (&terminal, folder), agent, recipe)?;
         let mut live = lock(&live);
         if busy(&live) || live.meta.closed || live.meta.terminal != old {
@@ -107,66 +103,6 @@ impl Hub {
         }
         self.discard(&old);
         Ok(item)
-    }
-
-    pub(super) fn reattach(&self) -> Result<Option<u64>, ShedError> {
-        self.shed.hello()?;
-        self.discard_kept();
-        let mut since: Option<u64> = None;
-        let followed = |l: &Live| {
-            !l.meta.closed
-                && l.meta.kind != Kind::Room
-                && !matches!(l.chat.turn.state.as_str(), "ended" | "unconnected")
-        };
-        for live in self.all() {
-            let terminal = {
-                let l = lock(&live);
-                if !followed(&l) {
-                    continue;
-                }
-                l.meta.terminal.clone()
-            };
-            let got = self.shed.get(&terminal);
-            self.warm(&live).ok();
-            let mut live = lock(&live);
-            if !followed(&live) || live.meta.terminal != terminal {
-                continue;
-            }
-            if let Err(e) = self.load(&mut live) {
-                cooee_core::note!("cooee: {e}");
-                continue;
-            }
-            let changes = match got {
-                Ok(t) if super::terminal_alive(&t) => {
-                    since = Some(since.map_or(live.applied, |s| s.min(live.applied)));
-                    let r = t.reported.unwrap_or_default();
-                    let closed = live.chat.reported(&r.state, r.note);
-                    live.proof.untaken &= live.unproven();
-                    live.chat.turn.context = None;
-                    if let Some(s) = &t.session {
-                        live.chat.turn.apply_session(s);
-                    }
-                    closed
-                }
-                Ok(_) => live.chat.ended(now(), 0, "The agent stopped.".to_owned()),
-                Err(e) if e.code() == Some(shed_proto::ErrorCode::NoSuchTerminal) => live
-                    .chat
-                    .ended(now(), 0, "The agent is gone (shed restarted).".to_owned()),
-                Err(e) if e.code() == Some(shed_proto::ErrorCode::NoLink) => Vec::new(),
-                Err(e) => return Err(e),
-            };
-            let was = live.was.clone();
-            let done = live.publish(self, changes).map_err(HubError::from);
-            let seat = (live.meta.room.clone(), live.meta.profile.clone());
-            let why = live.failure(&was).filter(|_| !seat.0.is_empty());
-            drop(live);
-            let lost = why.map_or(Ok(()), |why| self.failed(&seat.0, &seat.1, &why));
-            let done = done.and(lost);
-            if let Err(e) = done {
-                cooee_core::note!("cooee: {e}");
-            }
-        }
-        Ok(since)
     }
 }
 

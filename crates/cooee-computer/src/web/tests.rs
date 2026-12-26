@@ -14,6 +14,7 @@ use tokio::{
 };
 
 use super::*;
+use crate::guests::outlast;
 use crate::scratch::owned;
 
 const HOME: &[&str] = &[

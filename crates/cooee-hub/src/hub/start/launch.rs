@@ -1,14 +1,18 @@
 use std::{
     collections::BTreeMap,
-    fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use cooee_core::{Body, Change, Chat, Queued, Thread, provider::Gap};
 
 use super::*;
-use crate::hub::{Hub, HubError, LABEL, live::Live, lock, now, refused};
+use crate::hub::{
+    Hub, HubError, LABEL,
+    away::{machine, said},
+    live::Live,
+    lock, now,
+};
 
 impl Hub {
     pub(in crate::hub) fn admit(
@@ -24,8 +28,10 @@ impl Hub {
         }
         self.offers(agent, &recipe.account, &recipe.model)?;
         let title = opening(text);
+        let away = self.away(agent, recipe);
+        let folder = away.map_or(folder, PathBuf::as_path);
         let (id, fresh) = self.mint(random_id, |id| Thread {
-            terminal: format!("cooee-{id}"),
+            terminal: self.terminal(format!("cooee-{id}"), away.is_some()),
             id,
             title,
             agent: agent.to_owned(),
@@ -92,39 +98,21 @@ impl Hub {
             let folder = l.meta.folder.clone();
             (l.meta.terminal.clone(), l.meta.agent.clone(), folder)
         };
-        let folder = if let Some(f) = folder {
-            f
-        } else {
-            let dir = self.scratch.join(id);
-            fs::create_dir_all(&dir).map_err(|e| refused(&dir, &e))?;
-            dir
-        };
+        let scratch = folder.is_none();
+        let folder = folder.unwrap_or_else(|| self.scratch.join(id));
         if fresh || (keep && self.shed.get(&terminal).is_err()) {
-            let room = Some(&recipe.room).filter(|r| !r.is_empty());
-            let mut labels = BTreeMap::from([
-                (LABEL.to_owned(), "1".to_owned()),
-                (format!("{LABEL}.thread"), room.map_or(id, |r| r).to_owned()),
-            ]);
-            if room.is_some() {
-                labels.insert(format!("{LABEL}.member"), recipe.profile.clone());
-            }
-            let mut launch = self.mcp_launch(id, recipe)?;
-            for (_, v) in &mut launch.env {
-                *v = v.replace("{thread}", id);
-            }
-            if let Err(e) = self.shed.run_acp(
-                &terminal,
-                (&agent, &self.adapter(&agent)),
-                &folder,
-                &labels,
-                &launch,
-            ) && self.shed.get(&terminal).is_err()
-            {
+            let made = if scratch || machine(&terminal).is_some() {
+                self.make_folder(&terminal, &folder)
+            } else {
+                Ok(())
+            };
+            let run = |()| self.run_first(id, (&terminal, &folder), &agent, recipe);
+            if let Err(e) = made.and_then(run) {
                 if !keep {
                     self.remove(id);
                     self.store.remove(id)?;
                 }
-                return Err(e.into());
+                return Err(said(e));
             }
             let mut l = lock(&live);
             l.meta.skills.clone_from(&recipe.skills);
@@ -146,5 +134,31 @@ impl Hub {
             Ok(first)
         })?;
         Ok(())
+    }
+
+    fn run_first(
+        &self,
+        id: &str,
+        (terminal, folder): (&str, &Path),
+        agent: &str,
+        recipe: &Recipe,
+    ) -> Result<(), HubError> {
+        let room = Some(&recipe.room).filter(|r| !r.is_empty());
+        let mut labels = BTreeMap::from([
+            (LABEL.to_owned(), "1".to_owned()),
+            (format!("{LABEL}.thread"), room.map_or(id, |r| r).to_owned()),
+        ]);
+        if room.is_some() {
+            labels.insert(format!("{LABEL}.member"), recipe.profile.clone());
+        }
+        let launch = self.mcp_launch((id, terminal), recipe)?;
+        let cmd = self.adapter(agent);
+        let run = self
+            .shed
+            .run_acp(terminal, (agent, &cmd), folder, &labels, &launch);
+        match run {
+            Err(e) if self.shed.get(terminal).is_err() => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 }

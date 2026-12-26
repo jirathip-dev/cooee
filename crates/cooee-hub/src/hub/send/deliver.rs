@@ -2,14 +2,15 @@ use std::{fs, path::PathBuf, sync::Mutex};
 
 use cooee_core::{
     Body, Calls as _, Change, Item, Queued, ShedError,
-    shed_proto::{ErrorCode, Reported},
+    shed_proto::{ErrorCode, Reported, RpcError},
 };
 
 use super::unsure::Unsure;
 use crate::hub::{
     Hub, HubError,
+    away::machine,
     live::{After, Live},
-    lock, now, refused,
+    lock, now, refused, terminal_alive,
 };
 
 impl Hub {
@@ -167,17 +168,9 @@ impl Hub {
         (was, from_idle): (&str, bool),
         (prompt, files): (&str, impl Iterator<Item = PathBuf>),
     ) -> Result<(), HubError> {
-        let got = (was == "ended").then(|| self.shed.get(terminal));
-        match got {
-            Some(Err(e)) if e.code() == Some(ErrorCode::NoSuchTerminal) => {
-                return Err(e.into());
-            }
-            Some(t) if !t.as_ref().is_ok_and(crate::hub::terminal_alive) => {
-                return Err(HubError::Refused(
-                    "the agent stopped, so it can't take the message".to_owned(),
-                ));
-            }
-            _ => {}
+        self.discard_first(terminal);
+        if was == "ended" {
+            self.takes(terminal)?;
         }
         let mut attachments = Vec::new();
         for path in files {
@@ -187,21 +180,29 @@ impl Hub {
             let handle = self
                 .shed
                 .attach(terminal, name, &data)
-                .map_err(|e| match e {
-                    ShedError::Rpc(r) => {
-                        HubError::Refused(format!("shed refused {name}: {}", r.message))
-                    }
-                    e => e.into(),
-                })?;
+                .map_err(|e| not_attached(name, e))?;
             attachments.push(handle);
         }
         let working = self.shed.working(terminal).map_err(HubError::from);
         let given = || self.shed.give(terminal, prompt, attachments);
-        let given = working.and_then(|()| given().map_err(unsure));
+        let given = working.and_then(|()| given().map_err(|e| unsure(terminal, e)));
         if from_idle && matches!(given, Err(HubError::Shed(_))) {
             self.idle_again(terminal);
         }
         given
+    }
+
+    fn takes(&self, terminal: &str) -> Result<(), HubError> {
+        let t = self.shed.get(terminal)?;
+        if terminal_alive(&t) {
+            return Ok(());
+        }
+        if t.exit.is_none() || machine(terminal).is_some() {
+            let gone = RpcError::new(ErrorCode::NoSuchTerminal, terminal);
+            return Err(ShedError::Rpc(gone).into());
+        }
+        let why = "the agent stopped, so it can't take the message";
+        Err(HubError::Refused(why.to_owned()))
     }
 
     pub(in crate::hub) fn idle_again(&self, terminal: &str) {
@@ -218,8 +219,22 @@ fn card_of(live: &Live, q: &Queued) -> Option<Item> {
     live.chat.items.iter().find(|i| i.id == card).cloned()
 }
 
-fn unsure(e: ShedError) -> HubError {
+fn not_attached(name: &str, e: ShedError) -> HubError {
+    let unheard = matches!(
+        e.code(),
+        Some(ErrorCode::NoLink | ErrorCode::NoSuchTerminal)
+    );
+    match e {
+        ShedError::Rpc(r) if !unheard => {
+            HubError::Refused(format!("shed refused {name}: {}", r.message))
+        }
+        e => e.into(),
+    }
+}
+
+fn unsure(terminal: &str, e: ShedError) -> HubError {
     match e.code() {
+        Some(ErrorCode::NoLink) if machine(terminal).is_some() => HubError::Unsure(e),
         Some(ErrorCode::Internal) | None => HubError::Unsure(e),
         Some(_) => HubError::Shed(e),
     }
