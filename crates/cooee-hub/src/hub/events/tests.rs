@@ -46,6 +46,7 @@ fn a_busy_thread_does_not_hold_up_another_threads_event() {
         raw_input: None,
         parent_call: None,
         exit_code: None,
+        output: None,
     };
     let dir = scratch("head-of-line");
     seed(&dir, "busy", "");

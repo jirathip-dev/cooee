@@ -160,9 +160,11 @@ impl From<Turn> for TurnState {
             text: t.text,
             state: t.state,
             note: t.note,
-            context: t.context.map(|c| ContextUse {
-                used: c.used,
-                size: c.size,
+            context: t.context.and_then(|c| {
+                Some(ContextUse {
+                    used: c.used?,
+                    size: c.size?,
+                })
             }),
             capabilities: t.capabilities,
             effort: t.effort,
@@ -235,6 +237,11 @@ mod tests {
             panic!("not a state");
         };
         assert_eq!(turn.context, Some(ContextUse { used: 5, size: 10 }));
+        let turn = r#"{"text":"","state":"working","context":{"used":5}}"#;
+        let Some(StreamEvent::State { turn }) = StreamEvent::parse("state", turn).unwrap() else {
+            panic!("not a state");
+        };
+        assert_eq!(turn.context, None, "how full it is can't be told");
         let turn = r#"{"text":"","state":"done","capabilities":{"images":true,"steer":false},"policy":"judge"}"#;
         let Some(StreamEvent::State { turn }) = StreamEvent::parse("state", turn).unwrap() else {
             panic!("not a state");

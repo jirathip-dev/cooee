@@ -141,14 +141,20 @@ impl Chat {
             | EventKind::LockCleared { .. }
             | EventKind::Quota(_)
             | EventKind::Phase { .. }
+            | EventKind::Steer { .. }
+            | EventKind::Question(_)
+            | EventKind::QuestionClosed { .. }
             | EventKind::Labels
             | EventKind::Flow { .. }
             | EventKind::Stuck { .. } => Vec::new(),
             EventKind::Session(s) => self.session(&s),
             EventKind::Account { account, was, .. } => vec![self.account(at, seq, &account, was)],
             EventKind::Usage(u) => {
-                self.turn.context = Some(u);
-                vec![Change::State(self.turn.clone())]
+                let measured = self.turn.measure(&u);
+                measured
+                    .then(|| Change::State(self.turn.clone()))
+                    .into_iter()
+                    .collect()
             }
             EventKind::State(r) => {
                 let over = matches!(r.state.as_str(), "done" | "error");

@@ -49,6 +49,7 @@ fn a_tool_call_then_text_then_another_tool_say_what_the_agent_does_until_the_rep
         raw_input: None,
         parent_call: None,
         exit_code: None,
+        output: None,
     };
     let text = EventKind::Text {
         text: "Found it. ".to_owned(),
@@ -129,5 +130,28 @@ fn shed_s_answer_goes_to_its_newest_open_approval_not_a_stale_one_or_cooees_own(
         chosen(own),
         None,
         "cooee's own card is not shed's to answer"
+    );
+}
+
+#[test]
+fn a_context_reading_without_a_window_never_reaches_an_app() {
+    let usage = |json: &str| -> crate::shed_proto::AcpUsage { serde_json::from_str(json).unwrap() };
+    let part = usage(r#"{"used":5}"#);
+    let whole = usage(r#"{"used":5,"size":10}"#);
+    let mut chat = Chat::default();
+    let mut read = |u| chat.apply(1, 1, EventKind::Usage(u), &Action::plain).len();
+    assert_eq!((read(part.clone()), read(whole.clone())), (0, 1));
+    assert_eq!(read(part.clone()), 0, "it keeps the last whole one");
+    assert_eq!(chat.turn.context, Some(whole));
+    let session = crate::shed_proto::AcpSession {
+        usage: Some(part),
+        ..Default::default()
+    };
+    let mut turn = cooee_proto::Turn::default();
+    assert!(!turn.apply_session(&session));
+    let sent = serde_json::to_value(&turn).unwrap();
+    assert!(
+        sent.get("context").is_none(),
+        "older apps can't read a part of one"
     );
 }

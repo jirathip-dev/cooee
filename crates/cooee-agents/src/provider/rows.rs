@@ -87,6 +87,7 @@ fn row(agent: &str, updates: &[Update]) -> crate::Body {
             raw_input: (!raw.is_null()).then(|| raw.clone()),
             parent_call: None,
             exit_code: None,
+            output: None,
         };
         chat.apply(1, seq.try_into().unwrap(), event, &read);
     }

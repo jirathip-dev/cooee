@@ -45,11 +45,7 @@ impl Turn {
 
     /// Takes `s`'s capabilities, effort, policy and usage, returning whether any changed.
     pub fn apply_session(&mut self, s: &crate::shed_proto::AcpSession) -> bool {
-        let mut changed = false;
-        if s.usage.is_some() && s.usage != self.context {
-            self.context.clone_from(&s.usage);
-            changed = true;
-        }
+        let mut changed = s.usage.as_ref().is_some_and(|u| self.measure(u));
         let caps = (s.capabilities != crate::shed_proto::Capabilities::default())
             .then_some(s.capabilities);
         if caps.is_some() && caps != self.capabilities {
@@ -63,6 +59,16 @@ impl Turn {
         if s.policy.is_some() && s.policy != self.policy {
             self.policy = s.policy;
             changed = true;
+        }
+        changed
+    }
+
+    /// Keeps how full the agent's context is; a reading with a part missing changes nothing, as older apps can't read one.
+    pub fn measure(&mut self, usage: &crate::shed_proto::AcpUsage) -> bool {
+        let whole = usage.used.is_some() && usage.size.is_some();
+        let changed = whole && self.context.as_ref() != Some(usage);
+        if changed {
+            self.context = Some(usage.clone());
         }
         changed
     }

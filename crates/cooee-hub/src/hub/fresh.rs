@@ -74,7 +74,8 @@ impl Hub {
             .turn
             .context
             .as_ref()
-            .map_or_else(estimate, |u| (u.used, u.size));
+            .and_then(|u| Some((u.used?, u.size?)))
+            .unwrap_or_else(estimate);
         let full = size > 0 && used.saturating_mul(100) >= size.saturating_mul(f.context_pct);
         full || now().saturating_sub(last.at) >= f.quiet_ms
     }
