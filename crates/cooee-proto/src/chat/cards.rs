@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use asked::Asked;
+pub(crate) use asked::short;
 pub use detail::Detail;
 pub use folded::*;
 

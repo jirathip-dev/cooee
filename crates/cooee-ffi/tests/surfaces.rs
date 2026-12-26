@@ -1,4 +1,4 @@
-use crate::common;
+use crate::common::{self, Heard};
 
 use std::sync::{Arc, Mutex};
 
@@ -6,11 +6,13 @@ use axum::{
     Json, Router,
     extract::State,
     http::StatusCode,
+    response::IntoResponse,
     routing::{get, post},
 };
+use cooee_ffi::StreamEvent;
 use cooee_ffi::models::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 use cooee_proto::activity::{Glanced, Overview, Pending};
-use cooee_proto::api::{ActivityToken, ApnsToken, Said};
+use cooee_proto::api::{ActivityToken, Alert, AlertAnswer, AlertAsk, ApnsToken, Here, Said};
 use cooee_proto::shed_proto::ApprovalOption;
 
 #[derive(Default)]
@@ -219,4 +221,93 @@ async fn push_tokens_endpoints_and_test_roundtrip() {
     let off = cli.unregister_activity().await.unwrap();
     assert_eq!(off, "live activity off");
     assert_eq!(log.lock().unwrap().activities_removed, 1);
+}
+
+type Asked = Arc<Mutex<Vec<Option<String>>>>;
+
+async fn alerts(State(asked): State<Asked>, headers: axum::http::HeaderMap) -> impl IntoResponse {
+    let since = headers.get("last-event-id");
+    let since = since.map(|v| v.to_str().unwrap().to_owned());
+    let n = {
+        let mut asked = asked.lock().unwrap();
+        asked.push(since);
+        asked.len()
+    };
+    let body = match n {
+        1 => concat!(
+            "id: 4\nevent: changed\ndata: {}\n\n",
+            "id: 5\nevent: alert\ndata: {\"tag\":\"t1\",\"thread\":\"t1\",\"title\":\"Chief needs you\",",
+            "\"body\":\"Use your Mini?\",\"waits\":true,\"ask\":{\"thread\":\"t1\",\"item\":7,",
+            "\"allow\":{\"option\":\"allow\",\"face_id\":true},\"deny\":{\"option\":\"deny\"}}}\n\n"
+        ),
+        2 => {
+            "id: 6\nevent: alert\ndata: {\"tag\":\"t2\",\"title\":\"Writer\",\"body\":\"Done.\"}\n\nid: 7\nevent: alert-over\ndata: {\"tag\":\"t1\"}\n\n"
+        }
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    ([("content-type", "text/event-stream")], body).into_response()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_macs_alerts_go_on_after_the_last_one_until_the_server_has_none() {
+    let asked = Asked::default();
+    let app = Router::new()
+        .route("/api/v1/notifications/events", get(alerts))
+        .with_state(Arc::clone(&asked));
+    let cli = common::client(&common::serve(app).await, Some("tok"));
+    let (ear, rx) = common::Ear::new();
+    let _alerts = cli.alerts(ear).unwrap();
+    let heard = tokio::task::spawn_blocking(move || common::until_end(&rx));
+    let heard = heard.await.unwrap();
+    let got: Vec<&Alert> = heard
+        .iter()
+        .filter_map(|h| match h {
+            Heard::Event(StreamEvent::Alert { alert }) => Some(alert),
+            _ => None,
+        })
+        .collect();
+    let ask = AlertAsk {
+        thread: "t1".into(),
+        item: 7,
+        allow: AlertAnswer {
+            option: "allow".into(),
+            face_id: true,
+        },
+        deny: AlertAnswer {
+            option: "deny".into(),
+            face_id: false,
+        },
+    };
+    assert_eq!((got[0].waits, got[0].ask.as_ref()), (true, Some(&ask)));
+    assert_eq!((got[1].body.as_str(), &got[1].ask), ("Done.", &None));
+    assert_eq!(got.len(), 2);
+    let over = |h: &Heard| matches!(h, Heard::Event(StreamEvent::AlertOver { tag }) if tag == "t1");
+    assert!(heard.iter().any(over));
+    assert!(matches!(
+        heard.last(),
+        Some(Heard::End(Some(cooee_ffi::FfiError::Http {
+            status: 404,
+            ..
+        })))
+    ));
+    let since = [None, Some("5".to_owned()), Some("7".to_owned())];
+    assert_eq!(*asked.lock().unwrap(), since);
+}
+
+#[tokio::test]
+async fn a_mac_says_when_its_owner_is_there_and_when_they_left() {
+    let app = Router::new().route(
+        "/api/v1/notifications/here",
+        post(async |Json(here): Json<Here>| Json(Said::new(format!("{here:?}"))))
+            .delete(async || Json(Said::new("away"))),
+    );
+    let cli = common::client(&common::serve(app).await, Some("tok"));
+    let here = Here {
+        alerts: true,
+        chat: Some("t1".into()),
+        idle: 1500,
+    };
+    let said = cli.mac_here(Some(here.clone())).await.unwrap();
+    assert_eq!(said, format!("{here:?}"));
+    assert_eq!(cli.mac_here(None).await.unwrap(), "away");
 }

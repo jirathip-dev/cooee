@@ -215,6 +215,7 @@ fn handle_install_fault(
         item: 0,
         category: cooee_server::Category::Open,
         level: cooee_server::Level::Active,
+        ask: None,
     };
     let push = cooee_server::Push::new(data).with_apns(config.apns.clone());
     log(data, &why)?;

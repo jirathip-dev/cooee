@@ -2,22 +2,26 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::action::Kind;
+use crate::{action::Kind, shed_proto::ApprovalOption};
 
 mod ansi;
 mod approve;
 mod asks;
+mod brief;
 mod glob;
 mod known;
+mod offer;
 mod place;
 mod programs;
 mod reach;
 mod rule;
 mod script;
 
-pub use approve::{Request, approval, harness_option};
+pub use approve::Request;
 pub use asks::Asks;
+pub use brief::Brief;
 pub use known::runs_alone;
+pub use offer::{approval, harness_option};
 pub use place::Place;
 pub use reach::{commands, hidden, reached, spaced};
 pub use rule::{exactly, strays};
@@ -63,17 +67,23 @@ pub struct Verdict {
     pub rule: Option<Rule>,
 }
 
-/// A harness's permission request: shed's id, the harness's one-time options and the rule Always allow saves.
+/// A harness's permission request: shed's id, the harness's options, one-time where it has them, and the rule Always allow saves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
     /// Shed's request id.
     pub id: String,
-    /// The harness's allow-once option id.
+    /// The harness's allow-once option id, else its lasting one.
     pub allow: String,
-    /// The harness's reject-once option id.
+    /// The harness's reject-once option id, else its lasting one.
     pub deny: String,
     /// What Always allow saves.
     pub rule: Rule,
+    /// The harness's own `allow` and `deny` options, whose kinds say whether they last.
+    #[serde(default)]
+    pub offered: Vec<ApprovalOption>,
+    /// What it asks for, in one line.
+    #[serde(default)]
+    pub brief: Brief,
 }
 
 /// The host of `url`, as a rule matches it: no scheme, user, port or path (`\\` ends it, as in a browser), lowercase, no trailing dot.

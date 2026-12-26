@@ -85,6 +85,7 @@ async fn pair_request(State(app): State<AppState>, headers: HeaderMap) -> Result
         item: 0,
         category: Category::Open,
         level: Level::Active,
+        ask: None,
     });
     Ok(Json(PairAsked { word, claim }).into_response())
 }

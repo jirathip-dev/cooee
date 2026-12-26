@@ -1,5 +1,7 @@
 mod words;
 
+pub(crate) use words::short;
+
 use serde::{Deserialize, Serialize};
 
 use super::ChatCard;

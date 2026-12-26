@@ -238,6 +238,24 @@ mod tests {
     }
 
     #[test]
+    fn an_option_named_deny_that_allows_is_never_sent_for_nobody() {
+        let dir = scratch("expire-named");
+        let sent = fake_shed(&dir);
+        let t0 = super::super::now();
+        let mark = json!({ "id": "r-1", "name": "nightly" });
+        seed(&dir, "run", &json!({}), Some(mark), t0);
+        let jsonl = dir.join("data/threads/run.jsonl");
+        let lines = fs::read_to_string(&jsonl).unwrap();
+        let named = lines.replace(r#""reject_once""#, r#""allow_once""#);
+        fs::write(&jsonl, named.replace(r#""reject""#, r#""deny""#)).unwrap();
+        let hub = hub(&dir);
+        hub.watch(t0 + EXPIRY);
+        assert!(card(&hub, "run").waits());
+        assert!(hub.approve("run", 2, "say", Some("no"), "phone").is_err());
+        assert!(sent.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn a_connectors_write_card_in_a_routines_run_expires_as_deny_and_the_owners_waits() {
         let dir = scratch("expire-tool");
         fake_shed(&dir);

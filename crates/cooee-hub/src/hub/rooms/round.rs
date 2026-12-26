@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use cooee_core::{Body, Change, Item, Reason, RoomTurn, agents, api::StreamEvent};
+use cooee_core::{Body, Change, Item, Reason, RoomTurn, agents, api::StreamEvent, plain};
 
 use super::{
     DEADLINE, OWNER, OpenAsks, PASS, TURNS, addresses_owner, display, named, refused, seated, stop,
@@ -80,7 +80,7 @@ impl Hub {
         let names = agents::list(self.config_dir(), &self.data);
         let text = format!("{} couldn’t reply. {why}", display(&names, persona));
         let item = l.chat.push(now(), 0, Body::Note { text });
-        self.room_push(&l.meta, persona, ("fail", why), item.id);
+        self.room_push(&l, persona, ("fail", why), item.id);
         l.publish(self, vec![Change::Item(item)])?;
         drop(l);
         self.replied(room, persona, None)
@@ -120,12 +120,15 @@ impl Hub {
         }
         if let Some(body) = reply {
             let item = l.chat.said(now(), 0, persona.to_owned(), body);
-            if let Body::Agent { text, .. } = &item.body
-                && addresses_owner(text)
-            {
+            if let Body::Agent { text, .. } = &item.body {
+                let text = plain(text);
                 let first = text.lines().find(|l| !l.trim().is_empty());
-                let said = ("needs", first.unwrap_or_default());
-                self.room_push(&l.meta, persona, said, item.id);
+                let first = first.unwrap_or_default();
+                if addresses_owner(&text) {
+                    self.room_push(&l, persona, ("needs", first), item.id);
+                } else if l.meta.round.is_empty() {
+                    self.room_push(&l, persona, ("done", first), item.id);
+                }
             }
             changes.push(Change::Item(item));
         }

@@ -57,10 +57,9 @@ impl Hub {
                 item: chat.items.last().map_or(0, |i| i.id),
                 category: crate::push::Category::Open,
                 level: crate::push::Level::Passive,
+                ask: None,
             };
-            if self.lets(&meta.profile, &note) {
-                self.push.send(&note);
-            }
+            self.tell(&meta.profile, &note, false);
         }
         if let Err(e) = ended {
             cooee_core::note!("cooee: {key}: {e}");

@@ -35,6 +35,15 @@ fn agent_hub(
 }
 
 fn ask_command(hub: &Hub, seq: u64, line: &str) {
+    ask_offering(
+        hub,
+        seq,
+        line,
+        &[("once", "allow_once"), ("no", "reject_once")],
+    );
+}
+
+fn ask_offering(hub: &Hub, seq: u64, line: &str, offered: &[(&str, &str)]) {
     let option = |id: &str, kind: &str| ApprovalOption {
         id: id.into(),
         name: id.into(),
@@ -48,7 +57,7 @@ fn ask_command(hub: &Hub, seq: u64, line: &str) {
         ask(
             format!("q{seq}"),
             line.into(),
-            vec![option("once", "allow_once"), option("no", "reject_once")],
+            offered.iter().map(|(id, kind)| option(id, kind)).collect(),
             Some(call),
         ),
     ));
@@ -85,6 +94,28 @@ fn always_allow_on_a_command_answers_the_same_command_again_until_the_rule_is_re
         2,
         "a removed rule still answered"
     );
+}
+
+#[test]
+fn a_saved_rule_never_gives_a_yes_that_lasts() {
+    use cooee_core::shed_proto::Method;
+    let dir = scratch("rule-lasting");
+    let server = shed_client::fake::Server::start().unwrap();
+    server.answer(Method::Send, json!({}));
+    let hub = persona_hub(&dir, &server);
+    ask_command(&hub, 1, "make");
+    let card = approval_cards(&hub)[0];
+    hub.approve("a", card, "always", None, "phone").unwrap();
+    ask_command(&hub, 2, "make");
+    assert_eq!(approval_cards(&hub), [card], "the rule answers");
+    let lasting = [("ever", "allow_always"), ("no", "reject_once")];
+    ask_offering(&hub, 3, "make", &lasting);
+    let items = hub.slice("a", None, 50, 0).unwrap().items;
+    let waiting = items.last().filter(|i| i.waits()).unwrap();
+    let Body::Approval { options, .. } = &waiting.body else {
+        panic!("{waiting:?}");
+    };
+    assert_eq!(options[0].kind, "allow_always", "the owner sees it lasts");
 }
 
 #[test]

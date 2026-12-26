@@ -292,6 +292,7 @@ impl Chat {
             StreamEvent::Queue { queued } => self.queue = queued,
             StreamEvent::Reset => return Effect::Reload,
             StreamEvent::Changed => return Effect::Home,
+            StreamEvent::Alert { .. } | StreamEvent::AlertOver { .. } => {}
             StreamEvent::RoomTurn { turn } => self.taking = Some(turn),
             StreamEvent::RoomStop { .. } => {
                 self.taking = None;

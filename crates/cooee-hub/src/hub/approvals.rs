@@ -4,7 +4,7 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Calls as _, Card, Change, Item, Thread,
+    Body, Calls as _, Change, Item, Thread,
     agents::{self, Agent, Home},
     rules::{Asked, Place, Request, Rules, approval},
     shed_proto::EventKind,
@@ -108,20 +108,14 @@ impl Hub {
         tapped: Item,
         option: &str,
     ) -> Result<Option<Item>, HubError> {
-        let asked = match &tapped.body {
-            Body::Approval {
-                card: Card {
-                    request: Some(a), ..
-                },
-                ..
-            } => Some(a.as_ref().clone()),
+        let card = match &tapped.body {
+            Body::Approval { card, .. } => Some(card),
             _ => None,
         };
+        let asked = card.and_then(|c| c.request.as_deref().cloned());
+        let ask = card.and_then(|c| c.reach.ask.as_deref());
         let sent = match &asked {
-            None => self
-                .shed
-                .approve(terminal, option, None)
-                .map_err(Into::into),
+            None => self.shed.approve(terminal, option, ask).map_err(Into::into),
             Some(a) => {
                 let thread = lock(live).meta.clone();
                 self.answer(&thread, terminal, a, option)
@@ -155,6 +149,8 @@ impl Hub {
             live.publish(self, closed)?;
         } else if sent.is_err() || asked.is_some() {
             live.publish(self, done.clone().map(Change::Item).into_iter().collect())?;
+        } else {
+            self.settled(&live.meta, tapped.id);
         }
         sent.map(|()| done.or(Some(tapped)))
     }

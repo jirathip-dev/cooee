@@ -5,9 +5,11 @@ use crate::action::{Action, Kind};
 
 mod approve;
 mod asks;
+mod brief;
 mod bypass;
 mod known;
 mod lines;
+mod offer;
 
 fn rule(effect: Effect, kind: Kind, pattern: &str) -> Rule {
     Rule::parse(

@@ -224,6 +224,7 @@ impl Hub {
             lock(&self.terminals).retain(|_, l| !Arc::ptr_eq(l, &live));
         }
         self.home.forget(id);
+        self.untell(id);
     }
 
     /// The push subscriptions and key.

@@ -167,7 +167,7 @@ impl Host for Hub {
     }
 
     fn alert(&self, a: &Alert) {
-        self.push.send(&Note {
+        let note = Note {
             title: a.title.clone(),
             body: a.body.clone(),
             tag: a.tag.clone(),
@@ -175,7 +175,12 @@ impl Host for Hub {
             item: a.item,
             category: Category::Open,
             level: Level::Passive,
-        });
+            ask: None,
+        };
+        let thread = note.thread().and_then(|id| Self::thread(self, id).ok());
+        if !thread.is_some_and(|(t, _)| t.muted_at(now())) {
+            self.tell("", &note, false);
+        }
     }
 
     fn get(&self, url: &str, headers: &[String]) -> Result<(u16, String), String> {

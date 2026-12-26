@@ -1,6 +1,6 @@
 [package]
 name = "cooee-viewer"
-description = "The Mac app's page and file viewer: Apple's web view inside a GPUI window, kept off the internet."
+description = "The Mac app's page and file viewer: Apple's web view inside a GPUI window, kept off the internet, and what the app asks macOS (notifications, Touch ID, idle)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

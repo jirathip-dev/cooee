@@ -49,6 +49,9 @@ pub struct Reach {
     /// The tool call the card answers: ACP's `toolCallId` (#925).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<String>,
+    /// Shed's request id of an approval with no `request`, so an answer reaches the one it was given to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
     /// How that tool call went, from its row (#925).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ran: Option<Ran>,
@@ -70,6 +73,14 @@ pub struct Ran {
 }
 
 impl Card {
+    /// Shed's id of the request it asks for; without one, an answer could reach another request.
+    #[must_use]
+    pub fn request_id(&self) -> Option<&str> {
+        let own = self.request.as_deref().map(|a| a.id.as_str());
+        own.or(self.reach.ask.as_deref())
+            .filter(|id| !id.is_empty())
+    }
+
     /// Whether a persona's action names a path outside its space (#924, #926).
     #[must_use]
     pub fn outside(&self) -> bool {

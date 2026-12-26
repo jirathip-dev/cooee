@@ -78,7 +78,7 @@ pub(crate) fn button(label: impl Into<gpui::SharedString>, strong: bool, p: Pale
         .text_color(color(front))
         .text_size(px(14.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(label.into())
+        .child(div().min_w_0().child(label.into()))
 }
 
 #[must_use]

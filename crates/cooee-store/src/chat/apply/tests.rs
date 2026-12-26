@@ -134,6 +134,45 @@ fn shed_s_answer_goes_to_its_newest_open_approval_not_a_stale_one_or_cooees_own(
 }
 
 #[test]
+fn shed_s_answer_goes_to_the_approval_it_was_tapped_on_before_a_newer_one() {
+    let mut chat = Chat::default();
+    let mut ask = |at, id: &str| {
+        let ask = EventKind::ApprovalRequest {
+            id: id.to_owned(),
+            tool: "Edit".to_owned(),
+            options: Vec::new(),
+            call: None,
+            parent_call: None,
+        };
+        chat.apply(at, at, ask, &Action::plain);
+        let item = chat.items.last().unwrap();
+        let Body::Approval { card, .. } = &item.body else {
+            unreachable!();
+        };
+        (item.id, card.reach.ask.clone())
+    };
+    let (first, second) = (ask(1, "q1"), ask(2, "q2"));
+    assert_eq!(
+        (first.1.as_deref(), second.1.as_deref()),
+        (Some("q1"), Some("q2"))
+    );
+    assert_eq!(ask(3, "").1, None);
+    chat.tap(first.0, "yes", "phone", 4);
+    chat.approved(5, "yes".to_owned());
+    let settled = |i: &&Item| {
+        matches!(
+            &i.body,
+            Body::Approval {
+                chosen: Some(_),
+                ..
+            }
+        )
+    };
+    let settled: Vec<u64> = chat.items.iter().filter(settled).map(|i| i.id).collect();
+    assert_eq!(settled, [first.0]);
+}
+
+#[test]
 fn a_context_reading_without_a_window_never_reaches_an_app() {
     let usage = |json: &str| -> crate::shed_proto::AcpUsage { serde_json::from_str(json).unwrap() };
     let part = usage(r#"{"used":5}"#);

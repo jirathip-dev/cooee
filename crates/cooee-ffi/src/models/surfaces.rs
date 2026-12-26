@@ -1,6 +1,42 @@
 use cooee_proto::ApnsEnv;
 use cooee_proto::activity::{Glanced, Overview, Pending};
+use cooee_proto::api::{Alert, AlertAnswer, AlertAsk, Here};
 use cooee_proto::shed_proto::ApprovalOption;
+
+/// A notification's button: the card's option, and whether the server wants the owner's passkey with it.
+#[uniffi::remote(Record)]
+pub struct AlertAnswer {
+    pub option: String,
+    pub face_id: bool,
+}
+
+/// The card an [`Alert`] may be answered with, once: a lasting yes is only in the app.
+#[uniffi::remote(Record)]
+pub struct AlertAsk {
+    pub thread: String,
+    pub item: u64,
+    pub allow: AlertAnswer,
+    pub deny: AlertAnswer,
+}
+
+/// One notification for a Mac, off [`crate::client::CooeeClient::alerts`].
+#[uniffi::remote(Record)]
+pub struct Alert {
+    pub tag: String,
+    pub thread: String,
+    pub title: String,
+    pub body: String,
+    pub waits: bool,
+    pub ask: Option<AlertAsk>,
+}
+
+/// What a Mac in use says: whether it shows alerts, the chat in front, and how many milliseconds ago the owner touched it.
+#[uniffi::remote(Record)]
+pub struct Here {
+    pub alerts: bool,
+    pub chat: Option<String>,
+    pub idle: u64,
+}
 
 /// Which APNs gateway issued a device or Live Activity token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

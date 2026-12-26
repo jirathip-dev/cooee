@@ -109,6 +109,8 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
             textInputButtonTitle: "Send", textInputPlaceholder: "Reply…")
         let approval = UNNotificationCategory(
             identifier: "approval", actions: [allow, deny, say], intentIdentifiers: [])
+        let denial = UNNotificationCategory(
+            identifier: "deny", actions: [say], intentIdentifiers: [])
 
         let reply = UNTextInputNotificationAction(
             identifier: "reply", title: "Reply", options: [.authenticationRequired],
@@ -116,7 +118,7 @@ internal final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         let replyCategory = UNNotificationCategory(
             identifier: "reply", actions: [reply], intentIdentifiers: [])
 
-        center.setNotificationCategories([approval, replyCategory])
+        center.setNotificationCategories([approval, denial, replyCategory])
         Task { @MainActor in
             let settings = await center.notificationSettings()
             if settings.authorizationStatus == .authorized {

@@ -18,6 +18,7 @@ use crate::features::devices::connect;
 use crate::features::files::{pane::FilesPane, ready};
 use crate::features::groups::Groups;
 use crate::features::home::pane::HomePane;
+use crate::features::notifications::Notifications;
 use crate::features::updates::updater::{
     acknowledge_startup_if_pending, recover_interrupted_swaps, running_app_bundle_path,
 };
@@ -72,6 +73,7 @@ pub struct Desk {
     pub(crate) chat: ChatPane,
     pub(crate) groups: Groups,
     pub(crate) parts: parts::Parts,
+    pub(crate) notifications: Notifications,
     sheet: Option<Box<dyn sheet::Sheet>>,
     pub(crate) files: FilesPane,
     pub(crate) settings: settings::SettingsState,
@@ -120,6 +122,7 @@ impl Desk {
             chat: ChatPane::default(),
             groups: Groups::default(),
             parts: parts::Parts::default(),
+            notifications: Notifications::start(window, cx),
             sheet: None,
             files: FilesPane::default(),
             settings: settings::SettingsState::default(),
@@ -196,6 +199,7 @@ impl Desk {
             self.hear(h, cx);
         }
         changed |= self.poll_search(cx);
+        changed |= self.follow_notifications(cx);
         self.follow_panel(cx);
         for link in self.files.clicked() {
             cx.open_url(&link);
@@ -214,6 +218,9 @@ impl Desk {
         match heard {
             Heard::Event(id, event) => self.hear_chat(&id, *event, cx),
             Heard::Home => self.reload_home(cx),
+            Heard::Alert(alert) => self.hear_alert(&alert, cx),
+            Heard::AlertOver(tag) => self.notifications.over(tag),
+            Heard::NoAlerts => self.notifications.unsupported(),
             Heard::Connection(state) => {
                 self.offline = state != cooee_ffi::models::ConnectionState::Live;
                 if !self.offline && matches!(self.chat.reload, Reload::Failed(_)) {

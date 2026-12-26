@@ -1,15 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::{Asked, Effect, Rule, Verdict, hidden, place::at_home, programs::installed};
-use crate::{
-    Body, Card,
-    action::{Action, Call, Kind},
-    shed_proto::ApprovalOption,
-};
+use super::{place::at_home, programs::installed};
+use crate::action::{Action, Call, Kind};
 
-const PATHS: [&str; 20] = [
+pub(super) const PATHS: [&str; 20] = [
     "path",
     "paths",
     "file",
@@ -32,12 +28,18 @@ const PATHS: [&str; 20] = [
     "root",
 ];
 
-const WIDER: [&str; 4] = [
+const WIDER: [&str; 8] = [
     "permissions",
     "additionalPermissions",
     "additional_permissions",
     "networkApprovalContext",
+    "sandbox_permissions",
+    "sandboxPermissions",
+    "with_escalated_permissions",
+    "dangerouslyDisableSandbox",
 ];
+
+const AS_GIVEN: &str = "use_default";
 
 const WIDER_WORDS: [&str; 3] = ["permission", "network access", "://"];
 
@@ -108,7 +110,7 @@ impl Request {
         paths.into_iter().map(on).collect()
     }
 
-    fn paths(&self, kind: Kind) -> Vec<String> {
+    pub(super) fn paths(&self, kind: Kind) -> Vec<String> {
         let located = self.locations.iter().map(|p| p.display().to_string());
         let mut found: Vec<String> = located.chain(self.diffs.iter().cloned()).collect();
         let input = self.raw_input.as_ref().and_then(Value::as_object);
@@ -137,7 +139,7 @@ impl Request {
         self.title.starts_with("grep") || self.input("output_mode").is_some()
     }
 
-    fn input(&self, key: &str) -> Option<&Value> {
+    pub(super) fn input(&self, key: &str) -> Option<&Value> {
         self.raw_input.as_ref()?.get(key)
     }
 
@@ -174,12 +176,15 @@ impl Request {
         Action { subject, ..a }
     }
 
-    /// Whether it asks for more than the agent's sandbox gives: files, the network or a page.
+    /// Whether it asks for more than the agent's sandbox gives: files, the network, a page or no sandbox at all.
     #[must_use]
     pub fn widens(&self, kind: Kind) -> bool {
         let given = |key: &&str| {
-            let value = self.input(key);
-            value.is_some_and(|v| !v.is_null() && v.as_object().is_none_or(|o| !o.is_empty()))
+            self.input(key).is_some_and(|value| match value {
+                Value::Null | Value::Bool(false) => false,
+                Value::Object(o) => !o.is_empty(),
+                value => value != AS_GIVEN,
+            })
         };
         let title = self.title.to_lowercase();
         let says = |word: &&str| title.contains(word);
@@ -228,93 +233,4 @@ fn names_any(input: &Value) -> bool {
 
 fn leaves(text: &str) -> bool {
     text.starts_with(['/', '~', '$']) || text.split('/').any(|part| part == "..")
-}
-
-#[must_use]
-pub fn harness_option(options: &[ApprovalOption], kind: &str, prefix: &str) -> String {
-    let o = options.iter().find(|o| o.kind == kind);
-    let o = o.or_else(|| options.iter().find(|o| o.kind.starts_with(prefix)));
-    let o = o.or_else(|| options.iter().find(|o| o.id.starts_with(prefix)));
-    o.map_or_else(String::new, |o| o.id.clone())
-}
-
-impl Asked {
-    /// Shed's request `id` with the harness's `options`, and the rule Always allow would save for `a` in `folder`.
-    #[must_use]
-    pub fn of(id: String, options: &[ApprovalOption], a: &Action, folder: &Path) -> Self {
-        Self {
-            id,
-            allow: harness_option(options, "allow_once", "allow"),
-            deny: harness_option(options, "reject_once", "reject"),
-            rule: Rule::proposed(a, folder),
-        }
-    }
-
-    /// The harness option a rule's verdict answers with (`None`: it asks the owner).
-    #[must_use]
-    pub fn ruled(&self, verdict: &Verdict) -> Option<&str> {
-        match verdict.effect {
-            Effect::Ask => None,
-            Effect::Allow => Some(&self.allow),
-            Effect::Deny => Some(&self.deny),
-        }
-    }
-
-    /// The harness option the owner's tap (`allow`, `always` or `deny`) sends.
-    pub fn harness(&self, option: &str) -> Result<&str, String> {
-        match option {
-            "allow" | "always" => Ok(&self.allow),
-            "deny" => Ok(&self.deny),
-            o => Err(format!("no option {o}: allow, always or deny")),
-        }
-    }
-
-    /// The rule Always allow saves at `now`, made by the card.
-    #[must_use]
-    pub fn always(&self, now: u64) -> Rule {
-        Rule {
-            by: "card".to_owned(),
-            at: now,
-            ..self.rule.clone()
-        }
-    }
-}
-
-/// The persona's three-button card for `a` (Allow, Always allow <what>, Deny), keeping `asked` so a restart can answer; a command hiding another (`$(..)`, backticks) gets no Always allow, as no saved rule would ever answer it.
-#[must_use]
-pub fn approval(a: Action, asked: Asked, folder: Option<&Path>, request: &Request) -> Body {
-    let option = |id: &str, name: String, kind: &str| ApprovalOption {
-        id: id.to_owned(),
-        name,
-        kind: kind.to_owned(),
-    };
-    let sticks = !(a.kind == Kind::Run && hidden(&a.subject));
-    let always = sticks.then(|| {
-        let what = format!("Always allow {}", asked.rule.what());
-        option("always", what, "allow_always")
-    });
-    let options = [Some(option("allow", "Allow".to_owned(), "allow_once"))]
-        .into_iter()
-        .chain([
-            always,
-            Some(option("deny", "Deny".to_owned(), "reject_once")),
-        ])
-        .flatten()
-        .collect();
-    let mut card = Card {
-        action: Some(a.kind),
-        folder: folder.map(|f| f.display().to_string()),
-        why: a.why,
-        request: Some(Box::new(asked)),
-        ..Card::default()
-    };
-    card.reach.paths = request.paths(a.kind);
-    card.reach.call.clone_from(&request.tool_call);
-    Body::Approval {
-        tool: a.subject,
-        options,
-        tapped: None,
-        chosen: None,
-        card,
-    }
 }

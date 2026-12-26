@@ -44,6 +44,28 @@ pub(crate) async fn register_device_passkey(client: Arc<CooeeClient>) -> Result<
     Ok(())
 }
 
+pub(crate) async fn send_answer(
+    client: Arc<CooeeClient>,
+    (thread, item): (&str, u64),
+    (option, face_id): (String, bool),
+    value: Option<String>,
+) -> Result<(), FfiError> {
+    let passkey = if face_id {
+        Some(prove_passkey(client.clone()).await?)
+    } else {
+        None
+    };
+    let body = Approve {
+        item,
+        option,
+        value,
+        passkey,
+    };
+    let path = format!("/threads/{}/approve", segment(thread));
+    client.post_typed::<_, IgnoredAny>(&path, body).await?;
+    Ok(())
+}
+
 impl Desk {
     pub(crate) fn approve(
         &mut self,
@@ -54,24 +76,11 @@ impl Desk {
         face_id: bool,
         cx: &mut Context<Self>,
     ) {
-        let path = format!("/threads/{}/approve", segment(&thread));
+        let to = thread.clone();
         self.call(
             cx,
-            async move |c| {
-                let passkey = if face_id {
-                    Some(prove_passkey(c.clone()).await?)
-                } else {
-                    None
-                };
-                let body = Approve {
-                    item,
-                    option,
-                    value,
-                    passkey,
-                };
-                c.post_typed::<_, IgnoredAny>(&path, body).await
-            },
-            move |desk, _, _| {
+            async move |c| send_answer(c, (&to, item), (option, face_id), value).await,
+            move |desk, (), _| {
                 desk.chat.fields.forget(&thread, item);
                 desk.error = None;
             },

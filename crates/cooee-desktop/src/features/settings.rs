@@ -19,6 +19,7 @@ pub(crate) struct Page {
 static PAGES: &[&Page] = &[
     &features::signins::PAGE,
     &features::connectors::PAGE,
+    &features::notifications::PAGE,
     &features::devices::PAGE,
     &features::look::PAGE,
 ];

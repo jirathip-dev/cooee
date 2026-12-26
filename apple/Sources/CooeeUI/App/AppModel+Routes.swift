@@ -76,7 +76,7 @@ extension AppModel {
     }
 
     private func keep(_ answer: PushAnswer, key: String) {
-        let unsent = unsent(in: answer.thread)
+        let unsent = unsent(in: answer.chat)
         switch answer.action {
         case .reply(let text): unsent.keep(KeptMessage(text: text, randomId: key))
         case .say(let text) where unsent.draft.isEmpty: unsent.draft = text

@@ -103,6 +103,7 @@ async fn push_test(State(hub): State<Arc<Hub>>, me: Paired) -> Result<Json<Said>
         item: 0,
         category: Category::Open,
         level: Level::Active,
+        ask: None,
     };
     hub.push().send_to(Some(&me), &note);
     Ok(Json(Said::new("test alert sent")))

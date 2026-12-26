@@ -14,6 +14,8 @@ pub mod home;
 mod look;
 #[cfg(any(target_os = "macos", test))]
 mod memory;
+#[cfg(any(target_os = "macos", test))]
+pub(crate) mod notifications;
 #[cfg(target_os = "macos")]
 mod routines;
 #[cfg(target_os = "macos")]

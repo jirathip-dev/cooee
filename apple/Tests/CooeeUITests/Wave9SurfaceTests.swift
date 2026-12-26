@@ -221,7 +221,9 @@ final class RecordingSurfaceService: GlanceService, PushService, @unchecked Send
 
 /// Builds a `UNNotificationContent` shaped identically to `crates/cooee-server/src/push/apns.rs` (`build_apns_json`):
 /// APNs puts the thread in `aps.thread-id` (`content.threadIdentifier`) and NEVER adds a `userInfo["thread"]` key.
-private func makeServerPushContent(thread: String, item: UInt64, category: String?) throws -> UNNotificationContent {
+private func makeServerPushContent(
+    thread: String, item: UInt64, category: String?, ask: (thread: String, item: UInt64)? = nil
+) throws -> UNNotificationContent {
     var aps: [String: Any] = [
         "alert": ["title": "Fix the build", "body": "needs you"],
         "thread-id": thread,
@@ -229,7 +231,8 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
         "sound": "default",
     ]
     if let category { aps["category"] = category }
-    let raw: [String: Any] = ["aps": aps, "url": "/t/\(thread)", "item": item]
+    var raw: [String: Any] = ["aps": aps, "url": "/t/\(thread)", "item": item]
+    if let ask { raw["ask"] = ["thread": ask.thread, "item": ask.item] }
     let json = try JSONSerialization.data(withJSONObject: raw)
     let userInfo = try #require(try JSONSerialization.jsonObject(with: json) as? [AnyHashable: Any])
     let content = UNMutableNotificationContent()
@@ -288,6 +291,32 @@ private func makeServerPushContent(thread: String, item: UInt64, category: Strin
     let empty = try makeServerPushContent(thread: "", item: 42, category: "approval")
     #expect(PushPayload(content: empty) == nil)
     #expect(PushPayload.resolve(actionIdentifier: "allow", content: empty, replyText: nil) == nil)
+}
+
+@MainActor @Test func aGroupsPushIsAnsweredOnTheBotsOwnCardAndOpensTheGroup() async throws {
+    let service = RecordingSurfaceService()
+    let app = AppModel(service: service)
+    let push = try makeServerPushContent(
+        thread: "room", item: 9, category: "approval", ask: (thread: "s1", item: 3))
+    let resolve = { PushPayload.resolve(actionIdentifier: $0, content: push, replyText: "Use a branch") }
+    #expect(resolve(UNNotificationDefaultActionIdentifier) == .openThread("room"))
+    for action in ["allow", "deny", "say"] {
+        guard case .answer(let answer) = resolve(action) else {
+            Issue.record("No answer for \(action)")
+            return
+        }
+        #expect(PushPayload.missed(answer).threadIdentifier == "room")
+        await app.handlePushAnswer(answer)
+    }
+    #expect(service.answers.map(\.thread) == ["s1", "s1", "s1"])
+    #expect(service.answers.map(\.item) == [3, 3, 3])
+    #expect(service.answers.map(\.option) == ["allow", "deny", "say"])
+
+    guard case .answer(let reply) = resolve("reply") else {
+        Issue.record("No reply")
+        return
+    }
+    #expect(reply.thread == "room" && reply.item == 9)
 }
 
 @MainActor @Test func handlePushAnswerForwardsExactServerOptions() async throws {

@@ -204,7 +204,11 @@ fn each_push_kind_sets_its_category_and_interruption_level() {
         endpoint: tok("a"),
         apns: ApnsEnv::Production,
     };
-    for (category, id) in [(Category::Approval, "approval"), (Category::Reply, "reply")] {
+    for (category, id) in [
+        (Category::Approval, "approval"),
+        (Category::Deny, "deny"),
+        (Category::Reply, "reply"),
+    ] {
         let n = Note {
             category,
             ..test_note()

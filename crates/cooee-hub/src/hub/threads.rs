@@ -1,4 +1,7 @@
-use std::{path::PathBuf, sync::atomic::Ordering};
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::Ordering},
+};
 
 use cooee_core::{
     Calls as _, Kind, Thread, Turn,
@@ -183,11 +186,21 @@ impl Hub {
         id: &str,
         cursor: &str,
     ) -> Result<(Resume, broadcast::Receiver<Out>), HubError> {
+        self.subscribe_mac(id, cursor).map(|(r, rx, _)| (r, rx))
+    }
+
+    /// [`Hub::subscribe`] for a Mac's window, open whether or not anyone is there: while the last value is held, the stream alone doesn't count as the owner reading the chat.
+    pub fn subscribe_mac(
+        &self,
+        id: &str,
+        cursor: &str,
+    ) -> Result<(Resume, broadcast::Receiver<Out>, Arc<()>), HubError> {
         let live = self.entry(id)?;
         let mut live = lock(&live);
         let resume = self.since(&live, cursor);
+        let mac = Arc::clone(&live.macs);
         let tx = live.tx.get_or_insert_with(|| broadcast::channel(LAG).0);
-        Ok((resume, tx.subscribe()))
+        Ok((resume, tx.subscribe(), mac))
     }
 
     #[must_use]

@@ -16,6 +16,11 @@ impl Desk {
                 if let Err(e) = link.watch_home() {
                     self.error = Some(e.to_string());
                 }
+                if self.notifications.on()
+                    && let Err(e) = link.watch_alerts()
+                {
+                    self.error = Some(e.to_string());
+                }
                 self.link = Some(link);
                 self.reload_home(cx);
             }
@@ -34,6 +39,7 @@ impl Desk {
             link.stop();
         }
         self.guard.reset();
+        self.notifications.leave();
         self.home = HomePane::default();
         self.portrait = crate::app::portrait::Portrait::default();
         self.birds.reset_header();

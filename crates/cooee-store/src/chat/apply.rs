@@ -113,13 +113,21 @@ impl Chat {
         }
     }
 
-    fn asked(&mut self, at: u64, seq: u64, tool: String, options: Vec<ApprovalOption>) -> Change {
+    fn asked(
+        &mut self,
+        (at, seq): (u64, u64),
+        id: String,
+        tool: String,
+        options: Vec<ApprovalOption>,
+    ) -> Change {
+        let mut card = Card::default();
+        card.reach.ask = Some(id).filter(|id| !id.is_empty());
         let body = Body::Approval {
             tool,
             options,
             tapped: None,
             chosen: None,
-            card: Card::default(),
+            card,
         };
         Change::Item(self.push(at, seq, body))
     }
@@ -169,9 +177,9 @@ impl Chat {
             }
             call @ EventKind::ToolCall { .. } => self.tool_call(at, seq, call, read),
             EventKind::Plan { entries, .. } => self.plan(at, seq, entries),
-            EventKind::ApprovalRequest { tool, options, .. } => {
-                vec![self.asked(at, seq, tool, options)]
-            }
+            EventKind::ApprovalRequest {
+                id, tool, options, ..
+            } => vec![self.asked((at, seq), id, tool, options)],
             EventKind::Approved { option, .. } => self.approved(seq, option),
             EventKind::Reply { text, stop_reason } => self.replied(at, seq, text, stop_reason),
             EventKind::Exited { .. } | EventKind::Killed
@@ -206,7 +214,7 @@ impl Chat {
     }
 
     fn approved(&mut self, seq: u64, option: String) -> Vec<Change> {
-        let open = self.items.iter().rev().find(|i| {
+        let open = |i: &&Item| {
             matches!(
                 i.body,
                 Body::Approval {
@@ -219,8 +227,12 @@ impl Chat {
                     ..
                 }
             )
-        });
-        let item = open.map(|i| i.id).and_then(|id| {
+        };
+        let given =
+            |i: &&Item| matches!(&i.body, Body::Approval { tapped: Some(t), .. } if *t == option);
+        let mut waiting = self.items.iter().rev().filter(open);
+        let latest = waiting.clone().next();
+        let item = waiting.find(given).or(latest).map(|i| i.id).and_then(|id| {
             self.update(id, seq, |b| {
                 if let Body::Approval { chosen, .. } = b {
                     *chosen = Some(option);

@@ -237,7 +237,7 @@ public final class ChatModel: Identifiable {
         case .roomAsk(let ask): heard(ask)
         case .roomTurn(let turn): taking = turn
         case .roomStop: (taking, asks) = (nil, [])
-        case .changed: break
+        case .changed, .alert, .alertOver: break
         }
     }
 

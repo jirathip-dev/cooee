@@ -28,6 +28,8 @@ pub(crate) fn persona(kind: Kind, subject: &str, card: Card) -> Item {
             by: String::new(),
             at: 0,
         },
+        offered: Vec::new(),
+        brief: crate::rules::Brief::default(),
     };
     let options = ["allow", "always", "deny"].map(|o| ApprovalOption {
         id: o.to_owned(),

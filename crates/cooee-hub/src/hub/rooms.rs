@@ -2,13 +2,13 @@ use std::{path::PathBuf, sync::OnceLock};
 
 use cooee_core::{
     Kind, Member, Thread,
-    agents::{self, Agent, Notify},
+    agents::{self, Agent},
     api::{RoomStop, StreamEvent},
     mention_key, mentions,
 };
 
-use super::{Hub, HubError, Recipe, lock, now};
-use crate::push::{Level, Note};
+use super::{Hub, HubError, Recipe, live::Live, lock, now};
+use crate::push::Note;
 
 mod asks;
 mod round;
@@ -95,18 +95,7 @@ pub(super) struct State {
 }
 
 impl Hub {
-    pub(super) fn lets(&self, persona: &str, note: &Note) -> bool {
-        let owner = note.level == Level::TimeSensitive;
-        persona.is_empty()
-            || agents::find(self.config_dir(), &self.data, persona)
-                .map_or(Notify::Needs, |a| a.notify_level())
-                .lets(owner)
-    }
-
     pub(super) fn routed(&self, meta: &Thread, note: Note) -> Option<Note> {
-        if !self.lets(&meta.profile, &note) {
-            return None;
-        }
         let room = Some(&meta.room).filter(|r| !r.is_empty());
         let Some(room) = room.and_then(|r| self.live(r).ok()) else {
             return Some(note);
@@ -115,21 +104,18 @@ impl Hub {
         if room.meta.muted_at(now()) {
             return None;
         }
-        let names = agents::list(self.config_dir(), &self.data);
         let last = room.chat.items.last().map_or(0, |i| i.id);
-        Some(note.in_room(&room.meta, &display(&names, &meta.profile), last))
+        Some(note.in_room(&room.meta, last))
     }
 
-    fn room_push(&self, room: &Thread, persona: &str, (key, line): (&str, &str), item: u64) {
-        if room.muted_at(now()) {
+    fn room_push(&self, room: &Live, persona: &str, (key, line): (&str, &str), item: u64) {
+        if room.meta.muted_at(now()) {
             return;
         }
         let names = agents::list(self.config_dir(), &self.data);
         let name = display(&names, persona);
-        let note = Note::new(room, (key, &name, line), item);
-        if self.lets(persona, &note) {
-            self.push.send(&note.in_room(room, &name, item));
-        }
+        let note = Note::new(&room.meta, (key, &name, line), item);
+        self.tell(persona, &note.in_room(&room.meta, item), room.viewed(self));
     }
 
     pub(super) fn room_doing(&self, meta: &Thread, doing: &str) {

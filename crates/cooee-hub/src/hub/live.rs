@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, VecDeque},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Instant,
 };
 
@@ -33,6 +36,7 @@ pub(super) struct Live {
     pub(super) text_at: u64,
     pub(super) flushing: bool,
     pub(super) tx: Option<broadcast::Sender<Out>>,
+    pub(super) macs: Arc<()>,
     pub(super) was: String,
     pub(super) moved: u64,
     pub(super) stuck: bool,
@@ -71,6 +75,7 @@ impl Live {
             text_at: 0,
             flushing: false,
             tx: None,
+            macs: Arc::default(),
             moved: now(),
             stuck: false,
             reach: Reach::default(),
@@ -86,6 +91,18 @@ impl Live {
             held: Vec::new(),
             doing: String::new(),
         }
+    }
+
+    pub(super) fn watched(&self) -> bool {
+        self.tx.as_ref().is_some_and(|t| t.receiver_count() > 0)
+    }
+
+    pub(super) fn viewed(&self, hub: &Hub) -> bool {
+        let streams = self
+            .tx
+            .as_ref()
+            .map_or(0, broadcast::Sender::receiver_count);
+        streams >= Arc::strong_count(&self.macs) || hub.mac_shows(&self.meta.id, now())
     }
 
     pub(super) fn turn(&self) -> Turn {
@@ -143,7 +160,7 @@ impl Live {
             || !self.sending.is_empty()
             || self.unproven()
             || !self.held.is_empty()
-            || self.tx.as_ref().is_some_and(|t| t.receiver_count() > 0);
+            || self.watched();
         if self.unloaded.is_some() || busy || now < self.used + IDLE {
             return;
         }
@@ -204,20 +221,28 @@ impl Live {
         self.publish(hub, vec![Change::Item(item)])
     }
 
+    fn card(&mut self, hub: &Hub, card: &mut Item) {
+        if !self.meta.room.is_empty() {
+            card.speaker.clone_from(&self.meta.profile);
+            if let Some(c) = self.chat.items.iter_mut().find(|c| c.id == card.id) {
+                c.speaker.clone_from(&card.speaker);
+            }
+            hub.room_ask(&self.meta, card.clone());
+        }
+        if closed(&card.body) {
+            hub.settled(&self.meta, card.id);
+        }
+    }
+
     pub(super) fn publish(&mut self, hub: &Hub, changes: Vec<Change>) -> Result<(), StoreError> {
         let store = &hub.store;
         for mut change in changes {
             if let Change::Item(i) = &mut change
                 && matches!(i.body, Body::Approval { .. })
-                && !self.meta.room.is_empty()
             {
-                i.speaker.clone_from(&self.meta.profile);
-                if let Some(c) = self.chat.items.iter_mut().find(|c| c.id == i.id) {
-                    c.speaker.clone_from(&i.speaker);
-                }
-                hub.room_ask(&self.meta, i.clone());
+                self.card(hub, i);
             }
-            let watched = self.tx.as_ref().is_some_and(|t| t.receiver_count() > 0);
+            let watched = self.viewed(hub);
             let beat = self.meta.routine.as_ref();
             if beat.is_some_and(|r| r.id == cooee_core::agents::HEARTBEAT) {
                 if let Change::State(t) = &change
@@ -226,10 +251,11 @@ impl Live {
                 {
                     hub.beat_end(&self.meta, &self.chat, t);
                 }
-            } else if let Some(n) = note(&self.meta, &self.chat, &change, &self.was, watched, now())
+            } else if let who = (|| hub.who(&self.meta))
+                && let Some(n) = note(&self.meta, &self.chat, &change, &self.was, who, now())
                 && let Some(n) = hub.routed(&self.meta, n)
             {
-                hub.push.send(&n);
+                hub.tell(&self.meta.profile, &n, watched);
             }
             if let Change::State(turn) = &change {
                 self.was.clone_from(&turn.state);
@@ -262,6 +288,10 @@ impl Live {
         hub.relist(self);
         Ok(())
     }
+}
+
+fn closed(body: &Body) -> bool {
+    matches!(body, Body::Approval { chosen, card, .. } if chosen.is_some() || card.line.is_some())
 }
 
 fn acknowledged(body: &Body) -> bool {

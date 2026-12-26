@@ -92,6 +92,11 @@ impl Desk {
             let rejects = o.kind.starts_with("reject") || id == "deny";
             let thread = thread.to_owned();
             button(o.name.clone(), n == 0, self.palette)
+                .h_auto()
+                .min_h(px(36.))
+                .max_w_full()
+                .py(px(6.))
+                .rounded(px(18.))
                 .id(SharedString::from(format!("answer-{thread}-{item}-{n}")))
                 .on_click(cx.listener(move |desk, _, _, cx| {
                     let field = Field::of(&thread, item, "");

@@ -1,5 +1,5 @@
 use super::{
-    HubError, Seed, ask, away, events, expire, folders, fresh, grants, host, mail, models,
+    HubError, Seed, ask, away, events, expire, folders, fresh, grants, host, macs, mail, models,
     proposals, rooms, route, servers, setup, start, surface,
 };
 
@@ -12,6 +12,7 @@ pub(super) struct Areas {
     pub(super) fresh: fresh::State,
     pub(super) grants: grants::State,
     pub(super) host: host::State,
+    pub(super) macs: macs::State,
     pub(super) mail: mail::State,
     pub(super) models: models::State,
     pub(super) proposals: proposals::State,
@@ -34,6 +35,7 @@ impl Areas {
             fresh: fresh::State::open(seed),
             grants: grants::State::open(seed)?,
             host: host::State::default(),
+            macs: macs::State::default(),
             mail: mail::State::default(),
             models: models::State::open(seed),
             proposals: proposals::State::default(),

@@ -1,8 +1,11 @@
 use std::path::Path;
 
+use serde_json::{Value, json};
+
 use crate::{
+    Providers,
     action::{Action, Kind},
-    rules::{Asks, Effect, Rule, Rules},
+    rules::{Asks, Effect, Place, Request, Rule, Rules},
 };
 
 fn act(kind: Kind, subject: &str) -> Action {
@@ -196,4 +199,41 @@ fn everyday_work_in_the_folder_runs_without_asking() {
     ];
     lines.retain(|line| risky(line) != Effect::Allow);
     assert!(lines.is_empty(), "{lines:#?}");
+}
+
+#[test]
+fn a_command_that_asks_to_leave_its_sandbox_asks_the_owner_even_past_a_saved_rule() {
+    let rules = Rules {
+        asks: None,
+        rule: vec![Rule::parse("allow", "run", "make", None).unwrap()],
+    };
+    let place = Place {
+        folder: "/w".into(),
+        ..Place::default()
+    };
+    let judged = |more: Value| {
+        let mut input = json!({ "command": "make" });
+        let more = more.as_object().unwrap().clone();
+        input.as_object_mut().unwrap().extend(more);
+        let call = json!({ "title": "make", "kind": "execute", "rawInput": input });
+        let request = Request::of("tool", Some(&call));
+        let providers = Providers::new(&crate::provider::defaults());
+        let a = providers.action("claude-acp", &request.call());
+        let who = ("claude-acp", None);
+        rules.judge(&providers, who, (&a, &request), &place).effect
+    };
+    for as_given in [
+        json!({}),
+        json!({ "sandbox_permissions": "use_default" }),
+        json!({ "dangerouslyDisableSandbox": false }),
+    ] {
+        assert_eq!(judged(as_given.clone()), Effect::Allow, "{as_given}");
+    }
+    for wider in [
+        json!({ "sandbox_permissions": "require_escalated" }),
+        json!({ "with_escalated_permissions": true }),
+        json!({ "dangerouslyDisableSandbox": true }),
+    ] {
+        assert_eq!(judged(wider.clone()), Effect::Ask, "{wider}");
+    }
 }

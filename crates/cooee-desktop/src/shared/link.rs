@@ -6,12 +6,16 @@ use cooee_ffi::client::CooeeClient;
 use cooee_ffi::models::{ConnectionState, Server};
 use cooee_ffi::stream::{EventListener, Subscription};
 use cooee_ffi::{FfiError, StreamEvent};
+use cooee_proto::api::Alert;
 
 /// What a stream told the window.
 #[derive(Debug)]
 pub enum Heard {
     Event(String, Box<StreamEvent>),
     Home,
+    Alert(Box<Alert>),
+    AlertOver(String),
+    NoAlerts,
     Connection(ConnectionState),
     End(Option<FfiError>),
 }
@@ -48,6 +52,33 @@ impl EventListener for Ear {
     }
 }
 
+struct AlertEar(Mutex<Sender<Heard>>);
+
+impl AlertEar {
+    fn send(&self, heard: Heard) {
+        let tx = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        tx.send(heard).ok();
+    }
+}
+
+impl EventListener for AlertEar {
+    fn on_event(&self, event: StreamEvent) {
+        match event {
+            StreamEvent::Alert { alert } => self.send(Heard::Alert(Box::new(alert))),
+            StreamEvent::AlertOver { tag } => self.send(Heard::AlertOver(tag)),
+            _ => {}
+        }
+    }
+
+    fn on_connection(&self, _: ConnectionState) {}
+
+    fn on_end(&self, error: Option<FfiError>) {
+        if let Some(FfiError::Http { status: 404, .. }) = error {
+            self.send(Heard::NoAlerts);
+        }
+    }
+}
+
 /// A paired server: its client, its streams and what they heard.
 pub struct Link {
     pub client: Arc<CooeeClient>,
@@ -55,6 +86,7 @@ pub struct Link {
     pub heard: Receiver<Heard>,
     home: Option<Arc<Subscription>>,
     thread: Option<Arc<Subscription>>,
+    alerts: Option<Arc<Subscription>>,
 }
 
 impl Link {
@@ -68,6 +100,7 @@ impl Link {
             heard,
             home: None,
             thread: None,
+            alerts: None,
         })
     }
 
@@ -81,6 +114,18 @@ impl Link {
     pub(crate) fn watch_home(&mut self) -> Result<(), FfiError> {
         self.home = Some(self.client.home_changes(self.ear(None))?);
         Ok(())
+    }
+
+    pub(crate) fn watch_alerts(&mut self) -> Result<(), FfiError> {
+        let ear = AlertEar(Mutex::new(self.tx.clone()));
+        self.alerts = Some(self.client.alerts(Arc::new(ear))?);
+        Ok(())
+    }
+
+    pub(crate) fn unwatch_alerts(&mut self) {
+        if let Some(old) = self.alerts.take() {
+            old.cancel();
+        }
     }
 
     /// Streams thread `id` after `cursor`, ending the stream of the chat shown before.
@@ -97,9 +142,10 @@ impl Link {
         }
     }
 
-    /// Cancels all active SSE streams (thread and home).
+    /// Cancels all active SSE streams.
     pub fn stop(&mut self) {
         self.unwatch();
+        self.unwatch_alerts();
         if let Some(old) = self.home.take() {
             old.cancel();
         }

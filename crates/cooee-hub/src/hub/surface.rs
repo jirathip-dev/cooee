@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Mutex};
 use cooee_core::{Body, Summary};
 
 use super::{Hub, lock, now};
-use crate::push::{Overview, Pending, Shown, due, kind, overview, rank};
+use crate::push::{Event, Overview, Pending, Shown, due, kind, overview, rank};
 
 const ISLAND_LEASE: u64 = 20_000;
 
@@ -113,6 +113,9 @@ impl Hub {
         let Some(event) = due(s.sent.as_ref(), next.as_ref(), at) else {
             return;
         };
+        if event == Event::Start && self.mac_in_use(at) {
+            return;
+        }
         let ended = || {
             let (was, _) = s.sent.clone().unwrap_or_default();
             let replied = rows
@@ -143,7 +146,6 @@ mod tests {
 
     use super::super::tests::{event, hub, scratch, seed};
     use super::*;
-    use crate::push::Event;
 
     fn row(id: &str, state: &str) -> Summary {
         Summary {

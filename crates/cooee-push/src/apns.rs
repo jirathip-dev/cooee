@@ -125,11 +125,16 @@ fn build_apns_json(note: &Note, tag: &str, title: &str, body: &str) -> serde_jso
             aps.insert("category".to_owned(), id.into());
         }
     }
-    serde_json::json!({
+    let mut push = serde_json::json!({
         "aps": aps,
         "url": note.url,
         "item": note.item,
-    })
+    });
+    if let (Some(ask), Some(push)) = (&note.ask, push.as_object_mut()) {
+        let card = serde_json::json!({ "thread": ask.session, "item": ask.item });
+        push.insert("ask".to_owned(), card);
+    }
+    push
 }
 
 fn apns_body(note: &Note, tag: &str) -> serde_json::Value {

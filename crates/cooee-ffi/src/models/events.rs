@@ -1,4 +1,4 @@
-use cooee_proto::api::{self, codec};
+use cooee_proto::api::{self, Alert, codec};
 use cooee_proto::shed_proto::{Capabilities, Policy};
 use cooee_proto::{Body, Item, Queued, RoomTurn, Turn, Via};
 use serde::Deserialize;
@@ -17,9 +17,11 @@ pub enum StreamEvent {
     RoomStop { reason: String },
     Reset,
     Changed,
+    Alert { alert: Alert },
+    AlertOver { tag: String },
 }
 
-const NAMES: [&str; 9] = [
+const NAMES: [&str; 11] = [
     "item",
     "text",
     "state",
@@ -29,6 +31,8 @@ const NAMES: [&str; 9] = [
     "room-stop",
     "reset",
     "changed",
+    "alert",
+    "alert-over",
 ];
 
 impl StreamEvent {
@@ -57,6 +61,8 @@ impl StreamEvent {
             api::StreamEvent::RoomStop(s) => Self::RoomStop { reason: s.reason },
             api::StreamEvent::Reset(_) => Self::Reset,
             api::StreamEvent::Changed(_) => Self::Changed,
+            api::StreamEvent::Alert(alert) => Self::Alert { alert },
+            api::StreamEvent::AlertOver(over) => Self::AlertOver { tag: over.tag },
         })
     }
 }

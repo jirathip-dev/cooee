@@ -1,5 +1,5 @@
 use cooee_proto::activity::Overview;
-use cooee_proto::api::{ActivityToken, ApnsToken, Empty, Said};
+use cooee_proto::api::{ActivityToken, ApnsToken, Empty, Here, Said};
 
 use super::CooeeClient;
 use crate::models::{ApnsEnvironment, GlanceOverview};
@@ -28,6 +28,20 @@ impl CooeeClient {
             };
             let overview: Overview = reply.ok()?.decode()?;
             Ok(overview.into())
+        })
+        .await
+    }
+
+    /// `POST /notifications/here` while the owner uses this Mac (again within 20 s), `DELETE` once they left (`None`): meanwhile its alerts, and replies in the chat in front, skip the phones.
+    pub async fn mac_here(&self, here: Option<Here>) -> Result<String, FfiError> {
+        let conn = self.conn.clone();
+        runtime::run(async move {
+            let reply = match here {
+                Some(here) => conn.post("/notifications/here", &here).await?,
+                None => conn.delete("/notifications/here").await?,
+            };
+            let said: Said = reply.ok()?.decode()?;
+            Ok(said.text)
         })
         .await
     }

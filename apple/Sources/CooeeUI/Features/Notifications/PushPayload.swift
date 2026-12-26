@@ -1,7 +1,7 @@
 import Foundation
 import UserNotifications
 
-/// An inline notification action tapped on an APNs banner (`approval` or `reply` categories).
+/// An inline notification action tapped on an APNs banner (`approval`, `deny` or `reply` categories).
 public struct PushAnswer: Sendable, Equatable {
     public enum Action: Sendable, Equatable {
         case allow
@@ -10,13 +10,17 @@ public struct PushAnswer: Sendable, Equatable {
         case reply(String)
     }
 
+    /// The session it goes to: in a group, the bot's own.
     public let thread: String
     public let item: UInt64?
+    /// The chat a tap opens, and which keeps a text that didn't arrive.
+    public let chat: String
     public let action: Action
 
-    public init?(action identifier: String, thread: String, item: UInt64?, text: String?) {
+    public init?(action identifier: String, thread: String, item: UInt64?, text: String?, chat: String? = nil) {
         guard !thread.isEmpty else { return nil }
         self.thread = thread
+        self.chat = chat ?? thread
         self.item = item
         switch identifier {
         case "allow":
@@ -39,7 +43,7 @@ public struct PushAnswer: Sendable, Equatable {
     }
 }
 
-/// Extracts server APNs fields (`aps.thread-id` -> `content.threadIdentifier`, `userInfo["item"]`)
+/// Extracts server APNs fields (`aps.thread-id` -> `content.threadIdentifier`, `userInfo["item"]`, `userInfo["ask"]`)
 /// and resolves notification tap, inline action, and foreground banner presentation decisions.
 public struct PushPayload: Sendable, Equatable {
     public enum Resolution: Sendable, Equatable {
@@ -47,13 +51,26 @@ public struct PushPayload: Sendable, Equatable {
         case answer(PushAnswer)
     }
 
+    /// The bot's session and card that an Allow, a Deny or a Tell it why answers. A group's push has its own thread and item.
+    public struct Ask: Sendable, Equatable {
+        public let thread: String
+        public let item: UInt64
+    }
+
     public let thread: String
     public let item: UInt64?
+    public let ask: Ask?
 
     public init?(content: UNNotificationContent) {
         guard !content.threadIdentifier.isEmpty else { return nil }
         self.thread = content.threadIdentifier
         self.item = Self.parseItem(content.userInfo["item"])
+        let ask = content.userInfo["ask"] as? [String: Any]
+        if let session = ask?["thread"] as? String, let item = Self.parseItem(ask?["item"]) {
+            self.ask = Ask(thread: session, item: item)
+        } else {
+            self.ask = nil
+        }
     }
 
     /// Suppresses foreground banners for the thread currently open on screen.
@@ -80,11 +97,13 @@ public struct PushPayload: Sendable, Equatable {
         if actionIdentifier == UNNotificationDefaultActionIdentifier {
             return .openThread(payload.thread)
         }
+        let ask = actionIdentifier == "reply" ? nil : payload.ask
         if let answer = PushAnswer(
             action: actionIdentifier,
-            thread: payload.thread,
-            item: payload.item,
-            text: replyText
+            thread: ask?.thread ?? payload.thread,
+            item: ask?.item ?? payload.item,
+            text: replyText,
+            chat: payload.thread
         ) {
             return .answer(answer)
         }
@@ -95,7 +114,7 @@ public struct PushPayload: Sendable, Equatable {
     public static func missed(_ answer: PushAnswer) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "Not sent"
-        content.threadIdentifier = answer.thread
+        content.threadIdentifier = answer.chat
         content.sound = .default
         switch answer.action {
         case .reply(let text): content.body = "“\(text)” is kept in the chat. Tap to send it again."

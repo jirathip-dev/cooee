@@ -5,6 +5,7 @@ mod events;
 mod folders;
 mod logins;
 mod mcp;
+mod notifications;
 mod on;
 mod pairing;
 mod panel;
@@ -35,6 +36,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(folders::routes())
         .merge(logins::routes())
         .merge(mcp::routes())
+        .merge(notifications::routes())
         .merge(pairing::routes())
         .merge(panel::routes())
         .merge(personas::routes())

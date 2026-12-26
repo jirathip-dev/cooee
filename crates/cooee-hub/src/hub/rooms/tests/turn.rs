@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
-use cooee_core::Body;
 use cooee_core::shed_proto::{ErrorCode, EventKind, Method, RpcError};
+use cooee_core::{Body, Change, Chat};
 use serde_json::{Value, json};
 
 use super::super::super::tests::{event, followed, hub, hub_on, scratch, state};
@@ -157,12 +157,38 @@ fn a_bot_that_fails_takes_its_question_with_it() {
     member(&dir, &[you, ask(2, now())]);
     let hub = hub(&dir);
     assert_eq!(hub.slice("room", None, 50, 0).unwrap().asks.len(), 1);
+    let mut mac = hub.listen("desk", None);
     hub.apply(event("s1", 3, state("working", None)));
     hub.apply(event("s1", 4, state("error", Some("the network dropped"))));
+    let told = std::iter::from_fn(|| mac.rx.try_recv().ok());
+    let said = told.filter_map(|t| match t.event {
+        cooee_core::api::StreamEvent::Alert(a) => Some((a.title, a.thread)),
+        _ => None,
+    });
+    let once = ("room · ada couldn’t reply".to_owned(), "room".to_owned());
+    assert_eq!(said.collect::<Vec<_>>(), [once], "one failure, one alert");
     let slice = hub.slice("room", None, 50, 0).unwrap();
     assert!(slice.asks.is_empty() && slice.taking.is_none());
     let card = hub.slice("s1", None, 50, 0).unwrap().items.remove(1);
     assert!(!card.waits(), "{card:?}");
+}
+
+#[test]
+fn a_group_bots_ask_opens_the_group_and_is_answered_on_its_own_card() {
+    let dir = scratch("room-ask-push");
+    let said = |id: u64| json!({ "id": id, "at": id, "kind": "you", "text": "go", "random_id": id.to_string() });
+    group(&dir, &[said(1), said(2), said(3)]);
+    member(&dir, &[said(1), ask(2, now())]);
+    let hub = hub(&dir);
+    let meta = hub.thread("s1").unwrap().0;
+    let card = hub.slice("s1", None, 50, 0).unwrap().items.remove(1);
+    let change = Change::Item(card);
+    let who = || "Ada".to_owned();
+    let note = crate::push::note(&meta, &Chat::default(), &change, "working", who, 0);
+    let note = hub.routed(&meta, note.unwrap()).unwrap();
+    let asks = note.ask.as_ref().unwrap();
+    assert_eq!((note.thread(), note.item), (Some("room"), 3));
+    assert_eq!((asks.session.as_str(), asks.item), ("s1", 2));
 }
 
 fn asking(name: &str) -> std::path::PathBuf {

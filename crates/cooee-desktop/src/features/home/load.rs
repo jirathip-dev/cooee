@@ -9,13 +9,14 @@ impl Desk {
         self.call_handled(
             cx,
             async |c| c.get_typed::<Home>("/home").await,
-            move |desk, home, _| {
+            move |desk, home, cx| {
                 if !desk.guard.accept_home(ticket) {
                     return;
                 }
                 desk.home.load(home, desk.clock());
                 desk.check_scope();
                 desk.settle_groups();
+                desk.settle_notifications(cx);
             },
             move |desk, e, _| {
                 if desk.guard.accept_home(ticket) {

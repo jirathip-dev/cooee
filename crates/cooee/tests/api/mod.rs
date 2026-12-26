@@ -6,6 +6,7 @@ mod events;
 mod mcp;
 mod memory;
 mod meta;
+mod notifications;
 mod ops_instances;
 mod pairing;
 mod persona_rules;

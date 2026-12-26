@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{CodecError, RoomAsk, RoomStop, codec};
+use super::{Alert, AlertOver, CodecError, RoomAsk, RoomStop, codec};
 use crate::{Item, Queued, RoomTurn, Turn};
 
 /// An event's empty payload: its data is `{}`.
@@ -27,6 +27,8 @@ pub enum StreamEvent {
     RoomStop(RoomStop),
     Reset(Empty),
     Changed(Empty),
+    Alert(Alert),
+    AlertOver(AlertOver),
 }
 
 impl StreamEvent {
@@ -43,6 +45,8 @@ impl StreamEvent {
             Self::RoomStop(_) => "room-stop",
             Self::Reset(_) => "reset",
             Self::Changed(_) => "changed",
+            Self::Alert(_) => "alert",
+            Self::AlertOver(_) => "alert-over",
         }
     }
 
@@ -57,6 +61,8 @@ impl StreamEvent {
             Self::RoomTurn(t) => codec::encode_text(t),
             Self::RoomStop(s) => codec::encode_text(s),
             Self::Reset(e) | Self::Changed(e) => codec::encode_text(e),
+            Self::Alert(a) => codec::encode_text(a),
+            Self::AlertOver(o) => codec::encode_text(o),
         }
     }
 
@@ -73,6 +79,8 @@ impl StreamEvent {
             "room-stop" => Self::RoomStop(codec::decode(d)?),
             "reset" => Self::Reset(codec::decode(d)?),
             "changed" => Self::Changed(codec::decode(d)?),
+            "alert" => Self::Alert(codec::decode(d)?),
+            "alert-over" => Self::AlertOver(codec::decode(d)?),
             other => return Err(CodecError::new(format!("no event {other}"))),
         })
     }
@@ -105,6 +113,12 @@ mod tests {
             }),
             StreamEvent::Reset(Empty {}),
             StreamEvent::Changed(Empty {}),
+            StreamEvent::Alert(Alert {
+                tag: "t1".into(),
+                title: "Chief needs you".into(),
+                ..Alert::default()
+            }),
+            StreamEvent::AlertOver(AlertOver { tag: "t1".into() }),
         ];
         for e in events {
             let data = e.data().unwrap();

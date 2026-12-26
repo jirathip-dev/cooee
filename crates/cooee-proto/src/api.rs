@@ -5,6 +5,7 @@ pub mod codec;
 mod connectors;
 mod devices;
 mod folders;
+mod notifications;
 mod pairing;
 mod persona_rules;
 mod personas;
@@ -34,6 +35,7 @@ pub use devices::{
     ActivityToken, ApnsToken, DeviceRef, DeviceRename, DeviceRow, PairInfo, PairRequest,
 };
 pub use folders::{Browse, Listing, NewFolder, Root};
+pub use notifications::{Alert, AlertAnswer, AlertAsk, AlertOver, Here};
 pub use pairing::{
     Challenge, ClaimRef, ClaimState, PairAnswer, PairAsked, PairCode, PairOutcome, PasskeyRef,
     PasskeyRow, Said,

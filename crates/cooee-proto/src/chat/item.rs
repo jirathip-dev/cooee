@@ -185,22 +185,27 @@ impl Item {
     /// The answer that denies an approval with the owner's text as its value (#351).
     pub const SAY: &str = "say";
 
-    /// An approval's deny: the agent's reject-once option, else its reject-always, else `decline`.
+    /// An approval's deny: the agent's reject-once option, else its reject-always; on cooee's own card, whose options have no kind, the one named a deny.
     #[must_use]
     pub fn deny(&self) -> Option<&ApprovalOption> {
-        let Body::Approval { options, .. } = &self.body else {
+        let Body::Approval { options, card, .. } = &self.body else {
             return None;
         };
         let reject = |kind: &str| options.iter().find(|o| o.kind == kind);
         reject("reject_once")
             .or_else(|| reject("reject_always"))
-            .or_else(|| options.iter().find(|o| o.id == "decline"))
+            .or_else(|| {
+                let named = |o: &&ApprovalOption| {
+                    o.kind.is_empty() && matches!(o.id.as_str(), "deny" | "decline")
+                };
+                options.iter().find(named).filter(|_| card.form.is_some())
+            })
     }
 
-    /// Shed's own approval (no card form) with a deny (#351): it may be denied with the owner's text.
+    /// Shed's own approval (no card form) with a deny that doesn't last (#351): it may be denied with the owner's text.
     #[must_use]
     pub fn sayable(&self) -> Option<&ApprovalOption> {
         let shed = matches!(&self.body, Body::Approval { card, .. } if card.form.is_none());
-        self.deny().filter(|_| shed)
+        self.deny().filter(|o| shed && o.kind != "reject_always")
     }
 }

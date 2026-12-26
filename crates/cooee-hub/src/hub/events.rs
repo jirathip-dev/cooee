@@ -87,7 +87,7 @@ impl Hub {
             ToString::to_string,
         );
         cooee_core::note!("cooee: {body}");
-        self.push.send(&Note {
+        let note = Note {
             title: "cooee".to_owned(),
             body,
             tag: "shed".to_owned(),
@@ -95,7 +95,9 @@ impl Hub {
             item: 0,
             category: crate::push::Category::Open,
             level: crate::push::Level::Active,
-        });
+            ask: None,
+        };
+        self.tell("", &note, false);
         version
     }
 
@@ -255,16 +257,13 @@ impl Hub {
             "blocked".clone_into(&mut live.chat.turn.state);
             live.chat.turn.note = Some("no progress for 30 minutes".to_owned());
             let item = live.chat.items.last().map_or(0, |i| i.id);
-            let said = (
-                "needs",
-                live.meta.agent.as_str(),
-                "no progress for 30 minutes",
-            );
+            let who = self.who(&live.meta);
+            let said = ("needs", who.as_str(), "no progress for 30 minutes");
             let n = Note::new(&live.meta, said, item);
             if !live.meta.muted_at(now)
                 && let Some(n) = self.routed(&live.meta, n)
             {
-                self.push.send(&n);
+                self.tell(&live.meta.profile, &n, false);
             }
             let turn = live.chat.turn.clone();
             if let Err(e) = live.publish(self, vec![Change::State(turn)]) {

@@ -105,7 +105,7 @@ fn clock(ms: u64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-pub(super) fn short(folder: &str) -> String {
+pub(crate) fn short(folder: &str) -> String {
     let home = crate::env_var("HOME").map(|h| h.to_string_lossy().into_owned());
     match home.filter(|h| h.len() > 1) {
         Some(h) if folder == h => "~".to_owned(),

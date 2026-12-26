@@ -1,3 +1,4 @@
+mod alerts;
 mod gate;
 mod link;
 mod refusal;

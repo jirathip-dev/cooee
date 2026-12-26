@@ -25,7 +25,7 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 | `crates/cooee` | Server/CLI binary (`cooee setup`, `cooee serve`, `cooee pair`, `cooee perf`, `cooee doctor`) with `farrier-service` launchd/systemd integration. |
 | `apple/` | Thin SwiftUI app (`@Observable`) for iPhone and iPad, with Widgets, Live Activities, Share Extension, App Intents, and on-device Voice (`WhisperKit` + `Kokoro` / Apple Speech). |
 | `crates/cooee-desktop` | The Mac app (GPUI), reusing `cooee-proto`, `cooee-ffi`'s client and `cooee-birds` directly in Rust. |
-| `crates/cooee-viewer` | The Mac app's page and file viewer: Apple's web view in a GPUI window. It loads nothing from the internet, and it is the only desktop crate that may use `unsafe`. |
+| `crates/cooee-viewer` | The Mac app's page and file viewer: Apple's web view in a GPUI window. It loads nothing from the internet. It is the only desktop crate that may use `unsafe`, so `mac.rs` also asks macOS there: whether notifications are allowed, Touch ID, and whether the owner is using the Mac. |
 
 ## Build Graph
 
@@ -95,6 +95,42 @@ On the Mac every key goes through `Desk::key` in `features/chat/composer.rs`, fi
 is answered. `Desk::send_field` says what Enter does.
 
 `.drover/arch.toml` lists what each crate and folder may use, and `core/arch` fails a change that points the other way.
+
+## Notifications
+
+Every notification goes through `Hub::tell` (`crates/cooee-hub/src/hub/macs.rs`), which picks one place for it. While the
+owner uses a Mac, only that Mac gets it, and of two Macs in use only the one touched last. While no Mac is in use, the
+phones and every Mac get it.
+
+A Mac holds `GET /api/v1/notifications/events` open and says it is in use with `POST /api/v1/notifications/here`, again
+every 8 seconds. That lasts 20 seconds, and ends at once when its stream closes. A stream opened again gets what it missed
+in the last 5 minutes, except from chats muted since.
+
+Each ask has an alert of its own, tagged with its chat, session and card, so a click can only answer the card it was on.
+Once the answer has gone through or the card is closed, every Mac gets `alert-over` and the ask is never sent again. An
+answer the agent didn't take leaves the ask open, and the Mac that gave it says why.
+
+A bot's ask is told in one line, `Brief` in `cooee-proto`: what it does, to what and where. Allow once and Deny are offered
+only when that line says it all, the agent has a one-time yes and a one-time no, and the ask has shed's request id, so the
+answer can't reach another ask. The line says it all only when `Brief` knows every part of the agent's input: one it doesn't
+know counts as unsaid. A move, a search, a connector's tool, more than one file, a command that leaves its sandbox or an ask
+outside a bot's chat has no Allow, and a click opens the chat.
+
+A phone offers Allow by the same rule, but only when it needs no Face ID, as a phone's notification can't ask for it. Else it
+offers Tell it why, which denies with a text, for an ask with shed's request id and a one-time no. A push names its chat and
+newest message, and in `ask` the bot's own session and card, which is what an answer goes to: in a group they differ.
+
+A saved rule or a mode answers by itself only with a one-time yes or an option the agent calls a rejection, and else the
+owner is asked. An option's kind says what it does; its id never makes an allow a denial.
+
+In the chat, a yes or a no that the agent keeps for later says "and don’t ask again" with the agent's own words for it. An
+ask the agent gave no yes for has no Allow.
+
+A group tells of its bots' finished and failed turns itself. A group bot's own session has only asks.
+
+A finished reply doesn't go to the phones while the owner reads that chat. A phone reads the chat it streams. A Mac streams
+its chat even when nobody is there, so it names the chat in front of the owner in `POST /api/v1/notifications/here`. On the
+Mac itself, a chat in front counts as read only while the screen is unlocked and the Mac was used in the last 2 minutes.
 
 ## Bird Portrait Sheets
 
