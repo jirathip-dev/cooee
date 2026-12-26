@@ -15,6 +15,7 @@ mod routines;
 mod send;
 mod settings;
 mod signins;
+mod skills;
 mod status;
 pub(crate) mod threads;
 mod turns;

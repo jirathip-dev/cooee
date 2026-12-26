@@ -4,13 +4,13 @@ use cooee_ffi::FfiError;
 use cooee_ffi::client::CooeeClient;
 use cooee_ffi::models::{ModelOffer, PersonaDetail, PersonaPanelData};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Stateful,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::app::Desk;
 use crate::features::chat::state::Chat;
-use crate::shared::card::{boxed, link, quiet, small};
+use crate::shared::card::{boxed, quiet, small};
 use crate::shared::icons::icon;
 use crate::shared::style::{color, round};
 
@@ -129,24 +129,6 @@ impl Desk {
                 panel.problem = answer.err().map(|e| e.to_string());
             }
         });
-    }
-
-    pub(crate) fn teach(
-        &self,
-        panel: &PersonaPanelData,
-        action: &'static str,
-        label: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        panel.teach.iter().find(|t| t.action == action)?;
-        let thread = self.chat.open.as_ref()?.thread.clone();
-        let asked = cx.listener(move |desk, _, _, cx| {
-            let thread = thread.clone();
-            desk.change_shown(cx, async move |c, bot| {
-                c.teach_persona(bot, thread, action.to_owned()).await
-            });
-        });
-        Some(link(action, label, self.palette).on_click(asked))
     }
 
     pub(super) fn bot_panel(&self, chat: &Chat, wide: bool, cx: &mut Context<Self>) -> AnyElement {

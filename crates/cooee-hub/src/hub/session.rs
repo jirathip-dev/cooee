@@ -5,6 +5,7 @@ use cooee_core::{
     mcp::Server,
     provider::{Channel, Gap, Setup, Want},
     rules::Rules,
+    skills,
 };
 
 use super::{HubError, Recipe};
@@ -16,6 +17,7 @@ pub fn persona(
     account: Option<&str>,
     (data, config, registry): (&Path, Option<&Path>, &[Server]),
 ) -> Result<Recipe, HubError> {
+    let skills = skills::known(a, config).mark;
     let brief = agents::brief(a, config);
     let off = agents::off(a, registry);
     let run = data.join("run").join(&a.id);
@@ -52,6 +54,7 @@ pub fn persona(
         account,
         profile: a.id.clone(),
         launch,
+        skills,
         instructions: if setup.brief == Channel::System {
             String::new()
         } else {

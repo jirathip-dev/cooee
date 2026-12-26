@@ -41,7 +41,7 @@ pub use routines::{
 };
 pub use rules::{AsksModeKind, NewRuleInput, RuleEffectKind, RuleItem};
 pub use signins::{AccountState, LoginScreen, SignInRow, login_opening};
-pub use skills::{SkillItem, TeachAction};
+pub use skills::{LinkedSkill, SkillItem, TeachAction, skill_draft, skill_title};
 pub use surfaces::{ApnsEnvironment, GlanceItem, GlanceOption, GlanceOverview, GlancePending};
 
 use cooee_proto::action::Kind;

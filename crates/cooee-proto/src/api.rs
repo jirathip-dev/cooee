@@ -12,6 +12,7 @@ mod rooms;
 mod routines;
 mod secrets;
 mod signins;
+mod skills;
 mod status;
 mod stream;
 mod threads;
@@ -37,13 +38,8 @@ pub use pairing::{
     Challenge, ClaimRef, ClaimState, PairAnswer, PairAsked, PairCode, PairOutcome, PasskeyRef,
     PasskeyRow, Said,
 };
-pub use persona_rules::{
-    AsksMode, FetchedSkill, NewRule, RuleRow, SkillDraft, SkillEntry, SkillLink,
-};
-pub use personas::{
-    AgentRow, GapRow, ModelList, NoteText, PersonaPanel, RoutineRow, SkillName, SkillRow, Teach,
-    TeachAsk,
-};
+pub use persona_rules::{AsksMode, NewRule, RuleRow};
+pub use personas::{AgentRow, GapRow, ModelList, NoteText, PersonaPanel, RoutineRow};
 pub use rooms::{NewRoom, RoomAsk, RoomStop, Seat};
 pub use routines::{
     Happening, PastRun, Repeat, RoutineDraft, RoutineFault, RoutineField, RoutineKey, RoutineSave,
@@ -51,6 +47,9 @@ pub use routines::{
 };
 pub use secrets::{SecretCall, SecretList, SecretValue};
 pub use signins::{AccountRef, LoginCode, LoginStart, SignIn, WARN_PCT};
+pub use skills::{
+    FetchedSkill, SkillDraft, SkillEntry, SkillLink, SkillName, SkillRow, Teach, TeachAsk,
+};
 pub use status::{Health, Status};
 pub use stream::{Empty, StreamEvent, TextChunk};
 pub use threads::{Created, Pending, Slice};

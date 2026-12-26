@@ -17,6 +17,7 @@ public final class PersonaPanelModel {
     public internal(set) var rulesModel: RulesModel?
     public let memory: MemoryModel
     public let routines: RoutinesModel
+    public let skills: SkillsModel
 
     @ObservationIgnored let service: PanelService?
     public let personaId: String
@@ -28,7 +29,9 @@ public final class PersonaPanelModel {
         self.service = service
         memory = MemoryModel(personaId: personaId, service: service)
         routines = RoutinesModel(service: service)
+        skills = SkillsModel(personaId: personaId, service: service)
         routines.reload = { [weak self] in await self?.load() }
+        skills.reload = { [weak self] in await self?.load() }
     }
 
     /// The agent currently selected for this persona.
@@ -55,6 +58,7 @@ public final class PersonaPanelModel {
         problem = nil
         memory.problem = nil
         routines.problem = nil
+        skills.problem = nil
         defer { loading = false }
         do {
             async let p = service.personaPanel(id: personaId)
@@ -77,6 +81,8 @@ public final class PersonaPanelModel {
         panel = data
         memory.notes = data.notes
         routines.rows = data.routines
+        skills.rows = data.skills
+        skills.library = data.library
     }
 
     public func beginEdit() {
@@ -136,15 +142,4 @@ public final class PersonaPanelModel {
             return false
         }
     }
-
-    public func teach(_ action: TeachAction) async {
-        guard let service, let threadId else { return }
-        do {
-            try await service.teachPersona(personaId: personaId, thread: threadId, action: action.action)
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
-
 }

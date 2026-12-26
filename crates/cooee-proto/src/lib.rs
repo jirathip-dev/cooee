@@ -23,6 +23,7 @@ mod room;
 pub mod routines;
 pub mod rules;
 pub mod secrets;
+pub mod skills;
 pub mod storage;
 
 pub use birds::{BirdMood, BirdSpecies, PersonaBird};

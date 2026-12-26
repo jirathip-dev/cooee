@@ -11,6 +11,7 @@ mod roundtrip;
 mod routines;
 mod search;
 mod signins;
+mod skills;
 mod streams;
 mod surfaces;
 mod threads;

@@ -42,6 +42,8 @@ pub struct Recipe {
     pub setup: bool,
     /// The routine whose run starts it (#75).
     pub routine: Option<Mark>,
+    /// The mark of the skills its instructions name.
+    pub skills: String,
     /// What its persona's harness can't be told on this account (#503).
     pub gaps: Vec<Gap>,
 }

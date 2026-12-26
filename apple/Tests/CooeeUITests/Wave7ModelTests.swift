@@ -34,7 +34,8 @@ import Testing
     #expect(model.memory.notes.isEmpty)
 
     // Library skill install & routine toggle/delete.
-    if let lib = model.panel?.library.first { await model.addLibrarySkill(lib) }
+    model.skills.teach(thread: model.threadId, bot: "Analyst")
+    if let teacher = model.skills.teaching, let lib = teacher.library.first { await teacher.add(lib) }
     #expect(model.panel?.skills.count == 2)
     if let rt = model.routines.rows.first {
         await model.routines.toggle(rt)

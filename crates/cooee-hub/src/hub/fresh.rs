@@ -147,6 +147,7 @@ impl Hub {
             .filter(|s| !s.is_empty())
             .collect();
         l.meta.handover = brief.join("\n\n");
+        l.meta.skills.clone_from(&recipe.skills);
         l.meta.session.clear();
         l.chat.turn.context = None;
         "done".clone_into(&mut l.chat.turn.state);

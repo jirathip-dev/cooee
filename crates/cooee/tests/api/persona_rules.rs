@@ -1,14 +1,14 @@
-use std::{fs, path::Path};
+use std::fs;
 
 use cooee_core::{
-    api::{AsksMode, Empty, RuleRow, SkillDraft, SkillEntry},
+    api::{AsksMode, Empty, RuleRow},
     rules::Asks,
 };
 use serde_json::json;
 
 use crate::{served, support::Cooee};
 
-fn persona(cooee: &Cooee, id: &str, extra: &str) -> std::path::PathBuf {
+pub fn persona(cooee: &Cooee, id: &str, extra: &str) -> std::path::PathBuf {
     let dir = cooee.config.parent().unwrap();
     let folder = dir.join("root/project");
     let home = dir.join("agents").join(id);
@@ -125,60 +125,4 @@ fn the_ask_mode_reads_the_personas_policy_and_saves_to_its_rules_file() {
             "{policy}"
         );
     }
-}
-
-fn skill(name: &str, description: &str) -> SkillDraft {
-    SkillDraft {
-        name: name.to_owned(),
-        description: description.to_owned(),
-        body: "Do the thing.".to_owned(),
-    }
-}
-
-#[test]
-fn a_skill_is_added_read_renamed_and_removed() {
-    let (cooee, _shed) = served("api-skills", "");
-    let home = persona(&cooee, "scout", "");
-    let saved: SkillDraft =
-        cooee.post("/personas/scout/skills", &skill("meal-plan", "Plan meals."));
-    assert_eq!(saved, skill("meal-plan", "Plan meals."));
-    assert!(Path::new(&home.join("skills/meal-plan/SKILL.md")).exists());
-    let list: Vec<SkillEntry> = cooee.typed("/personas/scout/skills");
-    let names: Vec<&str> = list.iter().map(|e| e.name.as_str()).collect();
-    assert!(names.contains(&"meal-plan"), "{names:?}");
-    let read: SkillDraft = cooee.typed("/personas/scout/skills/meal-plan");
-    assert_eq!(read.body.trim(), "Do the thing.");
-    let put = cooee.send(
-        "PUT",
-        "/personas/scout/skills/meal-plan",
-        &[],
-        &skill("menus", "Menus."),
-    );
-    assert_eq!(put.status, 200, "{}", put.text());
-    assert_eq!(
-        cooee.get("/personas/scout/skills/meal-plan").status,
-        400,
-        "renamed"
-    );
-    let r = cooee.send(
-        "POST",
-        "/personas/scout/skills",
-        &[],
-        &skill("Bad Name", "x"),
-    );
-    assert_eq!(r.status, 400, "{}", r.text());
-    let r = cooee.send("POST", "/personas/scout/skills", &[], &skill("two", "a\nb"));
-    assert_eq!(r.status, 400, "{}", r.text());
-    let gone = cooee.send("DELETE", "/personas/scout/skills/menus", &[], &json!(null));
-    assert_eq!(gone.status, 200, "{}", gone.text());
-    assert_eq!(cooee.get("/personas/scout/skills/menus").status, 400);
-    let r = cooee.send(
-        "POST",
-        "/personas/scout/skill-link",
-        &[],
-        &json!({ "link": "not a link" }),
-    );
-    assert_eq!(r.status, 400, "{}", r.text());
-    let r = cooee.send("POST", "/threads/nope/skills/update", &[], &json!(null));
-    assert_eq!(r.status, 404, "{}", r.text());
 }

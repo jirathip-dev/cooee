@@ -2,13 +2,13 @@ use std::{io, path::Path};
 
 pub use cooee_core::api::SkillProposal;
 use cooee_core::{
-    Item,
+    Item, Queued,
     agents::{self, Home},
     skills::{self, Library, Name, Skill, Update},
 };
 
 use super::proposals::Proposed;
-use super::{Hub, HubError};
+use super::{Hub, HubError, live::Live};
 
 impl Hub {
     /// An agent's `skill` proposal in thread `id` (#218): a card with the skill's file, or an edit's diff; nothing is saved until the owner approves it.
@@ -109,6 +109,18 @@ impl Hub {
             other => HubError::Refused(other.to_string()),
         })?;
         Ok(s.body().chars().take(8000).collect())
+    }
+
+    pub(super) fn skill_news(&self, l: &Live, q: &Queued) -> Option<(String, String)> {
+        let first = q.text.split_whitespace().next().unwrap_or_default();
+        let command = first.strip_prefix('/').is_some_and(|c| !c.contains('/'));
+        if command || l.meta.profile.is_empty() {
+            return None;
+        }
+        let bot = agents::find(self.config_dir(), &self.data, &l.meta.profile).ok()?;
+        let known = skills::known(&bot, self.config_dir());
+        let news = known.news(&l.meta.skills)?;
+        Some((known.mark, news))
     }
 
     pub(super) fn home_of(&self, id: &str, token: &str) -> Result<Home, HubError> {

@@ -203,11 +203,14 @@ async fn add_skill(
     let who = id.clone();
     let added = blocking(&app.hub, move |_| {
         let config = config.ok_or_else(|| refused("no config folder"))?;
-        let lib = skills::library(index.as_deref()).map_err(refused)?;
+        let lib = skills::library(index.as_deref())
+            .map_err(skills::io_err)
+            .map_err(refused)?;
         let home = agents::home(&config, &who).map_err(refused)?;
-        let name: skills::Name = s.name.parse().map_err(refused)?;
+        let name: skills::Name = s.name.parse().map_err(skills::io_err).map_err(refused)?;
         let work = data.join("skills-fetch");
         lib.add(&skills::folder(&home), &name, &skills::fetch(&work))
+            .map_err(skills::io_err)
             .map_err(refused)
     });
     if let Err(e) = added.await {

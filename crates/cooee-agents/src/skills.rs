@@ -8,9 +8,12 @@ use crate::{
     agents::Home,
     api::{FetchedSkill, SkillDraft, SkillEntry},
 };
+use cooee_proto::skills::title;
 
+mod known;
 mod link;
 
+pub use known::{Known, known, listed};
 pub use link::{Fetched, Link};
 
 const INDEX: &str = include_str!("../../../skills/index.toml");
@@ -91,13 +94,53 @@ pub fn starter() -> Vec<Skill> {
         .collect()
 }
 
-/// Converts a [`shed_skills::Error`] into an [`io::Error`].
+/// Why a skill call was refused, in words for the owner.
+#[must_use]
+pub fn said(e: &Error) -> String {
+    match e {
+        Error::Name(n) if n.is_empty() => "Give it a name.".to_owned(),
+        Error::Name(n) => {
+            format!(
+                "“{n}” can’t be a skill’s name: use only the letters a to z, digits and spaces."
+            )
+        }
+        Error::NoSkill { name, .. } => {
+            format!("There is no skill “{}” any more.", title(name.as_ref()))
+        }
+        Error::Taken(name) => format!("There is a skill “{}” already.", title(name.as_ref())),
+        Error::Full => format!("A bot keeps at most {MAX} skills. Remove one first."),
+        Error::Flawed { why, .. } => flaw(why),
+        Error::Fetch { why, .. } => why.clone(),
+        Error::Io { source, .. } => source.to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn flaw(why: &Flaw) -> String {
+    match why {
+        Flaw::NoDescription => "Say when to use it.".to_owned(),
+        Flaw::DescriptionLong { chars, limit } => format!(
+            "When to use it takes at most {} characters, and this is {chars}.",
+            limit.chars()
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// Converts a [`shed_skills::Error`] into an [`io::Error`] that says why.
 #[must_use]
 pub fn io_err(e: Error) -> io::Error {
     match e {
         Error::Io { source, .. } => source,
-        other => io::Error::new(io::ErrorKind::InvalidInput, other.to_string()),
+        other => io::Error::new(io::ErrorKind::InvalidInput, said(&other)),
     }
+}
+
+/// The skill in `d`, or why it can't be one.
+pub fn made(d: &SkillDraft) -> io::Result<Skill> {
+    let name: Name = d.name.parse().map_err(io_err)?;
+    Skill::new(name, &d.description, &d.body)
+        .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, flaw(&why)))
 }
 
 /// `old` to `new` as lines: the common head and tail as `  `, the rest `- ` then `+ `.

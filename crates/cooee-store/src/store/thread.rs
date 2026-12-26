@@ -59,6 +59,9 @@ pub struct Thread {
     /// Sent ahead of the next message after a folder was attached (#86): the agent started again there.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub handover: String,
+    /// The mark of the skills its agent was last told of (empty: none).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub skills: String,
     /// A chat, or a room (#154).
     #[serde(default, skip_serializing_if = "Kind::is_chat")]
     pub kind: Kind,

@@ -126,6 +126,9 @@ impl Hub {
                 }
                 return Err(e.into());
             }
+            let mut l = lock(&live);
+            l.meta.skills.clone_from(&recipe.skills);
+            self.save(&l)?;
         }
         let session = self.ready_unless_exited(&agent, &terminal)?;
         if let Err(e) = self.settle(id, &terminal, &session) {

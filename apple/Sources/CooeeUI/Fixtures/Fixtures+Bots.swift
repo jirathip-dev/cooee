@@ -25,8 +25,9 @@ extension FixtureService: BotService {
             let p = s.personas.first { $0.id == id } ?? s.personas[0]
             return PersonaPanelData(
                 persona: p, routines: s.routines[p.id] ?? [], notes: s.notes[p.id] ?? [],
-                skills: s.skills[p.id] ?? [],
-                library: s.library.filter { lib in !(s.skills[p.id] ?? []).contains { $0.name == lib.name } },
+                skills: (s.skills[p.id] ?? []).map(Fixtures.skillRow),
+                library: s.library.filter { lib in !(s.skills[p.id] ?? []).contains { $0.name == lib.name } }
+                    .map(Fixtures.skillRow),
                 teach: [
                     TeachAction(label: "Teach a skill", action: "skill"),
                     TeachAction(label: "Set up a routine", action: "routine"),

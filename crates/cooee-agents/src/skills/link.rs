@@ -3,7 +3,7 @@ use std::{fs, str::FromStr};
 use serde::Serialize;
 use shed_skills::Commit;
 
-use super::{Error, Fetch, Folder, Limit, Name, Skill, gate};
+use super::{Error, Fetch, Folder, Limit, Name, Skill, flaw, gate};
 
 const RECORD: &str = "source.json";
 
@@ -70,10 +70,10 @@ impl FromStr for Link {
             url: s.to_owned(),
             why: why.to_owned(),
         };
-        let not_one = || bad("not a skills.sh or GitHub link to a skill");
+        let not_one = || bad("That is not a skills.sh or GitHub link to a skill.");
         let rest = s
             .strip_prefix("https://")
-            .ok_or_else(|| bad("not an https link"))?;
+            .ok_or_else(|| bad("The link must start with https://."))?;
         let rest = rest.split(['?', '#']).next().unwrap_or_default();
         let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
         let (host, owner, repo, more) = match parts.as_slice() {
@@ -100,7 +100,7 @@ impl FromStr for Link {
                 } else if path.rsplit('/').next() == Some("SKILL.md") {
                     Within::File(path)
                 } else {
-                    return Err(bad("a file link must name a SKILL.md"));
+                    return Err(bad("A link to a file must be to a SKILL.md."));
                 };
                 (*at, to)
             }
@@ -112,6 +112,17 @@ impl FromStr for Link {
             to,
         })
     }
+}
+
+fn unreachable(git: &str, want: &str) -> String {
+    let says = |part: &str| git.contains(part);
+    if says("could not read Username") || says("not found") {
+        return "There is no public repository at that link.".to_owned();
+    }
+    if says("couldn't find remote ref") {
+        return format!("The repository has no branch or tag {want}.");
+    }
+    format!("GitHub didn’t answer: {git}")
 }
 
 impl Within {
@@ -130,7 +141,7 @@ impl Within {
                 .min_by_key(|f| f.len()),
             Self::Repo if skills.len() > 1 => {
                 return Err(format!(
-                    "the repo holds {} skills: link one skill's folder",
+                    "There are {} skills there. Use the link to one skill’s folder.",
                     skills.len()
                 ));
             }
@@ -138,7 +149,7 @@ impl Within {
         };
         found
             .map(|f| (*f).to_owned())
-            .ok_or_else(|| "no SKILL.md there: not a skill".to_owned())
+            .ok_or_else(|| "There is no skill at that link.".to_owned())
     }
 }
 
@@ -180,7 +191,7 @@ impl Link {
         })?;
         let skill = Skill::parse(name, &text, limit).map_err(|why| Error::Fetch {
             url: url.clone(),
-            why: format!("{path}: {why}"),
+            why: flaw(&why),
         })?;
         Ok(Fetched {
             skill,
@@ -200,7 +211,7 @@ impl Link {
         let want = pin.map_or(self.at.as_str(), AsRef::as_ref);
         git(&["init", "--quiet"])?;
         git(&["fetch", "--quiet", "--depth", "1", &self.url(), want])
-            .map_err(|e| format!("cannot fetch {want}: {e}"))?;
+            .map_err(|e| unreachable(&e, want))?;
         let commit = git(&["rev-parse", "FETCH_HEAD"])?.trim().to_owned();
         if let Some(p) = pin.filter(|p| p.as_ref() != commit) {
             return Err(format!("answered {commit} for pinned commit {p}"));
@@ -229,6 +240,9 @@ impl Fetched {
         })
     }
 }
+
+#[cfg(test)]
+mod saving;
 
 #[cfg(test)]
 mod tests {
@@ -274,7 +288,7 @@ mod tests {
         assert_eq!(
             link("https://github.com/acme/kit/pulls"),
             Err(
-                "https://github.com/acme/kit/pulls: not a skills.sh or GitHub link to a skill"
+                "https://github.com/acme/kit/pulls: That is not a skills.sh or GitHub link to a skill."
                     .into()
             )
         );
@@ -296,14 +310,32 @@ mod tests {
         let files = "README.md\0skills/a/SKILL.md\0skills/b/SKILL.md\0x/skills/b/SKILL.md";
         assert_eq!(
             Within::Repo.pick(files),
-            Err("the repo holds 3 skills: link one skill's folder".into())
+            Err("There are 3 skills there. Use the link to one skill’s folder.".into())
         );
         let b = Within::Named("b".parse().unwrap());
         assert_eq!(b.pick(files), Ok("skills/b/SKILL.md".into()));
         assert_eq!(
             Within::Folder("skills/c".into()).pick(files),
-            Err("no SKILL.md there: not a skill".into())
+            Err("There is no skill at that link.".into())
         );
         assert_eq!(Within::Repo.pick("SKILL.md\0a.txt"), Ok("SKILL.md".into()));
+    }
+
+    #[test]
+    fn a_repository_git_cannot_read_is_said_in_plain_words() {
+        let private =
+            "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+        assert_eq!(
+            unreachable(private, "HEAD"),
+            "There is no public repository at that link."
+        );
+        assert_eq!(
+            unreachable("fatal: couldn't find remote ref v9", "v9"),
+            "The repository has no branch or tag v9."
+        );
+        assert_eq!(
+            unreachable("fatal: Could not resolve host: github.com", "HEAD"),
+            "GitHub didn’t answer: fatal: Could not resolve host: github.com"
+        );
     }
 }

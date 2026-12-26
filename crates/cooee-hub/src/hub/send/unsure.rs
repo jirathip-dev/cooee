@@ -12,6 +12,7 @@ pub(in crate::hub) struct Unsure {
     pub(super) q: Queued,
     pub(super) prompt: String,
     pub(super) handover: String,
+    pub(super) skills: Option<String>,
     pub(super) start: Instant,
     pub(super) at: u64,
     pub(super) told: bool,

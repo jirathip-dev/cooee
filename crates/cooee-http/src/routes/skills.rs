@@ -7,7 +7,7 @@ use axum::{
 use cooee_core::{
     agents,
     api::{Empty, FetchedSkill, SkillDraft, SkillEntry, SkillLink},
-    skills::{self, Link, Name, Skill},
+    skills::{self, Link, Name},
 };
 
 use super::settings_io::on_personas;
@@ -16,12 +16,6 @@ use crate::{
     recipe::refused,
     routing::{delete, get, post, put},
 };
-
-fn skill(d: &SkillDraft) -> io::Result<Skill> {
-    let name: Name = d.name.parse().map_err(skills::io_err)?;
-    Skill::new(name, &d.description, &d.body)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))
-}
 
 fn folder(config: &std::path::Path, id: &str) -> io::Result<skills::Folder> {
     Ok(skills::folder(&agents::home(config, id)?))
@@ -46,7 +40,7 @@ async fn skill_add(
     Json(d): Json<SkillDraft>,
 ) -> Result<Answer<SkillDraft>> {
     on_personas(&app, move |_, c| {
-        let skill = skill(&d)?;
+        let skill = skills::made(&d)?;
         folder(c, &id)?.save(&skill, None).map_err(skills::io_err)?;
         Ok(skills::draft(&skill))
     })
@@ -74,7 +68,7 @@ async fn skill_put(
 ) -> Result<Answer<SkillDraft>> {
     on_personas(&app, move |_, c| {
         let replaces: Name = name.parse().map_err(skills::io_err)?;
-        let skill = skill(&d)?;
+        let skill = skills::made(&d)?;
         let saved = folder(c, &id)?.save(&skill, Some(&replaces));
         saved.map_err(skills::io_err)?;
         Ok(skills::draft(&skill))

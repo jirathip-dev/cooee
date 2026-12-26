@@ -86,14 +86,12 @@ impl Hub {
             self.discard(&terminal);
             return Err(under_way());
         }
-        let was = live
-            .meta
-            .folder
-            .clone()
-            .unwrap_or_else(|| self.scratch.join(id));
+        let was = live.meta.folder.clone();
+        let was = was.unwrap_or_else(|| self.scratch.join(id));
         let story = story(&live, &was, folder, handoff);
         let handover = format!("{}\n\n{story}", recipe.instructions.trim_end());
         handover.trim_start().clone_into(&mut live.meta.handover);
+        live.meta.skills.clone_from(&recipe.skills);
         live.meta.terminal.clone_from(&terminal);
         self.retarget(&old, &terminal);
         let text = moved_line(&mut live, folder, (agent, recipe), handoff.is_some());

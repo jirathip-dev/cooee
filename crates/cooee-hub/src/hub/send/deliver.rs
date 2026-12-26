@@ -20,7 +20,7 @@ impl Hub {
         before: &str,
     ) -> Result<Item, HubError> {
         let start = cooee_core::clock::instant();
-        let (terminal, was, handover, prompt, dir) = {
+        let (terminal, was, (handover, skills), prompt, dir) = {
             let mut l = lock(live);
             if !l.sending.contains(&q.random_id) {
                 l.sending.push(q.random_id.clone());
@@ -33,13 +33,16 @@ impl Hub {
             } else {
                 crate::hub::ask::OWNER_NOTE
             };
-            let prompt = self.compose(&l, &q, before).trim().to_owned();
+            let (skills, news) = self.skill_news(&l, &q).unzip();
+            let before = [before.trim_end(), news.as_deref().unwrap_or_default()];
+            let before = before.join("\n\n");
+            let prompt = self.compose(&l, &q, before.trim()).trim().to_owned();
             let from_idle = l.was_idle();
             l.proof.unsure.retain(|u| u.q.random_id != q.random_id);
             (
                 l.meta.terminal.clone(),
                 (l.chat.turn.state.clone(), from_idle),
-                handover,
+                (handover, skills),
                 prompt,
                 self.files.join(&l.meta.id),
             )
@@ -53,6 +56,7 @@ impl Hub {
             q,
             prompt,
             handover,
+            skills,
             start,
             at: now(),
             told: false,
@@ -124,8 +128,15 @@ impl Hub {
         sent: Unsure,
     ) -> Result<Item, HubError> {
         let q = sent.q;
-        if !sent.handover.is_empty() && live.meta.handover == sent.handover {
+        let handed = !sent.handover.is_empty() && live.meta.handover == sent.handover;
+        if handed {
             live.meta.handover.clear();
+        }
+        let told = sent.skills.is_some();
+        if let Some(mark) = sent.skills {
+            live.meta.skills = mark;
+        }
+        if handed || told {
             self.save(live)?;
         }
         live.sent = Some(sent.start);

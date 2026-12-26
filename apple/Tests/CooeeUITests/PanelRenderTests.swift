@@ -111,6 +111,20 @@
             #expect(renderView(note, width: 390, height: 400, scheme: scheme) != nil)
         }
 
+        // Skills: the ways to add one, one from a link, and one to edit
+        let skills = panelModel.skills
+        await skills.edit(try #require(skills.rows.first), bot: "Analyst")
+        skills.teach(thread: "t-analyst", bot: "Analyst")
+        let (skill, teacher) = (try #require(skills.open), try #require(skills.teaching))
+        for scheme in [ColorScheme.dark, .light] {
+            #expect(renderView(TeachSheet(teacher: teacher), width: 390, height: 800, scheme: scheme) != nil)
+            #expect(renderView(SkillLinkSheet(teacher: teacher), width: 390, height: 400, scheme: scheme) != nil)
+            #expect(renderView(SkillSheet(skill: skill), width: 390, height: 800, scheme: scheme) != nil)
+        }
+        teacher.link = "https://skills.sh/acme/skills/packing-light"
+        await teacher.read()
+        #expect(renderView(SkillLinkSheet(teacher: teacher), width: 390, height: 600, scheme: .dark) != nil)
+
         // 4. Settings v2: Sign-ins, Devices, Connectors
         let settings = SettingsModel(service: service)
         await settings.loadAll()

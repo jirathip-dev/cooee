@@ -2,8 +2,8 @@ use std::any::Any;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, deferred, div, px,
+    AnyElement, App, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    Keystroke, ParentElement, SharedString, StatefulInteractiveElement, Styled, deferred, div, px,
 };
 
 use crate::app::Desk;
@@ -17,6 +17,17 @@ pub(crate) trait Sheet: Any {
     fn text(&mut self) -> Option<&mut String>;
     fn lines(&self) -> bool {
         false
+    }
+    fn edit(&mut self, k: &Keystroke, cx: &App) {
+        let lines = self.lines();
+        let Some(text) = self.text() else {
+            return;
+        };
+        if k.key == "enter" {
+            text.push('\n');
+        } else if let Some(next) = typed(k, text.clone(), lines, cx) {
+            *text = next;
+        }
     }
     fn next(&mut self) {}
     fn back(&mut self) -> bool {
@@ -65,23 +76,11 @@ impl Desk {
         match k.key.as_str() {
             "escape" => self.dismiss_sheet(),
             "tab" => sheet.next(),
-            "enter" if sheet.lines() && !k.modifiers.platform => {
-                if let Some(text) = sheet.text() {
-                    text.push('\n');
-                }
-            }
-            "enter" => {
+            "enter" if !sheet.lines() || k.modifiers.platform => {
                 let submit = sheet.submit();
                 submit(self, cx);
             }
-            _ => {
-                let lines = sheet.lines();
-                if let Some(text) = sheet.text()
-                    && let Some(next) = typed(k, text.clone(), lines, cx)
-                {
-                    *text = next;
-                }
-            }
+            _ => sheet.edit(k, cx),
         }
         cx.notify();
         true

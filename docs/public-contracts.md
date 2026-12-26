@@ -55,6 +55,12 @@ The rules in `home`. With no file, the starter rules of a persona working in `fo
 read (not UTF-8, no permission) or doesn't parse fails closed: no rules and `Asks::All`, so every action
 asks, and the error is logged.
 
+## [`crates/cooee-agents/src/skills/known.rs`](../crates/cooee-agents/src/skills/known.rs)
+
+**`Known`**
+
+What a bot is told of its skills (#185): each name and when to use it. A session is told at its start, and `Thread::skills` keeps the mark of what it was told. A skill added, changed or removed changes the mark, so the next message starts with the new list, once. The new mark is kept only when that message is. A command such as `/compact` goes as it is, and the message after it brings the list. A lent bot is told nothing.
+
 ## [`crates/cooee-auth/src/pairing/gate.rs`](../crates/cooee-auth/src/pairing/gate.rs)
 
 - `Pass::Open` — A call that needs no device.

@@ -24,6 +24,6 @@ pub(crate) mod search;
 pub(crate) mod settings;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod signins;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 mod skills;
 pub mod updates;

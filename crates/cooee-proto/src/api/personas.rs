@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::skills::{SkillRow, Teach};
 use crate::{action::Kind, agents::Agent, memory::Note, provider::AccountSignIn};
 
 /// One ACP agent as the agent picker lists it (`GET /agents`).
@@ -71,40 +72,6 @@ pub struct RoutineRow {
     /// Its last run or POST, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
-}
-
-/// A skill: its name and one line on when to use it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SkillRow {
-    /// Its name.
-    pub name: String,
-    /// When to use it.
-    pub description: String,
-}
-
-/// A "teach" action a chat offers its persona (`skill`: save as a skill, `routine`: make it a routine).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Teach {
-    /// Its label.
-    pub label: String,
-    /// Its action, as `POST /personas/{id}/teach` takes it.
-    pub action: String,
-}
-
-/// `POST /personas/{id}/teach`: thread `thread` is asked to do `action`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TeachAsk {
-    /// The teach action (`skill` or `routine`).
-    pub action: String,
-    /// The persona's chat it is asked in.
-    pub thread: String,
-}
-
-/// A skill by name: `POST /personas/{id}/library` adds it from the library.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SkillName {
-    /// Its name.
-    pub name: String,
 }
 
 /// `GET /personas/{id}/panel`: the persona and what its panel shows.

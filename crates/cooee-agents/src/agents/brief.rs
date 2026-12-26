@@ -39,17 +39,12 @@ pub fn brief(a: &Agent, config: Option<&Path>) -> String {
         }
     }
     let mut notes = String::new();
-    let mut skills = String::new();
     if let Some(h) = &home {
         for n in memory::notes(h) {
             write!(notes, "\n- [{}] {}", n.id, n.text).ok();
         }
-        let listed = skills::folder(h).list().map(|l| l.skills);
-        for s in listed.unwrap_or_default() {
-            write!(skills, "\n- {}: {}", s.name, s.description).ok();
-        }
     }
-    let skills = section("Your skills (read one with cooee's skill tool):", skills);
+    let skills = home.as_ref().map_or_else(String::new, skills::listed);
     let owner = section("About the owner:", owner);
     let notes = section("Your notes (edit them with your remember tool):", notes);
     let routine = home

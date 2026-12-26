@@ -9,8 +9,8 @@ internal final class FixtureStore: @unchecked Sendable {
     var routines: [String: [RoutineItem]] = Fixtures.sampleRoutines()
     var routineSheets: [String: RoutineSheet] = Fixtures.sampleRoutineSheets()
     var notes: [String: [MemoryNote]] = Fixtures.sampleNotes()
-    var skills: [String: [SkillItem]] = Fixtures.sampleSkills()
-    var library: [SkillItem] = Fixtures.sampleLibrary()
+    var skills: [String: [SkillDraft]] = Fixtures.sampleSkills()
+    var library: [SkillDraft] = Fixtures.sampleLibrary()
     var rules: [String: [RuleItem]] = [:]
     var asksMode: [String: AsksModeKind] = [:]
     var signins: [SignInRow] = Fixtures.sampleSignIns()

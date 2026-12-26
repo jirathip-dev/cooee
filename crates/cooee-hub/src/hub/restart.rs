@@ -147,6 +147,7 @@ impl Hub {
         let mut changes = Vec::new();
         if let Some(recipe) = fresh {
             l.meta.session.clear();
+            l.meta.skills.clone_from(&recipe.skills);
             recipe.instructions.trim().clone_into(&mut l.meta.handover);
             let note = Body::Note {
                 text: FRESH.to_owned(),
