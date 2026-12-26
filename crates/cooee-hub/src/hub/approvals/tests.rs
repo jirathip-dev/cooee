@@ -3,10 +3,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cooee_core::shed_proto::ApprovalOption;
-use cooee_core::{Body, Config, Shed};
+use cooee_core::{Body, Config};
 use serde_json::json;
 
-use super::super::tests::{ask, event, scratch};
+use super::super::tests::{alive, ask, event, hub_with, scratch};
 use super::super::*;
 
 fn persona_hub(dir: &Path, server: &shed_client::fake::Server) -> Arc<Hub> {
@@ -30,13 +30,8 @@ fn agent_hub(
         path: Some(dir.join("config/config.toml")),
         ..Config::default()
     };
-    Hub::open(Seed {
-        shed: Shed::new(Some(server.socket().parent().unwrap())),
-        providers,
-        data: &dir.join("data"),
-        config: &config,
-    })
-    .unwrap()
+    alive(server, "cooee-a");
+    hub_with(dir, server, providers, &config)
 }
 
 fn ask_command(hub: &Hub, seq: u64, line: &str) {

@@ -130,14 +130,7 @@ mod tests {
         let dir = scratch("workers-freed");
         assert!(freed(hub(&dir)));
         let server = shed_client::fake::Server::start().unwrap();
-        let followed = hub_on(&dir, server.socket().parent().unwrap());
-        let subscribed = || {
-            server
-                .seen()
-                .iter()
-                .any(|(m, _)| format!("{m:?}") == "Events")
-        };
-        assert!(wait_for(subscribed), "{:?}", server.seen());
+        let followed = hub_on(&dir, &server);
         assert!(
             freed(followed),
             "freed while shed still runs and its events stream is open"

@@ -7,7 +7,7 @@ use cooee_core::{
 use serde_json::json;
 use shed_client::fake::Server;
 
-use super::super::super::tests::{ask, hub_on, scratch, seed, text};
+use super::super::super::tests::{ask, hub_on, scratch, seed, text, until};
 use super::super::super::*;
 use super::{queued, said, sends, stuck};
 
@@ -32,19 +32,10 @@ fn running_with(dir: &Path, state: &str, lines: &str) -> (Arc<Hub>, Server) {
         ..RunParams::default()
     };
     server.with(|w| w.run(run)).unwrap();
-    let hub = hub_on(dir, server.socket().parent().unwrap());
-    until(|| server.seen().iter().any(|(m, _)| *m == Method::Events));
+    let hub = hub_on(dir, &server);
     report(&server, state);
     until(|| !turn(&hub).is_empty());
     (hub, server)
-}
-
-fn until(mut done: impl FnMut() -> bool) {
-    let end = now() + 20_000;
-    while !done() {
-        assert!(now() < end, "never happened");
-        std::thread::yield_now();
-    }
 }
 
 fn turn(hub: &Hub) -> String {
@@ -192,8 +183,7 @@ fn a_send_that_fails_as_the_link_drops_leaves_the_chat_free() {
 fn a_new_chat_whose_first_message_may_not_have_arrived_still_offers_to_retry() {
     let dir = scratch("unsure-new");
     let server = Server::start().unwrap();
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
-    until(|| server.seen().iter().any(|(m, _)| *m == Method::Events));
+    let hub = hub_on(&dir, &server);
     server.handle(Method::Run, |w, p| {
         let run: RunParams = serde_json::from_value(p).unwrap();
         let name = run.name.clone().unwrap();

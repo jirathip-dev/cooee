@@ -1,10 +1,9 @@
 use std::fs;
 
-use cooee_core::{Config, Shed, chief};
+use cooee_core::{Config, chief};
 use serde_json::json;
 
-use super::super::tests::scratch;
-use super::super::*;
+use super::super::tests::{alive, hub_with, scratch};
 
 #[test]
 fn a_hand_off_that_fails_says_so_in_chiefs_chat() {
@@ -26,13 +25,8 @@ fn a_hand_off_that_fails_says_so_in_chiefs_chat() {
         path: Some(dir.join("config/config.toml")),
         ..Config::default()
     };
-    let hub = Hub::open(Seed {
-        shed: Shed::new(Some(server.socket().parent().unwrap())),
-        providers: cooee_core::Providers::default(),
-        data: &dir.join("data"),
-        config: &config,
-    })
-    .unwrap();
+    alive(&server, "cooee-c");
+    let hub = hub_with(&dir, &server, cooee_core::Providers::default(), &config);
     for _ in 0..2 {
         hub.send("c", "@leto book a table", "r1", &[], None)
             .unwrap();

@@ -16,7 +16,7 @@ fn the_agent_list_is_refreshed_at_most_once_a_minute() {
         Method::Agents,
         json!([{ "id": "a", "installed": installed }]),
     );
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    let hub = hub_on(&dir, &server);
     let count = || {
         let seen = server.seen().into_iter();
         seen.filter(|(m, _)| *m == Method::Agents).count()

@@ -138,8 +138,7 @@ fn a_bot_whose_agent_is_gone_gives_up_its_question_and_its_turn() {
     let you = json!({ "id": 1, "at": 1, "kind": "you", "text": "go", "random_id": "r" });
     member(&dir, &[you, ask(2, now())]);
     let server = shed_client::fake::Server::start().unwrap();
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
-    hub.reattach().unwrap();
+    let hub = hub_on(&dir, &server);
     let slice = hub.slice("room", None, 50, 0).unwrap();
     assert!(slice.asks.is_empty() && slice.taking.is_none());
     assert_eq!(slice.turn.state, "done");
@@ -236,7 +235,7 @@ fn first_turn(name: &str, took: bool) {
     let room = json!({ "kind": "room", "asked_at": now(), "members": [{ "persona": "ada" }], "round": turn });
     stored(&dir, "room", &room, &[you]);
     let server = shed_client::fake::Server::start().unwrap();
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    let hub = hub_on(&dir, &server);
     hub.set_starter(Box::new(|_, p| {
         let recipe = Recipe {
             profile: p.to_owned(),

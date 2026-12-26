@@ -21,7 +21,7 @@ fn kills(server: &shed_client::fake::Server, name: &str) -> usize {
 fn a_terminal_shed_cant_close_yet_is_closed_again_on_the_next_reattach() {
     let dir = scratch("discard-retry");
     let server = shed_client::fake::Server::start().unwrap();
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    let hub = hub_on(&dir, &server);
     let tries = AtomicUsize::new(0);
     server.handle(Method::Kill, move |_, _| {
         if tries.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -41,7 +41,7 @@ fn a_terminal_shed_cant_close_yet_is_closed_again_on_the_next_reattach() {
 fn a_terminal_shed_will_never_close_is_dropped_not_retried() {
     let dir = scratch("discard-never");
     let server = shed_client::fake::Server::start().unwrap();
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    let hub = hub_on(&dir, &server);
     server.handle(Method::Kill, |_, p| {
         Err(if p["name"] == "cooee-ended-1" {
             RpcError::new(ErrorCode::NoSuchTerminal, "no such terminal")
@@ -61,7 +61,6 @@ fn a_terminal_shed_will_never_close_is_dropped_not_retried() {
 fn a_terminal_kept_to_close_is_closed_by_the_next_cooee_after_a_restart() {
     let dir = scratch("discard-restart");
     let server = shed_client::fake::Server::start().unwrap();
-    let shed = server.socket().parent().unwrap();
     let down = Arc::new(AtomicBool::new(true));
     let link = Arc::clone(&down);
     server.handle(Method::Kill, move |_, _| {
@@ -70,9 +69,9 @@ fn a_terminal_kept_to_close_is_closed_by_the_next_cooee_after_a_restart() {
         }
         Ok(json!({}))
     });
-    hub_on(&dir, shed).discard("cooee-left-1");
+    hub_on(&dir, &server).discard("cooee-left-1");
     assert!(super::kept(&dir.join("data")).contains("cooee-left-1"));
-    let again = hub_on(&dir, shed);
+    let again = hub_on(&dir, &server);
     assert!(lock(&again.discarded).contains("cooee-left-1"));
     down.store(false, Ordering::SeqCst);
     assert!(again.reattach().is_ok());
@@ -84,7 +83,7 @@ fn a_terminal_kept_to_close_is_closed_by_the_next_cooee_after_a_restart() {
 fn a_model_probes_terminal_shed_cant_close_yet_is_kept_to_close_again() {
     let dir = scratch("discard-probe");
     let server = shed_client::fake::Server::start().unwrap();
-    let hub = hub_on(&dir, server.socket().parent().unwrap());
+    let hub = hub_on(&dir, &server);
     server.handle(Method::Kill, |_, p| {
         if p["name"]
             .as_str()

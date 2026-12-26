@@ -264,14 +264,14 @@ mod tests {
 
     use super::super::{
         lock,
-        tests::{hub_on, scratch, seed},
+        tests::{hub, hub_on, scratch, seed, until},
     };
 
     #[test]
     fn a_chat_with_a_turn_under_way_cant_move_to_a_folder() {
         let dir = scratch("attach-busy");
         seed(&dir, "busy", "");
-        let hub = hub_on(&dir, &dir.join("no-shed"));
+        let hub = hub(&dir);
         lock(&hub.areas.folders.roots).push(dir.clone());
         "working".clone_into(&mut lock(&hub.live("busy").unwrap()).chat.turn.state);
         let moved = hub.attach("busy", &dir, &super::super::Recipe::default());
@@ -289,7 +289,7 @@ mod tests {
         let open = json!({ "format": 2, "thread": { "id": "old", "title": "cooee #33", "messages": [], "terminal": "drover-33", "workflow": { "source": "drover", "group": "cooee", "item": "#33" } } });
         fs::write(dir.join("data/threads/old.json"), open.to_string()).unwrap();
         let server = shed_client::fake::Server::start().unwrap();
-        let hub = hub_on(&dir, server.socket().parent().unwrap());
+        let hub = hub_on(&dir, &server);
         let old = hub.store.load("old").unwrap();
         assert!(old.closed && old.archived, "{old:?}");
         assert!(hub.reattach().is_ok());
@@ -307,7 +307,7 @@ mod tests {
         seed(&dir, "open", "");
         seed(&dir, "starting", "");
         let server = shed_client::fake::Server::start().unwrap();
-        let hub = hub_on(&dir, server.socket().parent().unwrap());
+        let hub = hub_on(&dir, &server);
         {
             let live = hub.live("failed").unwrap();
             let mut l = lock(&live);
@@ -324,16 +324,16 @@ mod tests {
 
         let live = hub.live("starting").unwrap();
         "connecting".clone_into(&mut lock(&live).chat.turn.state);
+        let asked = || {
+            let seen = server.seen().into_iter();
+            seen.filter(|(m, p)| *m == Method::Get && p["name"] == "cooee-starting")
+                .count()
+        };
+        let before = asked();
         server.hold(Method::Get, Some("cooee-starting"));
         thread::scope(|s| {
             let reattach = s.spawn(|| hub.reattach().is_ok());
-            while !server
-                .seen()
-                .iter()
-                .any(|(m, p)| *m == Method::Get && p["name"] == "cooee-starting")
-            {
-                thread::yield_now();
-            }
+            until(|| asked() > before);
             let mut l = lock(&live);
             "unconnected".clone_into(&mut l.chat.turn.state);
             l.chat.turn.note = Some("fake stopped: signed out".to_owned());

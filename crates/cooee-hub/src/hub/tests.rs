@@ -6,25 +6,55 @@ use std::{
 };
 
 use cooee_core::shed_proto::{ApprovalOption, Event, EventKind, Method, Reported};
-use cooee_core::{Config, Shed, api::StreamEvent};
+use cooee_core::{Config, Providers, Shed, api::StreamEvent};
 use serde_json::json;
+use shed_client::fake::Server;
 use tokio::sync::broadcast;
 
 use super::*;
 
 pub(super) fn hub(dir: &Path) -> Arc<Hub> {
-    hub_on(dir, &dir.join("no-shed-dir"))
-}
-
-pub(super) fn hub_on(dir: &Path, shed_dir: &Path) -> Arc<Hub> {
-    let shed = Shed::new(Some(shed_dir));
     Hub::open(Seed {
-        shed,
-        providers: cooee_core::Providers::default(),
+        shed: Shed::new(Some(&dir.join("no-shed-dir"))),
+        providers: Providers::default(),
         data: &dir.join("data"),
         config: &Config::default(),
     })
     .unwrap()
+}
+
+pub(super) fn hub_on(dir: &Path, server: &Server) -> Arc<Hub> {
+    hub_with(dir, server, Providers::default(), &Config::default())
+}
+
+pub(super) fn hub_with(
+    dir: &Path,
+    server: &Server,
+    providers: Providers,
+    config: &Config,
+) -> Arc<Hub> {
+    let follows = || {
+        let seen = server.seen();
+        seen.iter().filter(|(m, _)| *m == Method::Events).count()
+    };
+    let before = follows();
+    let hub = Hub::open(Seed {
+        shed: Shed::new(server.socket().parent()),
+        providers,
+        data: &dir.join("data"),
+        config,
+    })
+    .unwrap();
+    until(|| follows() > before);
+    hub
+}
+
+pub(super) fn until(mut done: impl FnMut() -> bool) {
+    let end = now() + 20_000;
+    while !done() {
+        assert!(now() < end, "never happened");
+        std::thread::yield_now();
+    }
 }
 
 pub(super) fn scratch(name: &str) -> PathBuf {
@@ -89,17 +119,17 @@ pub(super) fn ask(
     }
 }
 
-pub(super) fn followed(name: &str, dir: &Path) -> (Arc<Hub>, shed_client::fake::Server) {
-    let server = shed_client::fake::Server::start().unwrap();
+pub(super) fn followed(name: &str, dir: &Path) -> (Arc<Hub>, Server) {
+    let server = Server::start().unwrap();
+    alive(&server, name);
+    (hub_on(dir, &server), server)
+}
+
+pub(super) fn alive(server: &Server, name: &str) {
     let terminal = json!({ "name": name, "labels": {}, "cwd": "/", "cmd": [], "keep": false, "state": "running",
         "reported": { "state": "done" }, "flow": { "state": "running", "since": 0, "row": "" } });
     server.answer(Method::Get, terminal.clone());
     server.answer(Method::State, terminal);
-    let hub = hub_on(dir, server.socket().parent().unwrap());
-    while !server.seen().iter().any(|(m, _)| *m == Method::Events) {
-        std::thread::yield_now();
-    }
-    (hub, server)
 }
 
 pub(super) fn state(state: &str, note: Option<&str>) -> EventKind {
