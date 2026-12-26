@@ -1,6 +1,7 @@
 """Tests the browser tools on real pages in a real Chrome. `tools_test.py <image folder>`; place/tests.rs runs it.
 A Mac may have no Chrome: they are skipped there, and say so."""
 
+import contextlib
 import html
 import importlib.machinery
 import importlib.util
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 IMAGE = sys.argv.pop(1)
 sys.path.insert(0, IMAGE)
@@ -61,14 +63,20 @@ class Real(unittest.TestCase):
             does = [CHROME, *quiet, "--remote-debugging-port=0", f"--user-data-dir={self.folder}/me", "about:blank"]
             self.chrome = subprocess.Popen(does, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.until(lambda: port.exists() and "\n" in port.read_text(), "Chrome started")
-        return wire.Browser(int(port.read_text().split("\n")[0]))
+        return self.until(lambda: self.reached(int(port.read_text().split("\n")[0])), "Chrome answered")
+
+    def reached(self, port):
+        """The browser, or None while it is too busy starting to answer."""
+        with contextlib.suppress(OSError):
+            return wire.Browser(port)
 
     def until(self, done, what):
-        """Waits for something that a busy computer can take long for."""
+        """Waits for something that a busy computer can take long for, and gives it."""
         end = time.monotonic() + 60
-        while not done():
+        while not (got := done()):
             self.assertLess(time.monotonic(), end, what)
             time.sleep(0.1)
+        return got
 
     def kill(self):
         if self.chrome:
@@ -442,6 +450,18 @@ class Real(unittest.TestCase):
         said, bad = self.use("hand_over", why="a code")
         self.assertTrue(not bad and said.startswith("The owner can't see or use your window yet"), said)
         self.assertFalse(self.use("answer", yes=False)[1])
+
+    def test_a_browser_that_is_slow_to_start_is_waited_for(self):
+        real, busy = wire.Browser, [TimeoutError, ConnectionRefusedError]
+
+        def slow(port):
+            if busy:
+                raise busy.pop(0)
+            return real(port)
+
+        with unittest.mock.patch.object(wire, "Browser", slow):
+            self.assertIn("Slow", self.open("<p>Slow</p>"))
+        self.assertEqual(busy, [])
 
     def test_a_killed_browser_is_back_at_the_next_use(self):
         self.open("<p>Before</p>")
