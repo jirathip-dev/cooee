@@ -21,7 +21,7 @@ impl Hub {
         before: &str,
     ) -> Result<Item, HubError> {
         let start = cooee_core::clock::instant();
-        self.hand_over(live, &q.random_id);
+        self.hand_over(live, &q.random_id)?;
         let (terminal, was, (handover, skills), (prompt, tried), dir) = {
             let mut l = lock(live);
             let handover = l.meta.handover.clone();
@@ -151,14 +151,20 @@ impl Hub {
         if let Some(mark) = sent.skills {
             live.meta.skills = mark;
         }
-        let saved = if handed || told {
+        let card = card_of(live, &q);
+        let starts = card.is_some() && !sent.aside;
+        if starts {
+            live.meta.turn_from = live.chat.items.last().map_or(0, |i| i.id);
+        }
+        let saved = if handed || told || starts {
             self.save(live).map_err(HubError::from)
         } else {
             Ok(())
         };
         live.sent = Some(sent.start);
         let saved = saved.and(self.unlist(live, &q.random_id));
-        if let Some(card) = card_of(live, &q) {
+        if let Some(card) = card {
+            live.publish(self, vec![])?;
             return saved.map(|()| card);
         }
         let first = live.meta.random_id == q.random_id;

@@ -113,8 +113,9 @@ impl Hub {
             Err(e) if unlinked(&e).is_some() => self.discard(&terminal),
             done => done?,
         }
+        lock(&live).meta.closed = true;
+        self.free_screen(id)?;
         let mut live = lock(&live);
-        live.meta.closed = true;
         self.unask(&live.meta);
         self.save(&live)?;
         if live.chat.turn.state != "ended" {

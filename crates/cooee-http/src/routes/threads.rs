@@ -1,4 +1,5 @@
 mod meta;
+mod screen;
 mod turns;
 
 use axum::{
@@ -125,7 +126,11 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/threads/{id}/messages", get(messages))
         .route("/threads/{id}/alive", get(alive))
         .route("/threads/{id}/files/{name}", get(file));
-    threads(mine.merge(turns::routes()).merge(meta::routes()))
+    threads(
+        mine.merge(turns::routes())
+            .merge(screen::routes())
+            .merge(meta::routes()),
+    )
 }
 
 #[cfg(test)]

@@ -448,7 +448,7 @@ class Real(unittest.TestCase):
         self.value("void setTimeout(() => prompt('The code?'), 50)")
         self.until(lambda: "The code?" in self.use("look")[0], "the box shows")
         said, bad = self.use("hand_over", why="a code")
-        self.assertTrue(not bad and said.startswith("The owner can't see or use your window yet"), said)
+        self.assertTrue(not bad and said.startswith("The owner can see your screen now"), said)
         self.assertFalse(self.use("answer", yes=False)[1])
 
     def test_a_browser_that_is_slow_to_start_is_waited_for(self):

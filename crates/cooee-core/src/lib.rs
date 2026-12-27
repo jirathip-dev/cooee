@@ -33,8 +33,8 @@ pub use cooee_connectors::connectors;
 pub use cooee_proto::{
     Answer, ApnsEnv, Asked, Asking, BirdMood, BirdSpecies, Body, Card, CardKind, Chart, ChartKind,
     ChatCard, Choice, ChoiceOption, FILE_MAX, Failure, Field, Form, Input, Item, Member, Peek,
-    Persona, PersonaBird, Queued, Reason, RoomTurn, SentFile, Series, Summary, Table, Turn, Via,
-    action, env_var, mention_key, mentions, plain, shed_proto, storage,
+    Persona, PersonaBird, Queued, Reason, RoomTurn, Screen, SentFile, Series, Summary, Table, Turn,
+    Via, action, env_var, mention_key, mentions, plain, shed_proto, storage,
 };
 pub use cooee_routines::{api, history, ops, routines};
 pub use cooee_store::{

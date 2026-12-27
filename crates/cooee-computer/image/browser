@@ -8,6 +8,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).parent), "/usr/local/lib/cooee"]
 from page import Asked, Trouble, Window
+from places import hold
 
 NUMBER = {"type": "integer", "description": "The number in [ ] from the last look"}
 TEXT = {"type": "string"}
@@ -91,8 +92,10 @@ def tab(window, a):
     window.settle()
 
 
-def hand_over():
-    return "The owner can't see or use your window yet, so this can't be done for now. Say that in your reply, and what it was for."
+def hand_over(window, a):
+    """Needs no answer from the page: a question box may be what the owner is asked for."""
+    window.current()
+    return "The owner can see your screen now. Say in your reply what they should do, then stop. They write to you when they are done."
 
 
 def look(window, a):
@@ -110,7 +113,7 @@ TOOLS = {
     "browser_back": (back, "Goes back a page.", {}, []),
     "browser_tab": (tab, "Opens a new tab, or shows or closes one by its place in the list.", {"do": {"enum": ["new", "show", "close"]}, "tab": {"type": "integer"}}, ["do"]),
     "browser_answer": (answer, "Answers a question box the page put up.", {"yes": {"type": "boolean"}, "text": TEXT}, ["yes"]),
-    "browser_hand_over": (hand_over, "For what only the owner may do: a password, a code sent to their phone, a payment, or a check that you are human. Says what to tell them. Never ask for those in the chat.", {"why": TEXT}, ["why"]),
+    "browser_hand_over": (hand_over, "Asks the owner to use your window: a password, a code sent to their phone, a payment, or a check that you are human. Never ask for those in the chat.", {"why": TEXT}, ["why"]),
 }
 
 
@@ -122,13 +125,18 @@ class Desk:
         does, _, fields, needs = TOOLS[name]
         if why := wrong(fields, needs, a):
             return self.say(why, bad=True)
-        if does is hand_over:
-            return self.say(hand_over())
+        try:
+            with hold(self.bot):
+                return self.using(does, a)
+        except Trouble as taken:
+            return self.say(str(taken), bad=True)
+
+    def using(self, does, a):
         try:
             if self.window and not self.window.browser.alive():
                 self.window = None
             window = self.window = self.window or Window(self.bot)
-            if does is not answer:
+            if does not in (answer, hand_over):
                 window.free(leaving=does in (open_, tab))
             said = does(window, a) or window.look(a.get("start", 0))
             return self.say(said, window.picture() if does in (look, open_) else None)

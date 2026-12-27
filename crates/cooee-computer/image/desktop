@@ -1,12 +1,12 @@
 #!/bin/sh
-# One tall display and one browser for every bot. Each bot's window has its own place on it (page.py).
+# One tall display and one browser for every bot. Each bot's window has its own place on it (places.py).
 export DISPLAY=:1
 run=/run/user/1000
 exec >>"$run/desktop.log" 2>&1
 if ! pgrep -x Xvfb >/dev/null; then
   # What a stopped display left behind can keep a new one from starting.
   rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
-  Xvfb :1 -screen 0 1280x7200x24 -nolisten tcp &
+  Xvfb :1 -screen 0 1280x14400x24 -nolisten tcp &
 fi
 for try in 1 2 3 4 5 6 7 8 9 10; do
   [ -S /tmp/.X11-unix/X1 ] && break

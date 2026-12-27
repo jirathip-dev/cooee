@@ -8,14 +8,16 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Change, Chat, Failure, Item, Kind, Queued, RoomTurn, StoreError, Thread, Turn,
+    Body, Change, Chat, Failure, Item, Kind, Queued, StoreError, Thread, Turn,
     api::{StreamEvent, TextChunk},
     shed_proto::Event,
 };
 use tokio::sync::broadcast;
 
 use super::glance::{Glance, glance};
-use super::{Hub, HubError, Out, now, queue::Again, reattach::Reach, rooms, send::Proof};
+use super::{
+    Hub, HubError, Out, now, queue::Again, reattach::Reach, rooms, screen::With, send::Proof,
+};
 use crate::push::note;
 
 pub(super) static REV: AtomicU64 = AtomicU64::new(0);
@@ -54,6 +56,7 @@ pub(super) struct Live {
     pub(super) proof: Proof,
     pub(super) held: Vec<Event>,
     pub(super) doing: String,
+    pub(super) screen_with: With,
 }
 
 pub(super) struct After {
@@ -94,6 +97,7 @@ impl Live {
             proof: Proof::default(),
             held: Vec::new(),
             doing: String::new(),
+            screen_with: With::Bot,
         }
     }
 
@@ -133,19 +137,13 @@ impl Live {
             .map(|f| f.why)
     }
 
-    pub(super) fn taking(&self) -> Option<RoomTurn> {
-        self.meta.round.first().map(|t| RoomTurn {
-            doing: self.doing.clone(),
-            ..t.clone()
-        })
-    }
-
     pub(super) fn fill(&mut self, items: Vec<Item>) {
         let mut chat = Chat::from_versions(items);
         chat.turn = std::mem::take(&mut self.chat.turn);
         self.applied = self.applied.max(chat.seq());
         self.chat = chat;
         self.unloaded = None;
+        self.chat.turn.screen = self.screen();
     }
 
     pub(super) fn trim(&mut self, now: u64) {
@@ -161,6 +159,7 @@ impl Live {
             || self.pending().is_some()
             || self.sent.is_some()
             || self.giving.is_some()
+            || self.screen_kept()
             || !self.sending.is_empty()
             || self.unproven()
             || !self.held.is_empty()
@@ -240,7 +239,7 @@ impl Live {
 
     pub(super) fn publish(&mut self, hub: &Hub, changes: Vec<Change>) -> Result<(), StoreError> {
         let store = &hub.store;
-        for mut change in changes {
+        for mut change in self.screened(changes) {
             if let Change::Item(i) = &mut change
                 && matches!(i.body, Body::Approval { .. })
             {

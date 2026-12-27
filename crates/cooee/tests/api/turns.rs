@@ -161,6 +161,23 @@ fn a_chat_is_marked_unread_again_and_a_hidden_one_comes_back_with_a_reply() {
     eventually(|| !row().archived);
 }
 
+#[test]
+fn a_bot_with_no_screen_has_none_to_watch_or_take() {
+    let (cooee, _shed) = chat("api-turns-screen");
+    let id = create(&cooee, "look");
+    item(&cooee, &id, |i| yours(i, "look"));
+    let screen = format!("/threads/{id}/screen");
+    let watch = cooee.send("GET", &screen, &[], &json!({}));
+    assert_eq!(watch.status, 400, "{}", watch.text());
+    let take = cooee.send("POST", &format!("{screen}/take"), &[], &json!({}));
+    assert_eq!(take.status, 400, "{}", take.text());
+    let steps = json!([{ "do": "move", "x": 1, "y": 2 }]);
+    let input = cooee.send("POST", &format!("{screen}/input"), &[], &steps);
+    assert_eq!(input.status, 400, "{}", input.text());
+    let done = cooee.send("POST", &format!("{screen}/done"), &[], &json!({}));
+    assert_eq!(done.status, 200, "nothing to give back: {}", done.text());
+}
+
 fn scouting(name: &str, scratch: bool) -> (Cooee, FakeShed, String) {
     let (cooee, shed) = chat(name);
     persona(&cooee, "scout", "");

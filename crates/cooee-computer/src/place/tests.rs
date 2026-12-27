@@ -29,6 +29,11 @@ fn the_browser_tools_do_what_is_meant_in_a_real_browser() {
 }
 
 #[test]
+fn the_owners_hands_reach_only_the_bots_own_window() {
+    passes("screen_test.py");
+}
+
+#[test]
 fn every_file_the_image_copies_is_sent_with_it() {
     let (_, recipe) = IMAGE[0];
     let copies = recipe.lines().filter_map(|l| l.strip_prefix("COPY "));

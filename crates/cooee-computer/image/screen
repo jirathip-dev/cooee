@@ -1,0 +1,427 @@
+#!/usr/bin/python3 -I
+"""Shows a bot's window to the owner, or lets the owner use it: `cooee-screen <bot> watch|control`."""
+
+import contextlib
+import json
+import os
+import pathlib
+import secrets
+import select
+import subprocess
+import sys
+import time
+
+sys.path[:0] = [str(pathlib.Path(__file__).parent), "/usr/local/lib/cooee"]
+from display import CAME, LOST, MOVED, PROGRAM, SAID, WENT, Display
+from page import PASTE, Asked, Trouble, Window, clipboard, pasting
+from places import CLOSED, EDGE, HIGH, STEP, WIDE, Places, hold, placed, stays
+from wire import Browser
+
+KEYS = {
+    "Enter": "Return", "Tab": "Tab", "Escape": "Escape", "Backspace": "BackSpace", "Delete": "Delete",
+    "ArrowUp": "Up", "ArrowDown": "Down", "ArrowLeft": "Left", "ArrowRight": "Right",
+    "PageUp": "Prior", "PageDown": "Next", "Home": "Home", "End": "End",
+    "SelectAll": "Control_L a", "Copy": "Control_L c", "Cut": "Control_L x", "Paste": "Control_L v", "Undo": "Control_L z",
+}
+# The keys that use the clipboard, which all bots share.
+SHARED = ("Copy", "Cut", "Paste")
+# A longer text goes in at once, not letter by letter.
+LONG, BETWEEN = 200, 0.008
+# How long a window needs after a click, or after it got the keys back: letters that come sooner can get lost.
+SETTLE = 0.1
+# How often a step is tried again while something is in its way, and how long all steps of one line can take: cooee waits
+# a little longer for their answer.
+TRIES, LONGEST = 20, 20
+# How many pictures there are in a second, and how often to see whether the window is still there.
+RATE, STILL = 8, 0.5
+WAY = "Something else is in the way there. Try again in a moment."
+SLOW = "That took too long, so only a part of it was done."
+# What the picture has in place of what is not known to be the bot's: 4 bytes for each dot.
+GREY = b"\x80\x80\x80\x00"
+WHERE = "It isn’t clear where the text should go, so the typing stopped. Click there first."
+
+
+class Eyes:
+    """What shows on a bot's place, and which of it is that bot's own. What is not proven to be gets no input, and the
+    picture has grey there. A window is, when it came to the secret spot this bot's was sent to; a question box, when the
+    browser says it belongs to such a window. A menu has no name, but only the window with the keys can open one, and the
+    browser closes the others before it answers what it is asked after that window got the keys: what is open then, or
+    comes later, is this bot's, for as long as its windows keep the keys and no other bot's is here."""
+
+    def __init__(self, bot, at):
+        self.bot, self.top = bot, at * STEP
+        self.places, self.display = Places(bot, Browser()), Display()
+        # This bot's windows with the browser's numbers for them, the frames they are in, and its menus and tips.
+        self.known, self.frames, self.menus = {}, set(), set()
+        # What the browser is asked to say, and whether it did and nothing came between since.
+        self.asked, self.sure = None, False
+        self.display.listen()
+        self.learn()
+
+    def learn(self):
+        """Puts what isn't this bot's out of its place, and learns which windows are."""
+        before, self.known = self.known, self.places.own(self.display)
+        if self.known == before:
+            time.sleep(0.1)
+
+    def look(self):
+        """What is on this bot's place now, the topmost first, also menus that hang out of it."""
+        self.hear()
+        here = [w for w in self.display.shown() if w.ys.start < self.top + STEP - EDGE and w.ys.stop > self.top]
+        mine = self.mine(here)
+        for w in mine:
+            if w.window not in self.frames:
+                self.display.listen(w.own)
+                self.lose()
+        self.frames = {w.window for w in mine}
+        focus = self.display.focus()
+        if focus not in self.frames or any(w.own and not self.ours(w) for w in here):
+            self.lose()
+        elif not self.sure and not self.asked:
+            self.ask(next(w.own for w in mine if w.window == focus))
+        if self.sure:
+            self.menus |= {w.window for w in here if not w.own and self.display.lists(w.window)}
+        return here
+
+    def hear(self):
+        """Takes in, in its order, what happened since the last look."""
+        for what, window, where in self.display.happened():
+            browsers = any(window >> PROGRAM == own >> PROGRAM for own in self.known)
+            if what == SAID and where == self.asked:
+                self.asked, self.sure = None, True
+            elif what == LOST:
+                self.lose()
+            elif what == MOVED and not browsers and window not in self.frames:
+                if where.start < self.top + STEP - EDGE and where.stop > self.top:
+                    self.lose()
+            elif what == CAME and browsers and self.sure:
+                self.menus.add(window)
+            elif what == WENT:
+                self.menus.discard(window)
+
+    def lose(self):
+        self.asked, self.sure, self.menus = None, False, set()
+
+    def ask(self, own):
+        self.asked = 1 + secrets.randbelow(1 << 30)
+        self.display.ask(own, self.asked)
+
+    def ours(self, window):
+        if window.window in self.menus:
+            return True
+        own = window.own or self.display.parent(window.window)
+        for _ in range(8):
+            if not own or own in self.known:
+                break
+            own = self.display.parent(own)
+        return own in self.known
+
+    def mine(self, here):
+        """This bot's windows, the topmost first."""
+        return [w for w in here if w.own and self.ours(w)]
+
+    def picture(self):
+        """What the owner may see of the place. It is looked at in one go with taking the picture."""
+        for again in (True, False):
+            with self.display.alone():
+                here = [(w, self.ours(w)) for w in self.look()]
+                if not again or all(ours or not w.own for w, ours in here):
+                    shot = self.display.picture(self.top)
+                    break
+            self.learn()
+        return self.without(shot, here)
+
+    def without(self, shot, here):
+        """The picture with grey where a window isn't this bot's, unless one that is covers all that would show of it."""
+        if all(ours for _, ours in here):
+            return shot
+        dots, over = bytearray(shot), []
+        for w, ours in here:
+            left, right = max(w.xs.start, 0), min(w.xs.stop, WIDE)
+            top, end = max(w.ys.start, self.top), min(w.ys.stop, self.top + HIGH)
+            if ours:
+                over.append(w)
+            if any(o.xs.start <= left and o.xs.stop >= right and o.ys.start <= top and o.ys.stop >= end for o in over):
+                continue
+            for y in range(top - self.top, end - self.top):
+                dots[(y * WIDE + left) * 4 : (y * WIDE + right) * 4] = GREY * (right - left)
+        return bytes(dots)
+
+
+class Hands(Eyes):
+    """The owner's pointer and keys. Each click and each letter goes to a window of this bot or nowhere."""
+
+    def __init__(self, bot, at):
+        super().__init__(bot, at)
+        self.letters = self.display.letters()
+        # Where the pointer is, whether its button is down, and the window that had the keys last.
+        self.spot, self.down, self.last = (0, 0), False, None
+        self.clicked, self.awake, self.until = 0, False, None
+        self.window = None
+        # The window that got the first key of this step: the rest of it goes there too, or nowhere.
+        self.into = None
+
+    def act(self, find, does):
+        """Has `does` use the window that `find` gives, in one go with seeing that it is this bot's."""
+        for _ in range(TRIES):
+            if self.until and time.monotonic() > self.until:
+                raise Trouble(SLOW)
+            with placed(self.bot), self.display.alone():
+                here = self.look()
+                caught = not self.down and self.display.grabbed() and not self.menus.intersection(w.window for w in here)
+                window = None if caught else find(here)
+                if window and self.ours(window):
+                    return does(window)
+                # A menu closes when its window loses the keys. One that just opened can be this bot's: that is told soon.
+                menu, front = caught or window and not window.own, next(iter(self.mine(here)), None)
+                if menu and front and not self.asked:
+                    self.give(front)
+            if menu and front:
+                time.sleep(0.05)
+            else:
+                self.learn()
+        raise Trouble(WAY)
+
+    def give(self, window):
+        """Gives a window of this bot the keys, and has the browser say when it knows."""
+        self.display.give(window.own)
+        self.hear()
+        self.ask(window.own)
+
+    def under(self, here):
+        """The window under the pointer."""
+        x, y = self.spot
+        return next((w for w in here if x in w.xs and self.top + y in w.ys), None)
+
+    def typed_in(self, here):
+        """The window that gets the keys: the one that has them. When another bot's took them, they go back to this bot's
+        topmost one, but only if that had them last or is the only one: a password must not go to the wrong one. Nor must
+        the rest of a text, when the keys moved on to another window in the middle of it."""
+        focus, mine = self.display.focus(), self.mine(here)
+        # A window that isn't proven yet may be a new one of this bot, which is where the owner wants to write.
+        if not mine or len(mine) < sum(bool(w.own) for w in here):
+            return None
+        now = next((w for w in mine if w.window == focus), None)
+        self.awake = bool(now)
+        if not now:
+            if len(mine) > 1 and mine[0].window != self.last:
+                raise Trouble(WHERE)
+        if self.into not in (None, (now or mine[0]).window):
+            raise Trouble(WHERE)
+        if not now:
+            now = mine[0]
+            self.give(now)
+        self.last = self.into = now.window
+        return now
+
+    def point(self, window=None):
+        self.display.move(self.spot[0], self.top + self.spot[1])
+
+    def press(self, window):
+        if window.own and window.window != self.display.focus():
+            self.give(window)
+        self.last = window.window if window.own else self.last
+        self.point()
+        self.display.button(1, True)
+        self.down = True
+
+    def let_go(self):
+        self.display.button(1, False)
+        self.display.sync()
+        self.down, self.clicked = False, time.monotonic()
+
+    def turn(self, by):
+        def turned(window):
+            self.point()
+            for _ in range(abs(by)):
+                self.display.button(5 if by > 0 else 4, True)
+                self.display.button(5 if by > 0 else 4, False)
+
+        self.act(self.under, turned)
+
+    def keys(self, codes):
+        """Presses keys in the window. One that had to get them back is given a moment, unless they are taken every time."""
+
+        def press(window):
+            if self.awake or last:
+                self.display.press(codes)
+                return True
+            return False
+
+        time.sleep(max(0, self.clicked + SETTLE - time.monotonic()))
+        for last in (False, False, True):
+            if self.act(self.typed_in, press):
+                return
+            time.sleep(SETTLE)
+
+    def type(self, text):
+        if len(text) > LONG or not self.letters.keys() >= set(text):
+            return self.insert(text)
+        for letter in text:
+            self.keys(self.letters[letter])
+            time.sleep(BETWEEN)
+
+    def insert(self, text):
+        """Puts a whole text in where the keys go: in the page that has them, or else, in a question box or the address
+        bar, by pasting it."""
+        self.window = self.window or Window(self.bot)
+        window, pages = self.typing()
+        for _ in range(5):
+            time.sleep(SETTLE)
+            before, (window, pages) = (window, pages), self.typing()
+            if before == (window, pages) and len(pages) < 2:
+                break
+        else:
+            raise Trouble(WHERE)
+        try:
+            if pages:
+                self.window.browser.call("Input.insertText", pages[0], text=text)
+                return
+            with pasting():
+                self.window.copy(text)
+                self.keys(self.named("Paste"))
+                time.sleep(PASTE)
+        except Asked:
+            raise Trouble(WAY) from None
+
+    def typing(self):
+        """The window that has the keys, and its pages that have them: none when a question box or the address bar has."""
+        own = self.act(self.typed_in, lambda window: window.own)
+        number = self.known.get(own)
+        return own, [page for tab in self.window.tabs() if number and (page := self.typed_page(tab, number))]
+
+    def typed_page(self, tab, number):
+        """The page of `tab` if it is in the browser's window `number` and has the keys. The page can't answer for itself."""
+        with contextlib.suppress(Asked, Trouble):
+            if self.places.window_of(tab["targetId"]) == number:
+                page = self.window.session(tab["targetId"])
+                return page if self.window.private("document.hasFocus()", page, wait=2) else None
+        return None
+
+    def named(self, key):
+        return [self.display.key(name) for name in KEYS[key].split()]
+
+    def do(self, step):
+        does, self.into = step["do"], None
+        if does == "move":
+            self.spot = min(max(int(step["x"]), 0), WIDE - 1), min(max(int(step["y"]), 0), HIGH - 1)
+            if self.down:
+                self.point()
+                self.display.sync()
+            else:
+                self.act(self.under, self.point)
+        elif does == "down":
+            self.act(self.under, self.press)
+        elif does == "up":
+            self.let_go()
+        elif does == "scroll":
+            self.turn(min(max(int(step["by"]), -20), 20))
+        elif does == "text":
+            self.type(step["text"])
+        elif does == "key" and step["key"] in KEYS:
+            with clipboard() if step["key"] in SHARED else contextlib.nullcontext():
+                self.keys(self.named(step["key"]))
+                time.sleep(PASTE if step["key"] in SHARED else 0)
+
+    def all(self, steps):
+        """Does the steps, up to the first that can't be done. Says why that was, or that all are done."""
+        self.until = time.monotonic() + LONGEST
+        try:
+            for step in steps:
+                self.do(step)
+        except Trouble as why:
+            self.let_go()
+            return " ".join(str(why).split())
+        return "done"
+
+    def leave(self):
+        """Leaves no button down and no menu open: a menu gets every click on the display, also the ones for other bots."""
+        self.let_go()
+        for _ in range(4):
+            with self.display.alone():
+                here = self.look()
+                front = next(iter(self.mine(here)), None)
+                if not front or all(w.own for w in here) or not self.display.grabbed():
+                    return
+                self.give(front)
+            time.sleep(0.1)
+
+
+def pictures(eyes, at, to):
+    """Writes the window to `to` as it is, several times a second, for as long as it is there."""
+    look, due = 0, time.monotonic()
+    while True:
+        if time.monotonic() >= look:
+            if not eyes.places.there(at):
+                return
+            look = time.monotonic() + STILL
+        to.write(eyes.picture())
+        to.flush()
+        now = time.monotonic()
+        due = max(due + 1 / RATE, now)
+        time.sleep(due - now)
+
+
+def watch(bot):
+    """Pictures of the window, one when it changes and one every 5 s; more threads would keep the newest one back. The
+    place stays the bot's for as long as pictures are taken, and they end with its window."""
+    raw = ["-probesize", "32", "-analyzeduration", "0", "-f", "rawvideo", "-pix_fmt", "bgr0", "-framerate", str(RATE), "-video_size", f"{WIDE}x{HIGH}", "-i", "-"]
+    changed = ["-vf", f"scale=out_range=full,format=yuvj420p,mpdecimate=max={5 * RATE}", "-fps_mode", "vfr", "-threads", "1", "-c:v", "mjpeg", "-q:v", "6", "-f", "mjpeg", "-"]
+    with stays(bot, "seen"):
+        with placed(bot) as had:
+            at = had["at"]
+        eyes = Eyes(bot, at)
+        if not eyes.places.there(at):
+            raise Trouble(CLOSED)
+        show = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", *raw, *changed], stdin=subprocess.PIPE)
+        try:
+            pictures(eyes, at, show.stdin)
+        finally:
+            show.kill()
+            show.wait()
+
+
+def lines(from_, still):
+    """What the owner sends, a line at a time, and has `still` see now and then whether there is anything to send it to."""
+    held, look = b"", 0
+    while True:
+        if time.monotonic() >= look:
+            still()
+            look = time.monotonic() + STILL
+        line, end, rest = held.partition(b"\n")
+        if end:
+            held = rest
+            yield line
+        elif select.select([from_], [], [], STILL)[0]:
+            more = os.read(from_, 1 << 16)
+            if not more:
+                return
+            held += more
+
+
+def control(bot):
+    """Does the owner's steps, a line of JSON at a time, and answers each line once it is done. Ends with the window."""
+    with stays(bot, "seen"), hold(bot, owner=True):
+        with placed(bot) as had:
+            at = had["at"]
+        hands = Hands(bot, at)
+
+        def still():
+            if not hands.places.there(at):
+                raise Trouble(CLOSED)
+
+        still()
+        print("ready", flush=True)
+        try:
+            for line in lines(sys.stdin.fileno(), still):
+                print(hands.all(json.loads(line)), flush=True)
+        finally:
+            hands.leave()
+
+
+if __name__ == "__main__":
+    os.environ["DISPLAY"] = ":1"
+    try:
+        {"watch": watch, "control": control}[sys.argv[2]](sys.argv[1])
+    except (OSError, Trouble) as e:
+        sys.exit(" ".join(str(e).split()))

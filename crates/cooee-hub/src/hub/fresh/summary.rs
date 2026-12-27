@@ -151,16 +151,22 @@ impl Hub {
         Err(why)
     }
 
-    pub(in crate::hub) fn hand_over(&self, live: &Mutex<Live>, random_id: &str) {
+    pub(in crate::hub) fn hand_over(
+        &self,
+        live: &Mutex<Live>,
+        random_id: &str,
+    ) -> Result<(), HubError> {
         let asking = {
             let mut l = lock(live);
-            self.overtaken(&mut l);
             if !l.sending.iter().any(|r| r == random_id) {
+                l.not_yours()?;
                 l.sending.push(random_id.to_owned());
             }
+            self.overtaken(&mut l);
             Arc::clone(&l.reach.asking)
         };
         drop(lock(&asking));
+        Ok(())
     }
 
     pub(in crate::hub) fn overtaken(&self, l: &mut Live) {

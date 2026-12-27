@@ -65,6 +65,9 @@ pub struct Thread {
     /// The mark of the skills its agent was last told of (empty: none).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub skills: String,
+    /// The newest item when a card's answer, which has no line of its own, started a turn: what is newer is of that turn or a later one.
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub turn_from: u64,
     /// A chat, or a room (#154).
     #[serde(default, skip_serializing_if = "Kind::is_chat")]
     pub kind: Kind,

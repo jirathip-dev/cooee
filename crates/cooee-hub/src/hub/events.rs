@@ -270,6 +270,7 @@ impl Hub {
         self.expire(now);
         self.drop_abandoned();
         self.settle_unsure(now);
+        self.lost_screen();
         self.send_waiting(now);
         for live in self.all() {
             let mut live = lock(&live);

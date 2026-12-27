@@ -24,6 +24,9 @@ pub struct Turn {
     /// The session's current permission policy, as shed last reported or set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<crate::shed_proto::Policy>,
+    /// Its screen on the bots' computer; none: it isn't using one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<super::Screen>,
     /// What the agent is doing now, as a short phrase from its newest live event (#1272).
     #[serde(skip)]
     pub doing: Option<String>,

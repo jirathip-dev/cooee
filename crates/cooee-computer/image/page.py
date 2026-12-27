@@ -10,7 +10,8 @@ import re
 import subprocess
 import time
 
-from places import HIGH, RUN, WIDE, Places
+from display import Display
+from places import HIGH, RUN, STEP, WIDE, Places, wait_for
 from wire import Asked, Browser, Moved, Trouble
 
 HERE = pathlib.Path(__file__).parent
@@ -23,6 +24,8 @@ ELSE_NO_ENTER = f"{ELSE} Enter was not pressed. If what it holds now is right, u
 FRAMES = ("iframe", "frame", "embed", "object")
 ROOM = 12000
 STUCK = 5
+# How long one waits for the clipboard, and how long the browser may take to paste.
+CLIPBOARD, PASTE = 10, 0.4
 # How often, and how far apart, a page that is still loading or moving on is asked again.
 TRIES, PAUSE = 20, 0.4
 # How long a page has to show what it shows under a pointer, or to do what it does with new text.
@@ -46,6 +49,25 @@ def browser():
                     subprocess.run(["setsid", "--fork", "/usr/local/bin/cooee-desktop"], check=False, **quiet)
                 time.sleep(0.5)
     raise Trouble("the browser didn't start: try again in a minute")
+
+
+@contextlib.contextmanager
+def clipboard():
+    """The one clipboard of the display, for one at a time."""
+    with open(RUN / "clipboard", "w") as one:
+        wait_for(one, time.monotonic() + CLIPBOARD, "the clipboard is in use: try again in a moment")
+        yield
+
+
+@contextlib.contextmanager
+def pasting():
+    """The clipboard, and nothing is on it afterwards, whatever went wrong: the browser may be what failed, so the display
+    empties it."""
+    with clipboard(), contextlib.closing(Display()) as display:
+        try:
+            yield
+        finally:
+            display.forget()
 
 
 def on_display(*does):
@@ -88,7 +110,7 @@ class Window:
         if not tabs:
             self.tab = self.places.take()
             tabs = self.tabs()
-        new = [t for t in tabs if t["targetId"] not in self.sessions and t.get("openerId") == self.tab]
+        new = [t for t in tabs if self.tab and t["targetId"] not in self.sessions and t.get("openerId") == self.tab]
         asking = [t for t in tabs if self.browser.questions.get(self.session(t["targetId"]))]
         fit = asking or new
         if not fit and self.tab in [t["targetId"] for t in tabs] and self.silent():
@@ -150,11 +172,11 @@ class Window:
     def private(self, code, here=None, **more):
         """Runs `code` apart from the page's own scripts."""
         here = here or self.current()
-        return self.run(code, here, contextId=self.world(here), **more)
+        return self.run(code, here, contextId=self.world(here, more.get("wait")), **more)
 
-    def world(self, here):
-        frame = self.browser.call("Page.getFrameTree", here)["frameTree"]["frame"]["id"]
-        return self.browser.call("Page.createIsolatedWorld", here, frameId=frame, worldName="cooee")["executionContextId"]
+    def world(self, here, wait=None):
+        frame = self.browser.call("Page.getFrameTree", here, wait)["frameTree"]["frame"]["id"]
+        return self.browser.call("Page.createIsolatedWorld", here, wait, frameId=frame, worldName="cooee")["executionContextId"]
 
     def settle(self):
         """Waits, for a short while, until the page has loaded."""
@@ -218,31 +240,52 @@ class Window:
 
     def reply(self, yes, text):
         """Answers with keys, in the window on top, a box from before this chat: the browser lets no later chat answer it."""
-        with self.places.held():
-            found = on_display("xdotool", "search", "--onlyvisible", "--class", "chromium").split()
-            spots = [(id, on_display("xdotool", "getwindowgeometry", "--shell", id).split()) for id in found]
-            tops = [id for id, spot in spots if f"Y={self.at * HIGH}".encode() in spot]
-            if not tops:
-                raise Trouble("the browser's window isn't there: look again in a moment")
-            on_display("xdotool", "windowfocus", "--sync", tops[-1])
-            if yes and text is not None:
+        pastes = yes and text is not None
+        with pasting() if pastes else contextlib.nullcontext():
+            if pastes:
                 self.copy(text)
-                on_display("xdotool", "key", "ctrl+a", "ctrl+v")
-            on_display("xdotool", "key", "Return" if yes else "Escape")
-        time.sleep(0.4)
+            self.press_top(*(["Control_L a", "Control_L v"] if pastes else []), "Return" if yes else "Escape")
+            time.sleep(PASTE)
+
+    def press_top(self, *keys):
+        """Presses keys in the bot's window that has them, or else gives them to the one on top first. Each is pressed in one
+        go with seeing that this is a window proven to be the bot's, or a question box of one."""
+        with contextlib.closing(Display()) as display:
+            own = self.places.own(display)
+            for key in keys:
+                codes = [display.key(name) for name in key.split()]
+                for _ in range(TRIES):
+                    with display.alone():
+                        mine = [w for w in display.shown() if w.own and (w.own in own or display.parent(w.own) in own)]
+                        ready = display.focus() in [w.window for w in mine] and not display.grabbed()
+                        if ready:
+                            display.press(codes)
+                        elif mine:
+                            display.give(mine[0].own)
+                    # The window needs a moment to know that it has the keys, and to do what the last ones say.
+                    time.sleep(HOVER)
+                    if ready:
+                        break
+                else:
+                    raise Trouble("the browser's window isn't there: look again in a moment")
 
     def copy(self, text):
-        """Copies `text`, to paste it: typed by key, letters that aren't on the keyboard get lost."""
+        """Copies `text`, to paste it: typed by key, letters that aren't on the keyboard get lost. A browser that comes to it
+        too late leaves it, for by then the clipboard was emptied."""
         tab = self.browser.call("Target.createTarget", url="about:blank", hidden=True)["targetId"]
-        there = self.browser.call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
-        self.browser.call("Emulation.setFocusEmulationEnabled", there, enabled=True)
-        copied = self.run(
-            f"""(text => {{ const e = document.body.appendChild(document.createElement('textarea'));
-            e.value = text; e.select(); return document.execCommand('copy'); }})({json.dumps(text)})""",
-            there,
-            userGesture=True,
-        )
-        self.browser.call("Target.closeTarget", targetId=tab)
+        try:
+            there = self.browser.call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
+            self.browser.call("Emulation.setFocusEmulationEnabled", there, enabled=True)
+            copied = self.run(
+                f"""(text => {{ if (Date.now() > {(time.time() + STUCK) * 1000:.0f}) return false;
+                const e = document.body.appendChild(document.createElement('textarea'));
+                e.value = text; e.select(); return document.execCommand('copy'); }})({json.dumps(text)})""",
+                there,
+                wait=STUCK,
+                userGesture=True,
+            )
+        finally:
+            self.browser.call("Target.closeTarget", targetId=tab)
         if not copied:
             raise Trouble("the text couldn't be put in: try again")
 
@@ -391,7 +434,7 @@ class Window:
 
     def display(self):
         """The bot's place as the display shows it: a question box is on no other picture."""
-        area = ["-f", "x11grab", "-video_size", f"{WIDE}x{HIGH}", "-i", f":1+0,{self.at * HIGH}"]
+        area = ["-f", "x11grab", "-video_size", f"{WIDE}x{HIGH}", "-i", f":1+0,{self.at * STEP}"]
         shot = on_display("ffmpeg", "-loglevel", "error", *area, "-frames:v", "1", "-q:v", "5", "-f", "mjpeg", "-")
         return base64.b64encode(shot).decode()
 

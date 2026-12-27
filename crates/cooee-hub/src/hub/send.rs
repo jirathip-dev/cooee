@@ -68,6 +68,7 @@ impl Hub {
             return Ok(item);
         }
         super::queue::on_its_way(&l, random_id)?;
+        l.not_yours()?;
         let q = make(&l)?;
         l.sending.push(q.random_id.clone());
         drop(l);

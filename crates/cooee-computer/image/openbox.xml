@@ -1,6 +1,10 @@
 <?xml version="1.0"?>
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <focus><focusNew>no</focusNew></focus>
-  <applications><application class="*"><decor>no</decor></application></applications>
+  <applications>
+    <application class="*"><decor>no</decor></application>
+    <!-- A new window comes up on the spare place, and never on a bot's: places.py brings it to its own one. -->
+    <application class="*" type="normal"><position force="yes"><x>0</x><y>0</y></position></application>
+  </applications>
   <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context></mouse>
 </openbox_config>

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Mutex};
 
-use cooee_core::{Body, Member, Thread};
+use cooee_core::{Body, Member, RoomTurn, Thread};
 
 use super::{Whose, refused};
 use crate::hub::{Hub, HubError, live::Live, lock, send::turn_of};
@@ -43,6 +43,13 @@ impl Live {
     pub(super) fn has_turn(&self, persona: &str) -> bool {
         let first = self.meta.round.first();
         first.is_some_and(|t| t.member == persona) && !self.waiting
+    }
+
+    pub(in crate::hub) fn taking(&self) -> Option<RoomTurn> {
+        self.meta.round.first().map(|t| RoomTurn {
+            doing: self.doing.clone(),
+            ..t.clone()
+        })
     }
 
     fn giving_to(&self, persona: &str) -> Option<&Giving> {

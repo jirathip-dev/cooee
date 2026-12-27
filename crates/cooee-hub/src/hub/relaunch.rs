@@ -116,10 +116,11 @@ impl Hub {
 }
 
 pub(super) fn busy(live: &Live) -> bool {
-    matches!(
-        live.chat.turn.state.as_str(),
-        "working" | "connecting" | "blocked"
-    )
+    live.screen_kept()
+        || matches!(
+            live.chat.turn.state.as_str(),
+            "working" | "connecting" | "blocked"
+        )
 }
 
 fn under_way() -> HubError {

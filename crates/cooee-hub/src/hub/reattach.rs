@@ -90,7 +90,7 @@ impl Live {
         matches!(last, Some(Body::Note { text }) if text == line)
     }
 
-    fn off(&self) -> bool {
+    pub(super) fn off(&self) -> bool {
         let turn = &self.chat.turn;
         turn.state == "blocked" && turn.note.as_deref() == Some(WAITS)
     }

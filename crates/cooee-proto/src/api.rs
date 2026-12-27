@@ -11,6 +11,7 @@ mod persona_rules;
 mod personas;
 mod rooms;
 mod routines;
+mod screen;
 mod secrets;
 mod signins;
 mod skills;
@@ -47,6 +48,7 @@ pub use routines::{
     Happening, PastRun, Repeat, RoutineDraft, RoutineFault, RoutineField, RoutineKey, RoutineSave,
     RoutineSheet, Weekday,
 };
+pub use screen::{STEPS, Step};
 pub use secrets::{SecretCall, SecretList, SecretValue};
 pub use signins::{AccountRef, LoginCode, LoginStart, SignIn, WARN_PCT};
 pub use skills::{

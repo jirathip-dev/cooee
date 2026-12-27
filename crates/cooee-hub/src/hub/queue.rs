@@ -42,6 +42,15 @@ const fn asks_owner(why: &HubError) -> bool {
 }
 
 impl Live {
+    pub(super) fn has_waiting(&self) -> bool {
+        let mut queue = self.meta.queue.iter();
+        queue.any(|q| waits_until(self, q) != OWNER)
+    }
+
+    pub(super) fn settled(&self) -> bool {
+        !self.reach.restarting && self.sending.is_empty() && !self.unproven()
+    }
+
     pub(super) fn wait_longer(&mut self, now: u64) {
         let mut queue = self.meta.queue.iter();
         let next = queue.find(|q| waits_until(self, q) != OWNER);
@@ -104,7 +113,7 @@ impl Hub {
             on_its_way(&l, random_id)?;
             l.not_first(random_id)?;
             let q = make(&l)?;
-            if between(&l) && l.meta.queue.iter().all(|q| waits_until(&l, q) == OWNER) {
+            if between(&l) && !l.has_waiting() {
                 l.sending.push(q.random_id.clone());
                 drop(l);
                 self.send_next(&live, Some(q))?;
@@ -130,6 +139,7 @@ impl Hub {
         let q = q.cloned();
         let q = q.ok_or_else(|| refused("that message isn't queued any more"))?;
         if now {
+            l.not_yours()?;
             if l.pending().is_some() {
                 let why = "that message waits for the chat's first one to go".to_owned();
                 return Err(HubError::Stale(why));
@@ -263,11 +273,10 @@ fn between(live: &Live) -> bool {
 
 pub(super) fn free(live: &Live) -> bool {
     live.pending().is_none()
-        && !live.reach.restarting
         && !live.reach.refresh.open()
         && !live.meta.closed
-        && live.sending.is_empty()
-        && !live.unproven()
+        && !live.screen_kept()
+        && live.settled()
 }
 
 fn next_up(live: &Live, now: u64) -> Option<&Queued> {

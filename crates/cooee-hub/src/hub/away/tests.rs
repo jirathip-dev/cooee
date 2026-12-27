@@ -27,7 +27,7 @@ mod routines;
 
 const THERE: &str = "/home/bot/scout";
 
-fn shed_with_a_computer() -> Server {
+pub(in crate::hub) fn shed_with_a_computer() -> Server {
     let server = Server::start().unwrap();
     runs_there(&server);
     server.answer(Method::Exec, json!(ExecResult::default()));
@@ -56,12 +56,12 @@ fn opened(name: &str, server: &Server) -> (PathBuf, Arc<Hub>) {
     (dir, hub)
 }
 
-fn turn_on(dir: &Path) {
+pub(in crate::hub) fn turn_on(dir: &Path) {
     fs::create_dir_all(dir.join("data/computer")).unwrap();
     fs::write(dir.join("data/computer/on"), "").unwrap();
 }
 
-fn scout() -> Recipe {
+pub(in crate::hub) fn scout() -> Recipe {
     Recipe {
         profile: "scout".to_owned(),
         away: Some(PathBuf::from(THERE)),

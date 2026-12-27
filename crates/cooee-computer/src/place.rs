@@ -9,7 +9,7 @@ use std::{
 
 use cooee_base::{lock_file, sha256, write_private};
 
-const IMAGE: [(&str, &str); 16] = [
+const IMAGE: [(&str, &str); 18] = [
     ("Containerfile", include_str!("../image/Containerfile")),
     ("sshd_config", include_str!("../image/sshd_config")),
     ("start", include_str!("../image/start")),
@@ -19,9 +19,11 @@ const IMAGE: [(&str, &str); 16] = [
     ("openbox.xml", include_str!("../image/openbox.xml")),
     ("policy.json", include_str!("../image/policy.json")),
     ("browser", include_str!("../image/browser")),
+    ("screen", include_str!("../image/screen")),
     ("wire.py", include_str!("../image/wire.py")),
     ("places.py", include_str!("../image/places.py")),
     ("page.py", include_str!("../image/page.py")),
+    ("display.py", include_str!("../image/display.py")),
     ("outline.js", include_str!("../image/outline.js")),
     ("fill.js", include_str!("../image/fill.js")),
     ("choose.js", include_str!("../image/choose.js")),

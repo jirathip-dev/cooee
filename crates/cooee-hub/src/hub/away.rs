@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::path::{Path, PathBuf};
 
@@ -18,11 +18,11 @@ const AGENTS: [&str; 1] = ["claude-acp"];
 const TOOLS: &str = "/usr/local/bin/cooee-tools";
 const BROWSER: &str = "/usr/local/bin/cooee-browser";
 pub(super) const SCREEN: &str = "Browser";
-const OFF: &str = "The bots' computer is off or still starting. Try again in a minute, or turn it on with `cooee computer up` on the Mac.";
+pub(super) const OFF: &str = "The bots' computer is off or still starting. Try again in a minute, or turn it on with `cooee computer up` on the Mac.";
 const PART: usize = 4 << 20;
 
 pub(super) struct State {
-    place: Place,
+    pub(super) place: Place,
 }
 
 impl State {
