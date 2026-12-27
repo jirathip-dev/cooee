@@ -52,6 +52,11 @@ fn a_thread_is_granted_only_its_picked_servers_on() {
     assert_eq!((p.server.as_str(), s.name.as_str()), ("files", "files"));
     let e = granted(&persona, all.clone(), ("t1", "web")).unwrap_err();
     assert_eq!(e, "MCP server web is off or gone");
+    let unread = Agent {
+        unknown: vec!["mcp[0].tool".to_owned()],
+        ..persona
+    };
+    assert!(granted(&unread, all.clone(), ("t1", "files")).is_err());
     let e = granted(&Agent::default(), all, ("t1", "files")).unwrap_err();
     assert_eq!(e, "thread t1's profile doesn't pick MCP server files");
     let Ok(Grant::Run(child)) = grant_of(files, p.tools, &dir) else {

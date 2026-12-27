@@ -20,5 +20,5 @@ pub use bytes::{
     sync_dir, sync_file, try_locked_inside, write_inside, write_private,
 };
 pub use redact::redact;
-pub use retired::note_retired;
+pub use retired::{note_once, note_retired};
 pub use toml_text::toml_text;

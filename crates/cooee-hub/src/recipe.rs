@@ -49,7 +49,7 @@ pub fn recipe(
             }
         }
         let recipe = Recipe {
-            mcp: a.mcp.iter().map(|k| k.server.clone()).collect(),
+            mcp: a.connectors().map(|k| k.server.clone()).collect(),
             away: crate::hub::folder_away(a).filter(|_| !asked),
             ..crate::hub::persona(logins, a, account, (data, config, registry))?
         };

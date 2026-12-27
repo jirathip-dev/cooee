@@ -202,15 +202,18 @@ impl Chat {
 
     /// Closes every question of the agent that still waits: its turn is over, so no answer reaches it.
     pub fn moved_on(&mut self, seq: u64) -> Vec<Change> {
-        let theirs =
-            |i: &&Item| matches!(&i.body, Body::Approval { card, .. } if card.form.is_none());
-        let open = self.items.iter().filter(|i| i.waits());
+        let theirs = |i: &&Item| match &i.body {
+            Body::Approval { card, .. } => card.form.is_none(),
+            Body::Unknown(u) => u.by_agent(),
+            _ => false,
+        };
+        let open = self.items.iter().filter(|i| i.open());
         let open: Vec<u64> = open.filter(theirs).map(|i| i.id).collect();
         let closed = open.into_iter().filter_map(|id| {
-            self.update(id, seq, |b| {
-                if let Body::Approval { card, .. } = b {
-                    card.line = Some(MOVED_ON.to_owned());
-                }
+            self.update(id, seq, |b| match b {
+                Body::Approval { card, .. } => card.line = Some(MOVED_ON.to_owned()),
+                Body::Unknown(u) => u.close(MOVED_ON),
+                _ => {}
             })
         });
         closed.map(Change::Item).collect()
@@ -288,5 +291,28 @@ mod tests {
         chat.push(2, 2, Body::Note { text });
         chat.reported("running", None);
         assert_eq!(chat.turn.state, "done");
+    }
+
+    #[test]
+    fn a_turn_that_ends_closes_the_agents_newer_question_and_leaves_cooees_own() {
+        let ask = |id: u64, form: Option<&str>| -> Item {
+            serde_json::from_value(serde_json::json!({ "id": id, "at": id, "kind": "approval",
+                "tool": "Scan", "options": [], "form": form, "waits": true,
+                "card": { "kind": "retina", "waits": true, "eye": "left" } }))
+            .unwrap()
+        };
+        let mut chat = Chat::from_versions(vec![ask(1, None), ask(2, Some("retina"))]);
+        assert!(chat.items.iter().all(Item::open));
+        let closed = chat.reported("done", None);
+        assert_eq!(closed, [Change::Item(chat.items[0].clone())]);
+        assert!(!chat.items[0].open() && chat.items[0].closed());
+        assert!(chat.items[1].open() && !chat.items[1].closed());
+        let sent = serde_json::to_value(&chat.items[0]).unwrap();
+        assert_eq!(
+            (&sent["line"], &sent["waits"]),
+            (&MOVED_ON.into(), &false.into())
+        );
+        assert_eq!(sent["card"]["eye"], "left");
+        assert_eq!(chat.reported("done", None), []);
     }
 }

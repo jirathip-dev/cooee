@@ -21,6 +21,8 @@ public final class ChatModel: Identifiable {
     /// The file shown over the chat.
     var opened: OpenFile?
     public internal(set) var workingSince: Date?
+    /// The oldest ask that waits on the owner, while its item isn't loaded.
+    private(set) var waiting: ChatItem?
     /// A group's bots, in the order they answer; none in a chat with one bot.
     var seats: [Seated] = []
     /// Every bot there is, to name one that left the group.
@@ -101,8 +103,8 @@ public final class ChatModel: Identifiable {
 
     /// The chat's rows, the streaming reply last.
     public var rows: [ChatRow] {
-        if isGroup { return Timeline.rows(items, asks: asks) { seat($0) } }
-        return Timeline.rows(items, streaming: turn.working ? turn.text : nil, failure: failure)
+        if isGroup { return Timeline.rows(items, waiting: waiting, asks: asks) { seat($0) } }
+        return Timeline.rows(items, waiting: waiting, streaming: turn.working ? turn.text : nil, failure: failure)
     }
 
     /// The composer's commands.
@@ -158,6 +160,7 @@ public final class ChatModel: Identifiable {
 
     internal func show(_ page: ThreadPage) {
         items = page.items
+        waiting = page.waiting
         asks = page.asks
         taking = page.taking
         setTurn(page.turn)
@@ -243,6 +246,7 @@ public final class ChatModel: Identifiable {
 
     private func upsert(_ item: ChatItem) {
         let added: Bool
+        if waiting?.id == item.id { waiting = nil }
         if let at = items.firstIndex(where: { $0.id == item.id }) {
             items[at] = item
             added = false

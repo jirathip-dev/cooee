@@ -146,7 +146,6 @@ pub struct Persona {
 
 /// A [`ChatCard::Choice`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Choice {
     /// What it asks.
     pub question: String,
@@ -162,7 +161,6 @@ pub struct Choice {
 
 /// One option of a [`Choice`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ChoiceOption {
     /// What the persona gets back.
     pub value: String,
@@ -172,7 +170,6 @@ pub struct ChoiceOption {
 
 /// A [`ChatCard::Table`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Table {
     /// Its title.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -195,7 +192,6 @@ pub enum ChartKind {
 
 /// A [`ChatCard::Chart`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Chart {
     /// Its title.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -210,7 +206,6 @@ pub struct Chart {
 
 /// One series of a [`Chart`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Series {
     /// Its name.
     pub name: String,
@@ -220,7 +215,6 @@ pub struct Series {
 
 /// A [`ChatCard::Form`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Form {
     /// Its title.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -233,7 +227,6 @@ pub struct Form {
 
 /// One field of a [`Form`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Field {
     /// The value's name.
     pub name: String,
@@ -245,7 +238,7 @@ pub struct Field {
 
 /// How a [`Field`] is answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+#[serde(tag = "type", rename_all = "lowercase")]
 pub enum Input {
     Text {
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -259,7 +252,7 @@ pub enum Input {
 
 /// The owner's answer to a persona's card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Answer {
     Choice { choice: String },
     Other { text: String },

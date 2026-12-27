@@ -78,10 +78,17 @@ fn a_file_sent_to_a_group_reaches_the_bot_and_a_failed_send_is_heard_again() {
 
 #[test]
 fn a_question_open_before_a_restart_still_blocks_its_group() {
-    let dir = scratch("room-asks-restart");
+    still_blocks("room-asks-restart", ask);
+    still_blocks("room-newer-asks-restart", newer::newer);
+    still_blocks("room-newer-kinds-restart", newer::kind);
+}
+
+fn still_blocks(name: &str, ask: fn(u64, u64) -> Value) {
+    let dir = scratch(name);
     group(&dir, &[]);
     let you = json!({ "id": 2, "at": 2, "kind": "you", "text": "go", "random_id": "r" });
-    member(&dir, &[ask(1, 1), you, ask(3, now() - 8 * 60_000)]);
+    let note = json!({ "id": 4, "at": now(), "kind": "note", "text": "on another account" });
+    member(&dir, &[ask(1, 1), you, ask(3, now() - 8 * 60_000), note]);
     let hub = hub(&dir);
     let state = |hub: &Hub| {
         hub.list()
@@ -317,4 +324,5 @@ fn a_bots_first_group_message_is_given_again_only_when_it_never_took_it() {
     first_turn("lost", false);
 }
 
+mod newer;
 mod stopped;

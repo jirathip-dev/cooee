@@ -45,7 +45,7 @@ extension Fixtures {
                 said(3, planner, "Breakfast at 10:15, the lighthouse walk at 11:30, then the 3:40 ferry."),
             ],
             skippedBefore: 0, turn: turn, queue: [], pending: nil, cursor: "",
-            asks: [RoomAskEvent(member: "researcher", session: "s-trip", item: card(1, .ask(ask: ask)))],
+            asks: [RoomAskEvent(member: "researcher", session: "s-trip", item: card(1, .ask(ask: ask)), waits: true)],
             taking: RoomTurn(member: "researcher", reason: .round, doing: ""))
     }
 }

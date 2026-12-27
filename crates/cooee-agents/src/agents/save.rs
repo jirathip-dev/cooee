@@ -15,6 +15,7 @@ fn card(a: &Agent) -> String {
         character: String::new(),
         instructions: String::new(),
         version: String::new(),
+        unknown: Vec::new(),
         ..a.clone()
     };
     crate::toml_text(&serde_json::to_value(card).unwrap_or_default())

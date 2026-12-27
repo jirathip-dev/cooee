@@ -3,8 +3,6 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::Kit;
-#[cfg(test)]
-use crate::CardKind;
 use crate::{ChatCard, Choice, Form, Input};
 
 const TEXT: usize = 2_000;
@@ -97,6 +95,11 @@ pub fn read(kit: Kit, text: &str) -> Result<ChatCard, Refusal> {
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect();
         why.push(format!("your cards are {}", kinds.join(", ")));
+    } else if let (Ok(given), Ok(all)) = (
+        serde_json::from_str(text),
+        serde_json::to_value(filled(card.clone())),
+    ) {
+        extra(&given, &all, &mut why);
     }
     match &card {
         ChatCard::Prose { markdown } if markdown.trim().is_empty() => {
@@ -126,6 +129,51 @@ pub fn read(kit: Kit, text: &str) -> Result<ChatCard, Refusal> {
         Ok(card)
     } else {
         Err(Refusal::new(text, why))
+    }
+}
+
+fn filled(mut card: ChatCard) -> ChatCard {
+    let set = || "set".to_owned();
+    match &mut card {
+        ChatCard::Choice(c) => {
+            c.recommended = Some(set());
+            c.other = Some(set());
+        }
+        ChatCard::Table(t) => t.title = set(),
+        ChatCard::Chart(c) => c.title = set(),
+        ChatCard::Form(f) => {
+            f.title = set();
+            for x in &mut f.fields {
+                if let Input::Text { placeholder } = &mut x.input {
+                    *placeholder = set();
+                }
+            }
+        }
+        _ => {}
+    }
+    card
+}
+
+fn extra(given: &Value, all: &Value, why: &mut Vec<String>) {
+    match (given, all) {
+        (Value::Object(given), Value::Object(all)) => {
+            for (k, v) in given {
+                match all.get(k) {
+                    Some(all) => extra(v, all, why),
+                    None => why.push(format!("a card has no `{k}` there")),
+                }
+            }
+        }
+        (Value::Array(given), Value::Array(all)) => {
+            for (given, all) in given.iter().zip(all) {
+                extra(given, all, why);
+            }
+        }
+        (Value::Array(_), Value::Object(_)) => {
+            why.push("a card has an object with named keys there, not a list".to_owned());
+        }
+        (Value::Object(_), _) => why.push("a card has no object there".to_owned()),
+        _ => {}
     }
 }
 
@@ -173,15 +221,6 @@ pub(super) fn fits(text: &str) -> bool {
 }
 
 #[cfg(test)]
-#[must_use]
-fn persona_kind(kind: CardKind) -> bool {
-    matches!(
-        kind,
-        CardKind::Prose | CardKind::Choice | CardKind::Table | CardKind::Chart | CardKind::Form
-    )
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::agents::show::kit;
@@ -213,7 +252,72 @@ mod tests {
         assert!(read(kit("ask").unwrap(), form).is_ok());
         let secret = r#"{"kind": "secret", "item": 1, "title": "t", "options": [], "name": "K"}"#;
         assert!(read(kit("ask").unwrap(), secret).is_err());
-        assert!(!persona_kind(CardKind::Secret) && persona_kind(CardKind::Form));
+    }
+
+    #[test]
+    fn a_misspelt_key_is_sent_back_though_a_chat_ignores_it() {
+        let ask = kit("ask").unwrap();
+        let choice = r#"{"kind": "choice", "question": "Ship?", "recomended": "y", "recommended": null,
+            "options": [{"value": "y", "label": "Yes", "hint": "now"}, {"value": "n", "label": "No"}]}"#;
+        assert!(serde_json::from_str::<ChatCard>(choice).is_ok());
+        let said = read(ask, choice).unwrap_err().say();
+        assert!(said.contains("`recomended`") && said.contains("`hint`"));
+        let form = r#"{"kind": "form", "submit": "Go", "title": "", "fields": [
+            {"name": "a", "label": "A", "input": {"type": "toggle", "option": ["x"]}}]}"#;
+        assert_eq!(read(ask, form).unwrap_err().why.len(), 1);
+        for bad in [
+            r#"{"kind": "form", "submit": "Go", "fields": [["a", "A", {"type": "text", "typo": 1}]]}"#,
+            r#"{"kind": "form", "submit": "Go", "fields": [{"name": "a", "label": "A", "input": ["toggle"]}]}"#,
+            r#"{"kind": "chart", "chart": {"bar": null}, "x": ["a"], "series": [{"name": "s", "values": [1]}]}"#,
+            r#"["prose", "hi"]"#,
+        ] {
+            assert!(serde_json::from_str::<ChatCard>(bad).is_ok(), "{bad}");
+            assert_eq!(read(ask, bad).unwrap_err().why.len(), 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_blank_key_passes_only_where_the_card_has_it() {
+        let ask = kit("ask").unwrap();
+        let choice = |keys: &str| {
+            format!(
+                r#"{{"kind": "choice", "question": "Ship?", {keys},
+                "options": [{{"value": "y", "label": "Yes"}}, {{"value": "n", "label": "No"}}]}}"#
+            )
+        };
+        let table =
+            |key: &str| format!(r#"{{"kind": "table", {key}, "columns": ["a"], "rows": [["1"]]}}"#);
+        let chart = |key: &str| {
+            format!(
+                r#"{{"kind": "chart", {key}, "chart": "bar", "x": ["a"], "series": [{{"name": "s", "values": [1]}}]}}"#
+            )
+        };
+        let form = |title: &str, input: &str| {
+            format!(
+                r#"{{"kind": "form", {title}, "submit": "Go", "fields": [{{"name": "a", "label": "A", "input": {input}}}]}}"#
+            )
+        };
+        let (title, text) = (r#""title": """#, r#"{"type": "text", "placeholder": ""}"#);
+        for good in [
+            choice(r#""recommended": null, "other": null"#),
+            table(title),
+            chart(title),
+            form(title, text),
+        ] {
+            assert!(read(ask, &good).is_ok(), "{good}");
+        }
+        let toggle = r#"{"type": "toggle", "placeholder": ""}"#;
+        for (bad, key) in [
+            (choice(r#""recomended": null"#), "recomended"),
+            (choice(title), "title"),
+            (table(r#""titel": """#), "titel"),
+            (table(r#""notes": []"#), "notes"),
+            (chart(r#""titel": """#), "titel"),
+            (form(title, toggle), "placeholder"),
+        ] {
+            let why = read(ask, &bad).unwrap_err().why;
+            assert_eq!(why, [format!("a card has no `{key}` there")], "{bad}");
+        }
     }
 
     #[test]

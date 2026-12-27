@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 /// One agent and account of a fallback chain (#76).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct Seat {
     /// The ACP agent (`shed agents` id).
     pub agent: String,
@@ -13,7 +12,6 @@ pub struct Seat {
 
 /// An agent and account a thread saw hit its usage limit (#76).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Capped {
     /// The ACP agent.
     pub agent: String,

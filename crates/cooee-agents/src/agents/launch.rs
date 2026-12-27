@@ -34,7 +34,7 @@ pub fn env(a: &Agent, data: &Path) -> Result<(Vars, Vars), String> {
 /// The harness built-ins its sessions turn off (#503): every one cooee replaces; web once a pick provides it.
 #[must_use]
 pub fn off(a: &Agent, registry: &[mcp::Server]) -> Vec<Builtin> {
-    let picked = |s: &&mcp::Server| s.enabled && a.mcp.iter().any(|p| p.server == s.name);
+    let picked = |s: &&mcp::Server| s.enabled && a.connectors().any(|p| p.server == s.name);
     let mut off = vec![
         Builtin::Browser,
         Builtin::Memory,
@@ -85,5 +85,11 @@ mod tests {
         let mut all = base.to_vec();
         all.push(Builtin::Web);
         assert_eq!(off(&a, &registry), all);
+        a.unknown = vec!["mcp[0].tool".to_owned()];
+        assert_eq!(
+            off(&a, &registry),
+            base,
+            "a pick that is off provides nothing"
+        );
     }
 }

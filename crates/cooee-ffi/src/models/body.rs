@@ -1,5 +1,5 @@
 use cooee_proto::action::Kind;
-use cooee_proto::{Body, ChatCard, Folded, Item};
+use cooee_proto::{Body, ChatCard, Folded, Item, Unknown};
 
 use super::{ChatFile, card::CardView};
 
@@ -108,6 +108,9 @@ impl ItemBody {
             Body::Fresh { summary } => Self::Note {
                 text: summary.clone(),
             },
+            Body::Unknown(_) => Self::Note {
+                text: Unknown::LINE.to_owned(),
+            },
         }
     }
 }
@@ -171,6 +174,18 @@ mod tests {
         };
         assert_eq!(file.about, "2 pages · 84 KB");
         assert_eq!(file.save_as, "Plan.pdf");
+    }
+
+    #[test]
+    fn a_kind_this_app_does_not_know_asks_for_an_update() {
+        for newer in [
+            r#"{"id":5,"at":1,"kind":"hologram","speaker":"ada","beams":[1,2]}"#,
+            r#"{"id":5,"at":1,"kind":"card","card":{"kind":"map","places":[]}}"#,
+            r#"{"id":5,"at":1,"kind":"approval","tool":"Scan","options":[{"id":"approve","name":"Approve","kind":""}],"form":"retina","card":{"kind":"retina"}}"#,
+        ] {
+            let text = "Update Cooee to see this".into();
+            assert_eq!(body(newer), ItemBody::Note { text });
+        }
     }
 
     #[test]

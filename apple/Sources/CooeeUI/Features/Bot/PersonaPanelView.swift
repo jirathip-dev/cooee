@@ -92,6 +92,13 @@ public struct PersonaPanelView: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
             }
+            if let warning = persona.warning {
+                Text(warning)
+                    .ui(13, .regular, look)
+                    .foregroundStyle(look.palette.amber)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity)
     }

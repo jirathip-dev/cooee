@@ -14,6 +14,8 @@ use crate::{
     rules::{Asks, Rules},
 };
 
+mod unknown;
+
 fn scratch(name: &str) -> PathBuf {
     let dir = crate::scratch::owned(
         std::env::temp_dir().join(format!("cooee-save-{name}-{}", std::process::id())),

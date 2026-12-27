@@ -13,8 +13,9 @@ use tokio::sync::broadcast;
 use super::{
     Hub, HubError, LAG, Out, Resume,
     away::unlinked,
+    first_waiting,
     live::{Live, REV},
-    lock, now, waits,
+    lock, now,
 };
 
 impl Hub {
@@ -157,7 +158,7 @@ impl Hub {
                     let warm = entry.clone();
                     std::thread::spawn(move || hub.warm(&warm).ok());
                 }
-                (page, older, 0, cards.into_iter().find(|i| waits(&i.body)))
+                (page, older, 0, first_waiting(&cards).cloned())
             } else {
                 self.load(&mut live)?;
                 let items = &live.chat.items;
@@ -166,7 +167,7 @@ impl Hub {
                     None => (items.len().saturating_sub(before), items.len()),
                 };
                 let page = items.get(from..to.max(from)).unwrap_or_default().to_vec();
-                let waiting = items.iter().find(|i| waits(&i.body)).cloned();
+                let waiting = first_waiting(items).cloned();
                 (page, from, items.len() - to.max(from), waiting)
             };
         Ok(Slice {

@@ -48,9 +48,9 @@ impl Notify {
     }
 }
 
-/// One agent: JSON on `/personas`; `agent.toml` is this without `id`, `character`, `instructions` and `version`.
+/// One agent: JSON on `/personas`; `agent.toml` is this without `id`, `character`, `instructions`, `version` and `unknown`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Agent {
     /// A lent persona receives no private memory.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -156,9 +156,38 @@ pub struct Agent {
     /// Its files' `disk::version` when read; a save naming an older one is refused (#360), one naming none isn't.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub version: String,
+    /// The keys of its `agent.toml` this version doesn't know, which it ignores (#145); never saved.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unknown: Vec<String>,
 }
 
 impl Agent {
+    /// What its panel warns of: the keys of its `agent.toml` this version ignores.
+    #[must_use]
+    pub fn warning(&self) -> Option<String> {
+        let keys: Vec<String> = self.unknown.iter().map(|k| format!("“{k}”")).collect();
+        let settings = match keys.len() {
+            0 => return None,
+            1 => "a setting",
+            _ => "settings",
+        };
+        let off = if self.unknown.iter().any(|k| k.starts_with("mcp[")) {
+            " Until then, that connector is off."
+        } else {
+            ""
+        };
+        let keys = keys.join(", ");
+        Some(format!(
+            "agent.toml has {settings} this Cooee doesn’t know: {keys}. Fix the spelling or update Cooee.{off}"
+        ))
+    }
+
+    /// The picks its chats start with and may call: `mcp` without those that have a key this version doesn't know.
+    pub fn connectors(&self) -> impl Iterator<Item = &mcp::Pick> {
+        let picks = self.mcp.iter().enumerate();
+        picks.filter_map(|(i, p)| (!mcp::unread(&self.unknown, i)).then_some(p))
+    }
+
     /// The kit of cards its replies may use: as set, `show` when unset, none for `none`.
     #[must_use]
     pub fn kit(&self) -> Option<super::show::Kit> {
@@ -196,5 +225,38 @@ impl Agent {
     #[must_use]
     pub fn mode(&self) -> route::Mode {
         self.mode.unwrap_or(route::Mode::Delegate)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_app_reads_a_bot_with_newer_settings() {
+        let newer = r#"{ "id": "kai", "name": "Kai", "agent": "a", "fuse": { "x": 1 },
+            "purpose": { "role": "r", "use": "u", "fuse": 1 }, "mail": { "on": true, "fuse": 1 },
+            "consolidate": { "on": false, "fuse": 1 }, "heartbeat": { "on": true, "fuse": 1 },
+            "fallback": [{ "agent": "b", "fuse": 1 }], "mcp": [{ "server": "gh", "fuse": 1 }] }"#;
+        let kai: Agent = serde_json::from_str(newer).unwrap();
+        assert_eq!((kai.name.as_str(), kai.mcp.len()), ("Kai", 1));
+        assert!(kai.heartbeat.unwrap().on && !kai.consolidate.unwrap().on);
+    }
+
+    #[test]
+    fn a_warning_names_the_keys_and_the_connector_that_is_off() {
+        let warned = |keys: &[&str]| {
+            let unknown = keys.iter().map(|k| (*k).to_owned()).collect();
+            let agent = Agent {
+                unknown,
+                ..Agent::default()
+            };
+            agent.warning()
+        };
+        assert_eq!(warned(&[]), None);
+        let one = warned(&["fuse"]).unwrap();
+        assert!(one.contains("a setting") && one.contains("“fuse”") && !one.contains("off"));
+        let two = warned(&["fuse", "mcp[0].tool"]).unwrap();
+        assert!(two.contains("settings") && two.contains("connector is off"));
     }
 }

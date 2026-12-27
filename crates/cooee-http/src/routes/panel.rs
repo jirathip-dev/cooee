@@ -17,7 +17,7 @@ use cooee_core::{
 use super::on;
 use crate::{
     HubError,
-    http::{Answer, AppState, Json, Result, blocking, now},
+    http::{Answer, AppState, Json, Result, Strict, blocking, now},
     recipe::refused,
     routing::{get, post, put},
 };
@@ -208,7 +208,7 @@ async fn add_skill(
 async fn pick(
     State(app): State<AppState>,
     Path(id): Path<String>,
-    Json(picks): Json<Vec<Pick>>,
+    Strict(picks): Strict<Vec<Pick>>,
 ) -> Result<Answer<Agent>> {
     let (data, config) = folders(&app);
     let picked = blocking(&app.hub, move |hub| {

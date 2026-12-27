@@ -57,7 +57,7 @@ fn save(
     if let Some(o) = whole.as_object_mut() {
         o.extend(set);
     }
-    let a: Agent = parse(whole)?;
+    let a: Agent = strict(whole)?;
     if !d
         .hub
         .agents()

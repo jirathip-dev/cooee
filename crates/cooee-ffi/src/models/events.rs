@@ -216,11 +216,14 @@ pub struct RoomAskEvent {
     pub member: String,
     pub session: String,
     pub item: ChatItem,
+    /// Whether it still waits on the owner, also when this app can't read it.
+    pub waits: bool,
 }
 
 impl RoomAskEvent {
     pub(super) fn new(a: api::RoomAsk) -> Result<Self, FfiError> {
         Ok(Self {
+            waits: a.item.open(),
             item: ChatItem::new(&a.item)?,
             member: a.member,
             session: a.session,
@@ -292,5 +295,26 @@ mod tests {
             StreamEvent::parse("reset", "{}").unwrap(),
             Some(StreamEvent::Reset)
         );
+    }
+    #[test]
+    fn a_newer_ask_in_a_group_comes_as_an_update_line_that_waits() {
+        for waits in [true, false] {
+            let ask = format!(
+                r#"{{"member":"ada","session":"s","item":{{"id":1,"at":1,"kind":"retina","waits":{waits}}}}}"#
+            );
+            let page = format!(
+                r#"{{"items":[],"skipped_before":0,"skipped_after":0,"turn":{{"text":"","state":"blocked"}},"cursor":"","queue":[],"asks":[{ask}]}}"#
+            );
+            let slice = api::codec::decode(page.as_bytes()).unwrap();
+            let loaded = super::super::ThreadPage::new(slice).unwrap().asks.remove(0);
+            let Some(StreamEvent::RoomAsk { ask }) = StreamEvent::parse("room-ask", &ask).unwrap()
+            else {
+                panic!("not an ask");
+            };
+            assert_eq!(ask, loaded);
+            let text = "Update Cooee to see this".into();
+            assert_eq!(ask.item.body, crate::models::ItemBody::Note { text });
+            assert_eq!(ask.waits, waits);
+        }
     }
 }

@@ -21,6 +21,7 @@ struct ChatRowView: View {
             switch ask.item.body {
             case .card(_, let line?): FoldedLine(line: line)
             case .card(let card, nil): cardView(ask.item.id, card, in: ask.session)
+            case .note(let text): NoteRow(text: text)
             default: EmptyView()
             }
         case .folded(_, let line): FoldedLine(line: line)

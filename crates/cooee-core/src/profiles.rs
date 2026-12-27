@@ -59,6 +59,12 @@ pub struct Profile {
 }
 
 impl Profile {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let all: serde_json::Value = toml::from_str(text).ok()?;
+        let whole = cooee_proto::unknown_keys::<Self>(all).is_ok_and(|k| k.is_empty());
+        toml::from_str(text).ok().filter(|_| whole)
+    }
+
     /// Checks its name, then what [`agents::check`] checks; an error names the key, never the value.
     pub fn check(&self) -> Result<(), String> {
         if !agents::is_id(&self.name) {
@@ -141,10 +147,11 @@ mod tests {
                 "{bad}"
             );
         }
-        assert!(
-            toml::from_str::<Profile>("name = \"p\"\nlabel = \"P\"\nagent = \"a\"\nhooks = 1")
-                .is_err()
-        );
+        let own = "name = \"p\"\nlabel = \"P\"\nagent = \"a\"\n";
+        let pick = "[[mcp]]\nserver = \"gh\"\n";
+        assert!(Profile::parse(&format!("{own}{pick}tools = [\"read\"]")).is_some());
+        assert!(Profile::parse(&format!("{own}hooks = 1")).is_none());
+        assert!(Profile::parse(&format!("{own}{pick}tool = [\"read\"]")).is_none());
     }
 
     #[test]

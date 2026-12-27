@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     StoreError, Thread,
     error::{db_err, io_err},
-    items::put,
+    items::{WAITS, put},
     writer::Writer,
 };
 
@@ -60,14 +60,15 @@ impl Store {
             })
             .and_then(|_| db.execute_batch(SYNC_PRAGMA))
             .and_then(|()| {
-                db.execute_batch(
+                db.execute_batch(&format!(
                     "CREATE TABLE IF NOT EXISTS items (thread TEXT NOT NULL, id INTEGER NOT NULL,
                          at INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (thread, id));
                      CREATE INDEX IF NOT EXISTS items_kind ON items (thread, kind, id);
+                     CREATE INDEX IF NOT EXISTS items_waits ON items (thread, id) WHERE {WAITS};
                      CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts5(text, tokenize = 'trigram');
                      CREATE TABLE IF NOT EXISTS archived (thread TEXT NOT NULL, month TEXT NOT NULL,
                          PRIMARY KEY (thread, month));",
-                )
+                ))
             })
             .and_then(|()| super::prune::incremental(&db))
             .map_err(db_err(&path))?;

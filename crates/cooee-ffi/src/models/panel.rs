@@ -30,11 +30,15 @@ pub struct PersonaDetail {
     pub account: Option<String>,
     pub mcp: Vec<ConnectorPick>,
     pub version: String,
+    /// What is wrong with its `agent.toml`, though it still runs.
+    #[uniffi(default = None)]
+    pub warning: Option<String>,
 }
 
 impl From<Agent> for PersonaDetail {
     fn from(a: Agent) -> Self {
         let bird = PersonaBird::of(a.avatar.as_deref(), &a.id);
+        let warning = a.warning();
         Self {
             chief: a.role == Role::Chief,
             id: a.id,
@@ -53,6 +57,7 @@ impl From<Agent> for PersonaDetail {
             account: a.account,
             mcp: a.mcp.into_iter().map(Into::into).collect(),
             version: a.version,
+            warning,
         }
     }
 }

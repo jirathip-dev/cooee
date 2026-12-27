@@ -66,6 +66,6 @@ fn open_asks(meta: &Thread, items: &[Item]) -> Vec<Item> {
     }
     let asked = items.iter().rfind(|i| matches!(i.body, Body::You { .. }));
     let asked = asked.map_or(0, |i| i.id);
-    let open = items.iter().filter(|i| i.id > asked && i.waits());
+    let open = items.iter().filter(|i| i.id > asked && i.open());
     open.cloned().collect()
 }

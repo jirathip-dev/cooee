@@ -54,9 +54,9 @@ public enum ChatRow: Equatable, Sendable, Identifiable {
 }
 
 public enum Timeline {
-    /// The rows for `items` (oldest first), then the reply still being written, then why it stopped.
+    /// The rows for `items` (oldest first), then an older ask that waits, the reply still being written, and why it stopped.
     public static func rows(
-        _ items: [ChatItem], streaming: String? = nil, failure: ChatFailure? = nil, clock: DeviceClock = .now
+        _ items: [ChatItem], waiting: ChatItem? = nil, streaming: String? = nil, failure: ChatFailure? = nil, clock: DeviceClock = .now
     ) -> [ChatRow] {
         var rows: [ChatRow] = []
         var before: UInt64?
@@ -67,6 +67,7 @@ public enum Timeline {
             before = item.at
             add(item, to: &rows)
         }
+        if let waiting { add(waiting, to: &rows) }
         if let streaming, !streaming.isEmpty { reply(Markdown.blocks(streaming + "▍"), as: "streaming", nil, in: &rows) }
         if let failure { rows.append(.failed(failure)) }
         return rows
@@ -74,7 +75,7 @@ public enum Timeline {
 
     /// A group's rows: `seat` is who speaks, shown over what they say, with their open cards last.
     static func rows(
-        _ items: [ChatItem], clock: DeviceClock = .now, asks: [RoomAskEvent], seat: (String) -> Seated?
+        _ items: [ChatItem], waiting: ChatItem? = nil, clock: DeviceClock = .now, asks: [RoomAskEvent], seat: (String) -> Seated?
     ) -> [ChatRow] {
         var rows: [ChatRow] = []
         var before: UInt64?
@@ -87,6 +88,10 @@ public enum Timeline {
             before = item.at
             speak(item.speaker, as: "\(item.id)", after: &speaker, in: &rows, seat)
             add(item, to: &rows)
+        }
+        if let waiting {
+            speak(waiting.speaker, as: "\(waiting.id)", after: &speaker, in: &rows, seat)
+            add(waiting, to: &rows)
         }
         for ask in asks {
             speak(ask.member, as: "\(ask.session)-\(ask.item.id)", after: &speaker, in: &rows, seat)

@@ -236,8 +236,8 @@ impl Chat {
     #[must_use]
     pub fn mood(&self) -> BirdMood {
         if self.lane() != Lane::Working {
-            if self.waiting.as_ref().is_some_and(Item::waits)
-                || self.room_asks.iter().any(|a| a.item.waits())
+            if self.waiting.as_ref().is_some_and(Item::open)
+                || self.room_asks.iter().any(|a| a.item.open())
             {
                 return BirdMood::NeedsYou;
             }
@@ -321,7 +321,7 @@ impl Chat {
             }
             Err(at) => {
                 self.room_asks
-                    .retain(|a| a.member != item.speaker || a.item.waits());
+                    .retain(|a| a.member != item.speaker || a.item.open());
                 self.items.insert(at, item);
             }
         }

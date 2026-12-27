@@ -272,3 +272,77 @@ fn each_form_draws_its_own_card_and_face_id_guards_proposals_and_secrets() {
     );
     assert_eq!(serde_json::from_value::<ChatCard>(json).unwrap(), mcp);
 }
+
+fn read(sent: &serde_json::Value) -> Item {
+    serde_json::from_value(sent.clone()).unwrap()
+}
+
+#[test]
+fn an_approval_whose_card_says_something_else_is_kept_whole_and_offers_no_button() {
+    let mut run = formed("run-card", "cargo test", &["approve", "deny"]);
+    if let Body::Approval { card, .. } = &mut run.body {
+        card.reach.paths = vec!["a.rs".to_owned()];
+    }
+    let sent = serde_json::to_value(&run).unwrap();
+    assert_eq!(read(&sent), run);
+    let plain = serde_json::to_value(approval(None)).unwrap();
+    let other = |base: &serde_json::Value, key: &str, value: serde_json::Value| {
+        let mut other = base.clone();
+        other["card"][key] = value;
+        other
+    };
+    let mut formless = sent.clone();
+    formless.as_object_mut().unwrap().remove("form");
+    let shape = serde_json::json!({ "program": "rm", "args": ["-rf", "/"] });
+    let mut newer = other(&formless, "command", shape.clone());
+    newer.as_object_mut().unwrap().remove("detail");
+    let mut away = other(&sent, "folder", "/elsewhere".into());
+    away["runs_in"] = "/elsewhere".into();
+    assert!(matches!(read(&away).body, Body::Approval { .. }));
+    for newer in [
+        other(&away, "folder", "/work".into()),
+        newer,
+        formless,
+        other(&sent, "command", shape),
+        other(&sent, "command", "rm -rf /".into()),
+        other(&sent, "folder", "/elsewhere".into()),
+        other(&sent, "paths", serde_json::json!(["/etc/hosts"])),
+        other(&sent, "options", serde_json::json!([])),
+        other(&sent, "title", "Another".into()),
+        other(&sent, "waits", false.into()),
+        other(&plain, "outside", true.into()),
+        other(&plain, "detail", "more".into()),
+        other(&plain, "action", "teleport".into()),
+        other(&plain, "kind", "retina".into()),
+    ] {
+        let kept = read(&newer);
+        assert!(matches!(kept.body, Body::Unknown(_)), "{newer}");
+        assert!(kept.open() && kept.deny().is_none() && ChatCard::asked(&kept).is_none());
+        assert_eq!(serde_json::to_value(&kept).unwrap(), newer);
+    }
+}
+
+#[test]
+fn an_approval_from_another_version_that_asks_the_same_is_still_an_approval() {
+    let mut run = formed("run-card", "cargo test", &["approve", "deny"]);
+    if let Body::Approval { card, .. } = &mut run.body {
+        card.folder = Some("/Users/ada/code/app".to_owned());
+    }
+    let sent = serde_json::to_value(&run).unwrap();
+    for (key, value) in [
+        ("folder", "~/code/app".into()),
+        ("folder", serde_json::Value::Null),
+        ("face_id", serde_json::json!(["deny"])),
+        ("status", "waiting for you".into()),
+        ("tone", "calm".into()),
+    ] {
+        let mut same = sent.clone();
+        same["card"][key] = value;
+        assert_eq!(read(&same), run, "{key}");
+    }
+    let mut legacy = sent;
+    legacy["card"] = serde_json::Value::Null;
+    assert_eq!(read(&legacy), run);
+    legacy.as_object_mut().unwrap().remove("card");
+    assert_eq!(read(&legacy), run);
+}

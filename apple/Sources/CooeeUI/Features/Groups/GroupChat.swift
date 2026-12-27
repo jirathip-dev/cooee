@@ -25,10 +25,7 @@ extension ChatModel {
 }
 
 extension RoomAskEvent {
-    var answered: Bool {
-        if case .card(_, .some) = item.body { return true }
-        return false
-    }
+    var answered: Bool { !waits }
 }
 
 enum Mention {

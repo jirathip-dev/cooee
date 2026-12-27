@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 /// A message queued during a turn.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Queued {
     /// The text.
     pub text: String,

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 /// A persona's `[mail]`: off unless `on`; each credential a secret's name, never its value.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Inbox {
     /// Switched on.
     pub on: bool,

@@ -210,6 +210,26 @@ final class FakeService: ChatService, @unchecked Sendable {
     #expect(chat.items.filter { $0.id == 9 }.count == 1)
 }
 
+@MainActor @Test func anAskBeforeThePageIsShownOnceUntilItsItemComes() async throws {
+    let newer = Fixtures.item(1, .note(text: "Update Cooee to see this"))
+    let known = Fixtures.card(1, Fixtures.choice("Which?", ["A", "B"]))
+    for (seats, last) in [([], Fixtures.said(9, Fixtures.planner, "Hi")), ([Fixtures.seated(Fixtures.planner)], Fixtures.item(9, .agent(text: "Hi")))] {
+        for ask in [newer, known] {
+            let chat = ChatModel(id: "t", title: "Trip", persona: nil, service: nil)
+            chat.seats = seats
+            var page = try await FixtureService().page(thread: "t-new", around: nil, before: 50)
+            (page.items, page.waiting) = ([last], ask)
+            chat.show(page)
+            let row = try #require(Timeline.rows([ask]).last)
+            #expect(chat.rows.last == row && chat.waiting == ask)
+            chat.apply(.item(item: Fixtures.item(10, .agent(text: "More"))))
+            #expect(chat.rows.last == row, "another item leaves it there")
+            chat.apply(.item(item: ask))
+            #expect(chat.waiting == nil && chat.rows.filter { $0 == row }.count == 1)
+        }
+    }
+}
+
 @MainActor @Test func aMessageQueuesWhileTheAgentWorksAndSendsOtherwise() async {
     let service = FakeService()
     let chat = ChatModel(id: "t-analyst", title: "Kestrel", persona: Fixtures.analyst, service: service)

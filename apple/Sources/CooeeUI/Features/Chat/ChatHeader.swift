@@ -27,7 +27,8 @@ struct ChatHeader: View {
     private var name: String { chat.persona?.name ?? chat.title }
     private var mood: BirdMood {
         if chat.turn.state == "blocked" { return .needsYou }
-        return chat.turn.working ? .working : .idle
+        if chat.turn.working { return .working }
+        return chat.waiting == nil ? .idle : .needsYou
     }
 
     var body: some View {

@@ -232,7 +232,7 @@ impl Live {
             }
             hub.room_ask(&self.meta, self.turns.running(), card.clone());
         }
-        if closed(&card.body) {
+        if card.closed() {
             hub.settled(&self.meta, card.id);
         }
     }
@@ -241,7 +241,7 @@ impl Live {
         let store = &hub.store;
         for mut change in self.screened(changes) {
             if let Change::Item(i) = &mut change
-                && matches!(i.body, Body::Approval { .. })
+                && i.asks()
             {
                 self.card(hub, i);
             }
@@ -291,10 +291,6 @@ impl Live {
         hub.relist(self);
         Ok(())
     }
-}
-
-fn closed(body: &Body) -> bool {
-    matches!(body, Body::Approval { chosen, card, .. } if chosen.is_some() || card.line.is_some())
 }
 
 fn acknowledged(body: &Body) -> bool {

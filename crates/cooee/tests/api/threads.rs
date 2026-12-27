@@ -1,4 +1,8 @@
-use std::{fs, sync::mpsc, time::Duration};
+use std::{
+    fs,
+    sync::mpsc,
+    time::{Duration, UNIX_EPOCH},
+};
 
 use cooee_core::{
     Body, Item, Summary,
@@ -218,4 +222,51 @@ fn a_bots_chat_started_twice_does_not_send_a_first_message_that_may_have_arrived
     assert_eq!(shown.pending.unwrap().text, "book");
     assert_eq!(shown.turn.state, "unconnected");
     assert_eq!(shed.prompts(&id).len(), 1);
+}
+
+#[test]
+fn an_ask_before_the_page_comes_with_it_also_when_this_version_cannot_read_it() {
+    let now = cooee_core::clock::now().duration_since(UNIX_EPOCH);
+    let now = u64::try_from(now.unwrap().as_millis()).unwrap();
+    let config = |id: u64| {
+        json!({ "id": id, "at": now, "kind": "approval", "tool": "config", "form": "config",
+            "options": [], "detail": "+a" })
+    };
+    let mut unreadable = config(1);
+    unreadable["waits"] = true.into();
+    unreadable["card"] = json!({ "kind": "retina", "item": 1 });
+    let mut over = unreadable.clone();
+    over["waits"] = false.into();
+    let kind = json!({ "id": 1, "at": now, "kind": "retina", "waits": true });
+    let note = |id: u64| json!({ "id": id, "at": now, "kind": "note", "text": "hi" });
+    let dir = scratch("api-threads-waiting");
+    let threads = dir.join("data/threads");
+    fs::create_dir_all(&threads).unwrap();
+    let cases = [
+        ("known", [config(1), note(2), note(3)], Some(1)),
+        (
+            "unreadable",
+            [unreadable.clone(), note(2), note(3)],
+            Some(1),
+        ),
+        ("kind", [kind, note(2), note(3)], Some(1)),
+        ("both", [unreadable, config(2), note(3)], Some(2)),
+        ("over", [over, note(2), note(3)], None),
+    ];
+    for (id, items, _) in &cases {
+        let thread = json!({ "id": id, "title": id, "messages": [], "terminal": id });
+        let stored = json!({ "format": 2, "thread": thread });
+        fs::write(threads.join(format!("{id}.json")), stored.to_string()).unwrap();
+        let lines = items.each_ref().map(|i| i.to_string() + "\n").concat();
+        fs::write(threads.join(format!("{id}.jsonl")), lines).unwrap();
+    }
+    let shed = FakeShed::start(&dir.join("shed"), version());
+    let cooee = Cooee::start(&dir, &shed.dir, "");
+    for (id, _, waits) in cases {
+        for query in ["before=1", "around=3&before=0"] {
+            let page: Slice = cooee.typed(&format!("/threads/{id}/messages?{query}"));
+            assert_eq!((page.items.len(), page.skipped_before), (1, 2), "{id}");
+            assert_eq!(page.waiting.map(|w| w.id), waits, "{id} {query}");
+        }
+    }
 }

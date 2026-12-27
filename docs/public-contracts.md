@@ -74,6 +74,16 @@ Only a missing file counts as empty. One that is there but can't be read (no per
 file) refuses the save before anything is written, so its text is never replaced with nothing. `rules.toml` and
 `config.toml` are saved by the same rule (`disk::text`).
 
+## [`crates/cooee-base/src/disk/patch.rs`](../crates/cooee-base/src/disk/patch.rs)
+
+**`patch`**
+
+A key in the file that neither `was` nor `now` names stays, in a `[table]`, an inline table and each row of a list. A
+row is found again by its `id`, `server` or `agent`, then its `account`, never by its place: a row taken out takes only
+its own keys with it. A row written as a list (`['gh', ['read']]`) stays as written until it changes, then gets named
+keys. A change that would drop a value in such a list that no key names is refused, and the file is left alone. Each
+known key accounts for one value, so an extra value that repeats a known one (`['gh', [], 'main', 'gh']`) is refused too.
+
 ## [`crates/cooee-agents/src/logins.rs`](../crates/cooee-agents/src/logins.rs)
 
 - `LoginError::Refused` — cooee refused it. The text says why.
@@ -524,6 +534,51 @@ An agent's `secret` in thread `id`: a saved one (its persona's, else a shared on
 
 The kit of cards its replies may use (#776), one of `super::show::NAMES` or `none` (text only). Unset: `show` (#854).
 Legacy `agent.toml`s name it `blocks`: the alias only reads them (see `.drover/rules.md`, rule 2). Saves write `cards`.
+
+**`unknown`, `warning`**
+
+The keys of the bot's `agent.toml` that this version doesn't know, at any depth (`fuse`, `mail.fuse`, `mcp[0].tool`).
+The bot is listed and runs without them, its panel shows `warning`, and a save leaves them in the file. A connector
+pick with such a key (or `mcp[0][3]`, a value too many) gets no tools: a misspelt or newer limit must not read as "every
+tool".
+
+An older app edits a bot by sending back the `Agent` it read, without the fields it doesn't know. So a new setting must
+be kept by a save that leaves it out (`kept`).
+
+`PUT /personas/{id}/connectors` is the exception: it sets what a bot may do, so a pick with a key the server doesn't
+know is refused with 400 and nothing is saved.
+
+## [`crates/cooee-proto/src/chat/item.rs`](../crates/cooee-proto/src/chat/item.rs)
+
+**`Unknown`**
+
+A message of a kind this version doesn't know, or a known kind it can't read, such as a `card` of a newer kind. The apps
+show `Unknown::LINE` in its place. It keeps every field, so a server that was rolled back stores it unchanged. A message
+with no `kind` is still an error.
+
+An approval is one too when the `card` sent with it can't be read, or asks something else than the card this version
+would draw: another kind, title, options, command, detail, path or folder, or answered when this one waits. So its
+buttons never stand under the wrong words. What each version words or decides for itself may differ (`status`, `failed`,
+`row`, `persona`, `face_id`, and `~` for a home folder), and a new field in the card is ignored. An approval with no
+`card`, as older versions stored it, is read as before.
+
+The folder is the one the command runs in: `runs_in`, else the bot's `folder`.
+
+It waits on the owner while its server's `waits` says so, also in its group after a restart (`Item::open`). When it is
+older than the page, the page carries it as `waiting`, unless a config card that can be answered waits too. When the
+agent's turn ends, its own question closes like any other: `waits` turns false and `line` says why. One with a `form` is
+cooee's own and stays open.
+
+## [`crates/cooee-proto/src/unknown.rs`](../crates/cooee-proto/src/unknown.rs)
+
+**`unknown_keys`**
+
+API types ignore fields they don't know, so an app reads what a newer server sends. What a person or an agent writes by
+hand is checked with this instead: `agent.toml`, an old profile and the arguments of Chief's `persona` and `access`. So
+are the connector picks an app saves. A value past the end of a struct written as a list is found by its place
+(`mcp[0][3]`). When it can't look at the whole value it is an error, never a shorter list. It doesn't see inside a
+tagged enum, so the `show` tool compares a card with every key a card of its kind has: a key left blank passes only
+where the card has it.
 
 ## [`crates/cooee-proto/src/api/alive.rs`](../crates/cooee-proto/src/api/alive.rs)
 

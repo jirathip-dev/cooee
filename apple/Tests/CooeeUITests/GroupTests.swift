@@ -1,5 +1,6 @@
 import CooeeFFI
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import CooeeUI
@@ -17,7 +18,8 @@ private func turn(_ state: String) -> StreamEvent {
 }
 
 private func ask(_ folded: Folded? = nil) -> StreamEvent {
-    .roomAsk(ask: RoomAskEvent(member: "planner", session: "s2", item: Fixtures.card(3, Fixtures.choice("Which?", ["A", "B"]), folded: folded)))
+    let card = Fixtures.card(3, Fixtures.choice("Which?", ["A", "B"]), folded: folded)
+    return .roomAsk(ask: RoomAskEvent(member: "planner", session: "s2", item: card, waits: folded == nil))
 }
 
 /// Who is named over a run, and what follows it.
@@ -61,6 +63,34 @@ private func ask(_ folded: Folded? = nil) -> StreamEvent {
     chat.apply(ask())
     chat.apply(.roomStop(reason: "stop"))
     #expect(chat.asks.isEmpty && chat.taking == nil)
+}
+
+/// How tall `row` draws: 0 when it draws nothing.
+@MainActor private func height(_ row: ChatRow, in chat: ChatModel) -> Int {
+    let look = Look(palette: .cooee(.light), still: true)
+    let drawn = ChatRowView(chat: chat, row: row).environment(\.look, look).frame(width: 300)
+    return ImageRenderer(content: drawn).cgImage?.height ?? 0
+}
+
+@MainActor @Test func anAskThisAppCannotReadSaysToUpdateUntilItsBotGoesOn() throws {
+    let line = "Update Cooee to see this"
+    let newer = { (session: String, waits: Bool) in
+        RoomAskEvent(member: "planner", session: session, item: Fixtures.item(3, .note(text: line)), waits: waits)
+    }
+    var page = Fixtures.tripPage
+    (page.items, page.asks) = ([], [newer("s1", true)])
+    let chat = group()
+    chat.show(page)
+    chat.apply(.roomAsk(ask: newer("s2", true)))
+    #expect(shape(chat) == ["Planner", "asks", "asks"], "one from the first load, one streamed")
+    for row in chat.rows.dropFirst() { #expect(height(row, in: chat) > 0) }
+    #expect(height(.ask(newer("s1", true)), in: chat) == height(.note(id: 1, text: line), in: chat))
+    chat.apply(.roomAsk(ask: newer("s2", false)))
+    chat.apply(.item(item: Fixtures.said(1, Fixtures.planner, "Waiting")))
+    #expect(chat.asks.map(\.session) == ["s1"])
+    chat.apply(.roomAsk(ask: newer("s1", false)))
+    chat.apply(.item(item: Fixtures.said(2, Fixtures.planner, "Done")))
+    #expect(chat.asks.isEmpty)
 }
 
 @MainActor @Test func theLineOverTheFieldSaysWhatTheBotDoes() {

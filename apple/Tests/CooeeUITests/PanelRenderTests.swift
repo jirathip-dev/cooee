@@ -170,4 +170,15 @@
         let pairModel = PairingModel(device: "iPhone") { _, _ in }
         #expect(renderView(PairingView(model: pairModel), width: 540, height: 580, scheme: .dark) != nil)
     }
+
+    @MainActor @Test func aBotsPanelShowsWhatItsFileGotWrong() async throws {
+        let model = PersonaPanelModel(personaId: "analyst", service: FixtureService())
+        await model.load()
+        let panel = PersonaPanelView(model: model, onNewChat: { _ in }, onChanged: {}, onRemoved: {})
+        let plain = try #require(renderView(panel, width: 390, height: 800, scheme: .dark))
+        #expect(model.panel?.persona.warning == nil)
+        model.panel?.persona.warning = "agent.toml has a setting this Cooee doesn’t know: “fuse”."
+        let warned = try #require(renderView(panel, width: 390, height: 800, scheme: .dark))
+        #expect(plain.dataProvider?.data != warned.dataProvider?.data)
+    }
 #endif

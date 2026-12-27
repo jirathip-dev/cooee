@@ -16,7 +16,7 @@ mod prelude {
     pub(crate) use serde::Deserialize;
     pub(crate) use serde_json::{Value, json};
 
-    pub(crate) use super::{Desk, Tool, no, parse};
+    pub(crate) use super::{Desk, Tool, no, parse, strict};
     pub(crate) use crate::hub::{Hub, HubError, Me};
 }
 
@@ -56,6 +56,15 @@ pub(crate) fn parse<T: DeserializeOwned>(args: Value) -> Result<T, HubError> {
     serde_json::from_value(args).map_err(|e| HubError::Refused(format!("BAD_ARGS: {e}")))
 }
 
+pub(crate) fn strict<T: DeserializeOwned>(args: Value) -> Result<T, HubError> {
+    let unknown = cooee_core::unknown_keys::<T>(args.clone())
+        .map_err(|e| HubError::Refused(format!("BAD_ARGS: {e}")))?;
+    if let Some(k) = unknown.first() {
+        return no("BAD_ARGS", &format!("unknown field `{k}`"));
+    }
+    parse(args)
+}
+
 fn wider() -> Value {
     json!({ "name": "history", "description": "Search a persona's past threads (yours, or persona's; query: words; at most 5 hits), or read any thread (thread: its ref; paged with before).",
         "inputSchema": { "type": "object", "properties": {
@@ -81,4 +90,23 @@ pub fn call(d: &Desk, (thread, token): (&str, &str), ask: &Value) -> Result<Stri
         return no("NO_TOOL", &format!("Chief has no tool {name}"));
     };
     (tool.2)(d, &me, ask.get("arguments").cloned().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cooee_core::{agents::Agent, chief::Access};
+
+    #[test]
+    fn a_misspelt_key_deep_in_a_tool_s_arguments_is_refused() {
+        let pick = |key: &str| json!({ "mcp": [{ "server": "gh", key: ["read"] }] });
+        assert!(strict::<Access>(pick("tools")).is_ok());
+        let why = strict::<Access>(pick("tool")).unwrap_err().to_string();
+        assert!(
+            why.contains("BAD_ARGS") && why.contains("mcp[0].tool"),
+            "{why}"
+        );
+        let agent = json!({ "purpose": { "role": "r", "use": "u", "for": "x" } });
+        assert!(strict::<Agent>(agent).is_err());
+    }
 }

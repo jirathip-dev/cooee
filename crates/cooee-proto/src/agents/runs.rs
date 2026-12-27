@@ -4,7 +4,7 @@ use crate::routines::{Cap, Schedule};
 
 /// A persona's consolidation routine (#219): at `when` (nightly 03:00) a run proposes notes and skills from its history; on unless set off (#907).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Consolidate {
     /// Days of work logs to retain, including today.
     pub log_days: u16,
@@ -45,7 +45,7 @@ impl Consolidate {
 
 /// A persona's heartbeat (#498): at `when` (hourly), at most `per_day` a day, a run looks at what is new.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Heartbeat {
     /// Switched on.
     pub on: bool,

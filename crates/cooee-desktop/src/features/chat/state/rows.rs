@@ -1,6 +1,6 @@
 use cooee_proto::action::Kind;
 use cooee_proto::agents::show::Reply;
-use cooee_proto::{Body, ChatCard, Clock, Failure, Folded, Item, SentFile};
+use cooee_proto::{Body, ChatCard, Clock, Failure, Folded, Item, SentFile, Unknown};
 
 use super::Chat;
 use crate::shared::lane::Lane;
@@ -108,6 +108,11 @@ fn asked(thread: &str, item: &Item) -> Option<Row> {
     Some(folded.unwrap_or_else(|| card(thread, item.id, asks)))
 }
 
+fn waiting(thread: &str, item: &Item) -> Option<Row> {
+    let newer = matches!(item.body, Body::Unknown(_));
+    asked(thread, item).or_else(|| newer.then(|| Row::Note(Unknown::LINE.to_owned())))
+}
+
 fn own(thread: &str, item: &Item, reply: &Reply) -> Row {
     if let Some(folded) = reply.card.folded(reply.sent.as_ref()) {
         return Row::Folded(folded);
@@ -164,6 +169,7 @@ fn row(thread: &str, body: &Body, item: &Item) -> Option<Row> {
         Body::Ask { name, text, .. } => Row::Note(format!("{name}: {text}")),
         Body::Routine { name, when, .. } => Row::Note(format!("{name} · {when}")),
         Body::Fresh { summary } => Row::Note(summary.clone()),
+        Body::Unknown(_) => Row::Note(Unknown::LINE.to_owned()),
         Body::Plan { .. } => return None,
     })
 }
@@ -215,14 +221,14 @@ pub(super) fn rows(chat: &Chat, clock: Clock) -> Vec<Row> {
             push(&mut rows, r, &item.speaker);
         }
     }
-    if let Some(waiting) = &chat.waiting
-        && !chat.items.iter().any(|i| i.id == waiting.id)
-        && let Some(card) = asked(&chat.thread, waiting)
+    if let Some(item) = &chat.waiting
+        && !chat.items.iter().any(|i| i.id == item.id)
+        && let Some(card) = waiting(&chat.thread, item)
     {
-        push(&mut rows, card, &waiting.speaker);
+        push(&mut rows, card, &item.speaker);
     }
     for ask in &chat.room_asks {
-        if let Some(card) = asked(&ask.session, &ask.item) {
+        if let Some(card) = waiting(&ask.session, &ask.item) {
             push(&mut rows, card, &ask.member);
         }
     }

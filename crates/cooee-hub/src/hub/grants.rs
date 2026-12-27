@@ -60,7 +60,7 @@ impl Hub {
     ) -> Result<(Agent, mcp::Pick, Server), HubError> {
         let meta = self.token_of(id, token)?;
         let persona = self.persona(&meta.profile);
-        let pick = persona.mcp.iter().find(|p| p.server == server).cloned();
+        let pick = persona.connectors().find(|p| p.server == server).cloned();
         let pick = pick.ok_or_else(|| {
             HubError::Refused(format!(
                 "thread {id}'s profile doesn't pick MCP server {server}"

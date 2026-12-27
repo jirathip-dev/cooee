@@ -135,3 +135,8 @@ pub(crate) fn short(folder: &str) -> String {
         None => folder.to_owned(),
     }
 }
+
+pub(super) fn is_short_of(short: &str, folder: &str) -> bool {
+    let inside = short.strip_prefix('~');
+    short == folder || inside.is_some_and(|rest| folder.ends_with(rest))
+}

@@ -228,3 +228,36 @@ fn a_connector_save_never_widens_a_picks_tools() {
         (was.account, was.style, was.who_can_message)
     );
 }
+
+#[test]
+fn a_connector_save_with_an_unknown_key_is_refused_and_changes_nothing() {
+    let (cooee, _shed) = served("api-picks-strict", "");
+    let was = limited(&cooee);
+    let picks = json!([
+        { "server": "gmail", "account": "main" },
+        { "server": "github", "tool": ["read"] }
+    ]);
+    let r = cooee.send("PUT", "/personas/ada/connectors", &[], &picks);
+    assert_eq!(r.status, 400, "{}", r.text());
+    assert!(
+        r.text().contains("unknown field `[1].tool`"),
+        "{}",
+        r.text()
+    );
+    let now: Agent = cooee.typed("/personas/ada");
+    assert_eq!((now.mcp, now.version), (was.mcp, was.version));
+}
+
+#[test]
+fn a_bot_with_a_newer_key_is_served_with_the_key_named() {
+    let (cooee, _shed) = served("api-persona-newer", "");
+    let dir = cooee.config.with_file_name("agents").join("kai");
+    fs::create_dir_all(&dir).unwrap();
+    let toml = "name = \"Kai\"\nagent = \"fake-acp\"\nfuse = 3\n";
+    fs::write(dir.join("agent.toml"), toml).unwrap();
+    let kai: Agent = cooee.typed("/personas/kai");
+    assert_eq!(
+        (kai.name.as_str(), kai.unknown),
+        ("Kai", vec!["fuse".to_owned()])
+    );
+}

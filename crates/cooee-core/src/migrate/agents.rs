@@ -40,9 +40,8 @@ impl Plan {
         for file in tomls(&dir) {
             let shown = self.show(&file);
             let read = fs::read_to_string(&file).map_err(|e| e.kind().to_string());
-            let parsed = read.and_then(|t| {
-                toml::from_str::<Profile>(&t).map_err(|_| "it doesn't parse".to_owned())
-            });
+            let parsed =
+                read.and_then(|t| Profile::parse(&t).ok_or_else(|| "it doesn't parse".to_owned()));
             let p = match parsed.and_then(|p| p.check().map(|()| p)) {
                 Ok(p) if p.hidden => {
                     self.warn(format!(

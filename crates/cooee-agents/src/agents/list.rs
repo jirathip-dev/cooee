@@ -4,10 +4,11 @@ use std::{
     time::SystemTime,
 };
 
-use cooee_base::note_retired;
+use cooee_base::{note_once, note_retired};
+use cooee_proto::{mcp::unread, unknown_keys};
 
 use super::{Agent, Role, Style, check, is_id, whole};
-use crate::disk;
+use crate::{disk, mcp::Pick};
 
 pub(super) fn refused(why: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, why)
@@ -32,7 +33,7 @@ pub(super) fn parsed(text: &str, file: &Path) -> Result<Agent, String> {
     };
     let a: Agent = toml::from_str(text).map_err(line)?;
     let table: toml::Table = toml::from_str(text).map_err(line)?;
-    if let Some(k) = ["id", "character", "instructions", "version"]
+    if let Some(k) = ["id", "character", "instructions", "version", "unknown"]
         .into_iter()
         .find(|k| table.contains_key(*k))
     {
@@ -41,16 +42,38 @@ pub(super) fn parsed(text: &str, file: &Path) -> Result<Agent, String> {
         ));
     }
     check(&a)?;
+    let styled = table.contains_key("style");
+    let keys = serde_json::to_value(table).and_then(unknown_keys::<Agent>);
+    let unknown = keys.map_err(|e| format!("can't check its keys: {e}"))?;
+    for k in &unknown {
+        note_once(&format!("{}: unknown key `{k}` ignored", file.display()));
+    }
     note_retired(a.sites, "sites", file);
     note_retired(a.desk, "desk", file);
     note_retired(a.plugins, "plugins", file);
     note_retired(a.fleets, "fleets", file);
     note_retired(a.profile, "profile", file);
     Ok(Agent {
-        style: style(table.contains_key("style").then_some(a.style)),
+        style: style(styled.then_some(a.style)),
         notify: Some(a.notify_level()),
+        mcp: closed(a.mcp, &unknown),
+        unknown,
         ..a
     })
+}
+
+fn closed(picks: Vec<Pick>, unknown: &[String]) -> Vec<Pick> {
+    let picks = picks.into_iter().enumerate();
+    picks
+        .map(|(i, p)| Pick {
+            tools: if unread(unknown, i) {
+                Some(Vec::new())
+            } else {
+                p.tools
+            },
+            ..p
+        })
+        .collect()
 }
 
 #[must_use]
@@ -128,6 +151,50 @@ pub fn find(config: Option<&Path>, data: &Path, id: &str) -> io::Result<Agent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::save;
+
+    #[test]
+    fn a_bot_with_an_unknown_key_is_listed_with_a_warning_and_keeps_the_key() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-newer-agent-{}", std::process::id())),
+        );
+        let file = dir.join("agents/kai/agent.toml");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let toml = "name = \"Kai\"\nagent = \"one\"\nfuse = 3\n\n[[mcp]]\nserver = \"gh\"\n\n[[mcp]]\nserver = \"gl\"\ntool = [\"read\"]\n";
+        fs::write(&file, toml).unwrap();
+        let kai = list(Some(&dir), &dir).remove(0);
+        assert_eq!(kai.unknown, ["fuse", "mcp[1].tool"]);
+        assert!(kai.warning().unwrap().contains("fuse"));
+        assert!(kai.mcp[0].allows("write") && !kai.mcp[1].allows("write"));
+        let runs: Vec<&str> = kai.connectors().map(|p| p.server.as_str()).collect();
+        assert_eq!((runs, kai.mcp.len()), (vec!["gh"], 2));
+        let name = "Kay".to_owned();
+        let kay = save(&dir, &dir, Agent { name, ..kai }).unwrap();
+        assert_eq!(kay.unknown.len(), 2);
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            toml.replace("Kai", "Kay")
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_form_only_toml_accepts_never_hides_an_unknown_key() {
+        let read = |keys: &str| {
+            let text = format!("name = 'Kai'\nagent = 'one'\n{keys}\n");
+            parsed(&text, Path::new("agent.toml")).unwrap()
+        };
+        let typo = "purpose = { role = 'hi', use = 'you', typo = 3 }";
+        for mode in ["'delegate'", "{ delegate = {} }", "{ delegate = [] }"] {
+            let kai = read(&format!("mode = {mode}\n{typo}"));
+            assert_eq!(kai.unknown, ["purpose.typo"], "{mode}");
+        }
+        let rows = "mcp = [['gh', ['read'], 'main', { fuse = 1 }], ['gl', ['read']]]";
+        let kai = read(&format!("{rows}\n{typo}"));
+        assert_eq!(kai.unknown, ["mcp[0][3]", "purpose.typo"]);
+        let runs: Vec<&str> = kai.connectors().map(|p| p.server.as_str()).collect();
+        assert_eq!(runs, ["gl"], "a row with a value it can't read is off");
+    }
 
     #[test]
     fn an_agent_naming_the_retired_plugins_and_profile_loads_only_with_its_own_agent() {

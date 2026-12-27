@@ -215,6 +215,8 @@ impl Desk {
         let model = bot.map(|b| small(model_name(b, &shown.models), false, p).cursor_default());
         let about = bot.filter(|b| !b.character.is_empty());
         let about = about.map(|b| quiet(b.character.clone(), p).text_center());
+        let warning = bot.and_then(|b| b.warning.clone());
+        let warning = warning.map(|said| quiet(said, p).text_center().text_color(color(p.amber)));
         let who = div()
             .flex()
             .flex_col()
@@ -223,7 +225,8 @@ impl Desk {
             .child(self.interactive_bird(&chat.name, chat.bird, 76., cx))
             .child(name)
             .children(model.map(|m| m.my(px(5.))))
-            .children(about);
+            .children(about)
+            .children(warning);
         div()
             .flex_none()
             .child(

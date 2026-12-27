@@ -34,7 +34,7 @@ pub use cooee_proto::{
     Answer, ApnsEnv, Asked, Asking, BirdMood, BirdSpecies, Body, Card, CardKind, Chart, ChartKind,
     ChatCard, Choice, ChoiceOption, FILE_MAX, Failure, Field, Form, Input, Item, Member, Peek,
     Persona, PersonaBird, Queued, Reason, RoomTurn, Screen, SentFile, Series, Summary, Table, Turn,
-    Via, action, env_var, mention_key, mentions, plain, shed_proto, storage,
+    Unknown, Via, action, env_var, mention_key, mentions, plain, shed_proto, storage, unknown_keys,
 };
 pub use cooee_routines::{api, history, ops, routines};
 pub use cooee_store::{

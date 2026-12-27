@@ -21,7 +21,7 @@ pub struct Slice {
     pub pending: Option<Pending>,
     /// The messages queued for the turns after this one.
     pub queue: Vec<Queued>,
-    /// The oldest config card that waits (#553 row 32), wherever it is.
+    /// The oldest config card that waits (#553 row 32), else the oldest ask this version can't read, wherever it is.
     pub waiting: Option<Item>,
     /// A room's members' open asks (#178).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 /// A room member's turn (#155): whose, and why it has one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct RoomTurn {
     /// The member's persona id.
     pub member: String,
@@ -36,7 +35,6 @@ pub enum Reason {
 
 /// A room's member: its persona, its session (a hidden thread, empty until its first turn) and the newest room item it was given.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Member {
     /// The persona's id.
     pub persona: String,

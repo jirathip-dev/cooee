@@ -83,7 +83,7 @@ pub fn granted(
     servers: Vec<Server>,
     (thread, server): (&str, &str),
 ) -> Result<(Pick, Server), String> {
-    let pick = persona.mcp.iter().find(|p| p.server == server).cloned();
+    let pick = persona.connectors().find(|p| p.server == server).cloned();
     let pick =
         pick.ok_or_else(|| format!("thread {thread}'s profile doesn't pick MCP server {server}"))?;
     let s = servers

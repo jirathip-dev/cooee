@@ -7,7 +7,7 @@ use std::{
 };
 
 use cooee_core::{
-    Body, Config, Shed, ShedError, Store, StoreError,
+    Body, Config, Item, Shed, ShedError, Store, StoreError,
     api::StreamEvent,
     logins::LoginError,
     shed_proto::{TerminalInfo, flow},
@@ -247,8 +247,11 @@ impl From<HubError> for io::Error {
     }
 }
 
-pub(super) fn waits(body: &Body) -> bool {
-    matches!(body, Body::Approval { chosen: None, card, .. } if card.form.as_deref() == Some("config") && card.line.is_none())
+pub(super) fn first_waiting(items: &[Item]) -> Option<&Item> {
+    let config = |i: &&Item| matches!(&i.body, Body::Approval { chosen: None, card, .. } if card.form.as_deref() == Some("config") && card.line.is_none());
+    let unread = |i: &&Item| matches!(&i.body, Body::Unknown(u) if u.waits());
+    let config = items.iter().find(config);
+    config.or_else(|| items.iter().find(unread))
 }
 
 #[cfg(test)]
@@ -299,5 +302,27 @@ mod tests {
         assert_eq!(after.turn.state, "done");
         assert_eq!(replayed(&hub, &before.cursor), None);
         assert_eq!(replayed(&hub, &after.cursor), Some(vec![]));
+    }
+
+    #[test]
+    fn an_older_ask_this_version_cannot_read_comes_with_a_page_before_and_after_the_chat_loads() {
+        let dir = scratch("waiting-cold");
+        let kind = json!({ "id": 1, "at": 1, "kind": "retina", "waits": true });
+        let config = json!({ "id": 1, "at": 1, "kind": "approval", "tool": "config", "form": "config",
+            "options": [], "waits": true, "card": { "kind": "retina", "item": 1 } });
+        let note = json!({ "id": 2, "at": 2, "kind": "note", "text": "hi" });
+        for (id, ask) in [("kind", kind), ("config", config)] {
+            seed(&dir, id, &format!("{ask}\n{note}\n"));
+        }
+        let hub = hub(&dir);
+        for id in ["kind", "config"] {
+            let unloaded = || lock(&hub.entry(id).unwrap()).unloaded.is_some();
+            let waiting = || hub.slice(id, None, 1, 0).unwrap().waiting.map(|i| i.id);
+            assert!(unloaded(), "{id}");
+            assert_eq!(waiting(), Some(1), "{id} cold");
+            hub.slice(id, Some(2), 0, 0).unwrap();
+            assert!(!unloaded(), "{id}");
+            assert_eq!(waiting(), Some(1), "{id} loaded");
+        }
     }
 }

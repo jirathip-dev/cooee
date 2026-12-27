@@ -146,3 +146,66 @@ fn a_group_bots_answered_ask_goes_once_it_speaks() {
     hear(&mut chat, "item", &said(6, "ada", "done"));
     assert!(matches!(chat.rows(NOW).last(), Some(Row::Agent { .. })));
 }
+
+#[test]
+fn a_kind_this_app_does_not_know_asks_for_an_update() {
+    let approval = json!({ "id": 1, "at": 0, "kind": "approval", "tool": "Scan", "form": "retina",
+        "options": [{ "id": "approve", "name": "Approve", "kind": "" }], "card": { "kind": "retina" } });
+    for newer in [
+        json!({ "id": 1, "at": 0, "seq": 1, "kind": "hologram", "beams": [1] }),
+        approval,
+    ] {
+        let rows = rows_of(&json!([newer]), "done");
+        let line = Row::Note("Update Cooee to see this".to_owned());
+        assert_eq!(rows.last(), Some(&line));
+    }
+}
+
+#[test]
+fn a_newer_ask_in_a_group_asks_for_an_update_until_its_bot_goes_on() {
+    let line = Row::Note("Update Cooee to see this".to_owned());
+    let ask = |session: &str, waits: bool| {
+        json!({ "member": "ada", "session": session, "item": { "id": 1, "at": 0, "seq": 1,
+            "kind": "retina", "beams": [1], "waits": waits } })
+    };
+    let slice = json!({ "items": [], "skipped_before": 0, "skipped_after": 0, "queue": [],
+        "turn": { "text": "", "state": "blocked" }, "cursor": "b.1", "asks": [ask("s1", true)] });
+    let bird = BirdLook::new(BirdSpecies::Galah, 0);
+    let slice = serde_json::from_value(slice).unwrap();
+    let mut chat = Chat::new("room", ("Trip", ""), bird, slice);
+    assert_eq!(
+        chat.rows(NOW),
+        std::slice::from_ref(&line),
+        "the first load"
+    );
+    assert_eq!(chat.mood(), cooee_proto::BirdMood::NeedsYou);
+    hear(&mut chat, "room-ask", &ask("s2", true));
+    assert_eq!(
+        chat.rows(NOW),
+        [line.clone(), line.clone()],
+        "a streamed ask"
+    );
+    hear(&mut chat, "room-ask", &ask("s2", false));
+    hear(&mut chat, "item", &said(4, "ada", "waiting"));
+    let notes = |chat: &Chat| chat.rows(NOW).iter().filter(|r| **r == line).count();
+    assert_eq!(notes(&chat), 1, "only the open ask stays");
+    hear(&mut chat, "room-ask", &ask("s1", false));
+    hear(&mut chat, "item", &said(5, "ada", "done"));
+    assert_eq!(notes(&chat), 0);
+}
+
+#[test]
+fn a_newer_ask_waiting_before_the_page_asks_for_an_update() {
+    let slice = json!({ "items": [], "skipped_before": 9, "skipped_after": 0, "queue": [],
+        "turn": { "text": "", "state": "blocked" }, "cursor": "b.1",
+        "waiting": { "id": 1, "at": 0, "seq": 1, "kind": "retina", "waits": true } });
+    let bird = BirdLook::new(BirdSpecies::Galah, 0);
+    let chat = Chat::new(
+        "t1",
+        ("Trip", ""),
+        bird,
+        serde_json::from_value(slice).unwrap(),
+    );
+    let line = Row::Note("Update Cooee to see this".to_owned());
+    assert_eq!(chat.rows(NOW), [line]);
+}

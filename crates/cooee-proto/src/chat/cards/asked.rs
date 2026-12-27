@@ -3,6 +3,7 @@ mod words;
 pub(crate) use words::short;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::ChatCard;
 use crate::{
@@ -68,6 +69,32 @@ impl Item {
     pub fn waits(&self) -> bool {
         matches!(&self.body, Body::Approval { tapped: None, chosen: None, card, .. } if card.line.is_none())
     }
+
+    /// Whether it waits on the owner as its server says, also when this version can't read it.
+    #[must_use]
+    pub fn open(&self) -> bool {
+        self.waits() || matches!(&self.body, Body::Unknown(u) if u.waits())
+    }
+
+    /// Whether it asks the owner something, answered or not, also when this version can't read it.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        match &self.body {
+            Body::Approval { .. } => true,
+            Body::Unknown(u) => u.asks(),
+            _ => false,
+        }
+    }
+
+    /// Whether what it asked is over: its answer was taken, or it can't be answered any more.
+    #[must_use]
+    pub fn closed(&self) -> bool {
+        match &self.body {
+            Body::Approval { chosen, card, .. } => chosen.is_some() || card.line.is_some(),
+            Body::Unknown(u) => u.asks() && !u.waits(),
+            _ => false,
+        }
+    }
 }
 
 fn ask(
@@ -118,7 +145,48 @@ fn persona(kind: crate::action::Kind, tool: &str, card: &crate::Card) -> super::
     }
 }
 
+fn runs_in(card: &crate::Card) -> Option<&str> {
+    card.reach.runs_in.as_deref().or(card.folder.as_deref())
+}
+
+const DERIVED: [&str; 6] = ["face_id", "status", "failed", "row", "persona", "folder"];
+
 impl ChatCard {
+    pub(crate) fn drawn_by(body: &Body, sent: &Value) -> bool {
+        let (Body::Approval { card, .. }, Ok(sent)) = (body, Self::deserialize(sent)) else {
+            return false;
+        };
+        let Some(id) = sent.ask().map(|a| a.item) else {
+            return false;
+        };
+        let item = Item {
+            id,
+            at: 0,
+            seq: 0,
+            speaker: String::new(),
+            body: body.clone(),
+            reactions: Vec::new(),
+        };
+        let facts = |drawn: &Self| {
+            let mut drawn = serde_json::to_value(drawn).unwrap_or_default();
+            if let Some(o) = drawn.as_object_mut() {
+                o.retain(|k, _| !DERIVED.contains(&k.as_str()));
+            }
+            drawn
+        };
+        let runs = sent
+            .folder()
+            .is_none_or(|f| runs_in(card).is_some_and(|k| words::is_short_of(f, k)));
+        runs && Self::asked(&item).is_some_and(|ours| facts(&ours) == facts(&sent))
+    }
+
+    fn folder(&self) -> Option<&str> {
+        match self {
+            Self::Approval { folder, .. } | Self::Run { folder, .. } => folder.as_deref(),
+            _ => None,
+        }
+    }
+
     /// The card approval item `item` draws: by its form, a run card, a secret, a config change, a proposal, a thread pick, or an approval.
     #[must_use]
     pub fn asked(item: &Item) -> Option<Self> {
@@ -138,8 +206,7 @@ impl ChatCard {
             chosen.as_ref().or(tapped.as_ref()),
         );
         let detail = card.detail.clone().unwrap_or_default();
-        let folder = card.reach.runs_in.as_ref().or(card.folder.as_ref());
-        let folder = folder.map(|f| words::short(f));
+        let folder = runs_in(card).map(words::short);
         let paths = card.reach.paths.clone();
         Some(match card.form.as_deref() {
             Some("run-card") => Self::Run {

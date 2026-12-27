@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 /// What an agent is for, as Chief's routing tool lists it: a few words and one "use me for …" line.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct Purpose {
     /// A few words, at most 40 characters.
     pub role: String,

@@ -1,6 +1,6 @@
-use cooee_core::{Body, Item, Thread, plain};
+use cooee_core::{Body, Item, Thread, Unknown, plain};
 
-use super::{live::Live, waits};
+use super::{first_waiting, live::Live};
 
 #[derive(Clone)]
 pub(super) struct Glance {
@@ -47,10 +47,11 @@ pub(super) fn summary(meta: &Thread, items: &[Item], unseen: usize) -> Glance {
         Body::File(f) => &f.title,
         Body::Routine { name, .. } => name,
         Body::Fresh { .. } => "fresh start",
+        Body::Unknown(_) => Unknown::LINE,
     });
-    let waiting = items.iter().find_map(|i| match &i.body {
-        Body::Approval { tool, .. } if waits(&i.body) => Some(format!("{tool} waiting")),
-        _ => None,
+    let waiting = first_waiting(items).map(|i| match &i.body {
+        Body::Approval { tool, .. } => format!("{tool} waiting"),
+        _ => Unknown::LINE.to_owned(),
     });
     Glance {
         ask,

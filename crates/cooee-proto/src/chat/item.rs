@@ -1,6 +1,6 @@
 use crate::shed_proto::ApprovalOption;
-use serde::{Deserialize, Serialize, Serializer};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
+use serde_json::{Map, Value};
 
 use super::Card;
 use crate::action::Kind;
@@ -19,7 +19,7 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub speaker: String,
     /// What it is.
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "body")]
     pub body: Body,
     /// The emoji reactions on it, oldest first (#1271).
     #[serde(default)]
@@ -81,7 +81,7 @@ pub enum Body {
         tapped: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chosen: Option<String>,
-        #[serde(flatten, default)]
+        #[serde(flatten)]
         card: Card,
     },
     Plan {
@@ -130,6 +130,63 @@ pub enum Body {
     Fresh {
         summary: String,
     },
+    #[expect(missing_docs, reason = "Unknown says what it is")]
+    #[serde(untagged)]
+    Unknown(Unknown),
+}
+
+fn body<'de, D: Deserializer<'de>>(d: D) -> Result<Body, D::Error> {
+    let sent = Value::Object(Map::deserialize(d)?);
+    let body = Body::deserialize(&sent).map_err(D::Error::custom)?;
+    let card = sent.get("card").filter(|c| !c.is_null());
+    if let (Body::Approval { .. }, Some(card)) = (&body, card)
+        && !super::ChatCard::drawn_by(&body, card)
+    {
+        let kept = Unknown::deserialize(sent).map_err(D::Error::custom)?;
+        return Ok(Body::Unknown(kept));
+    }
+    Ok(body)
+}
+
+/// A body this version can't read (a newer kind, or a newer shape of one it knows), kept whole so it is stored and sent on unchanged.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unknown {
+    /// Its kind.
+    pub kind: String,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+impl Unknown {
+    /// The line shown in its place.
+    pub const LINE: &str = "Update Cooee to see this";
+
+    /// Whether the newer server that sent it says it waits on the owner.
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        self.rest.get("waits") == Some(&Value::Bool(true))
+    }
+
+    /// Whether it asks the owner something, answered or not.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.rest.contains_key("waits")
+    }
+
+    /// Whether it is a question of the agent itself, which ends with its turn; one with a `form` is cooee's own.
+    #[must_use]
+    pub fn by_agent(&self) -> bool {
+        self.asks() && self.rest.get("form").is_none_or(Value::is_null)
+    }
+
+    /// Stops it waiting, for the reason `line` gives.
+    pub fn close(&mut self, line: &str) {
+        self.rest.insert("waits".to_owned(), false.into());
+        self.rest.insert("line".to_owned(), line.into());
+        if let Some(waits) = self.rest.get_mut("card").and_then(|c| c.get_mut("waits")) {
+            *waits = false.into();
+        }
+    }
 }
 
 impl Serialize for Item {
@@ -207,5 +264,68 @@ impl Item {
     pub fn sayable(&self) -> Option<&ApprovalOption> {
         let shed = matches!(&self.body, Body::Approval { card, .. } if card.form.is_none());
         self.deny().filter(|o| shed && o.kind != "reject_always")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn item(v: &Value) -> Item {
+        serde_json::from_value(v.clone()).unwrap()
+    }
+
+    #[test]
+    fn an_unknown_kind_is_kept_whole() {
+        let newer = json!({ "id": 3, "at": 5, "seq": 2, "speaker": "ada", "kind": "hologram",
+            "beams": [1, { "hue": 2 }], "card": { "kind": "map" } });
+        let read = item(&newer);
+        assert!(matches!(&read.body, Body::Unknown(u) if u.kind == "hologram"));
+        assert_eq!((read.id, read.speaker.as_str()), (3, "ada"));
+        assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+        let none = json!({ "id": 3, "at": 5 });
+        assert!(serde_json::from_value::<Item>(none).is_err());
+    }
+
+    #[test]
+    fn an_approval_that_draws_a_card_it_does_not_know_is_kept_whole() {
+        let newer = json!({ "id": 3, "at": 5, "seq": 2, "kind": "approval", "tool": "Scan",
+            "options": [{ "id": "approve", "name": "Approve", "kind": "" }], "form": "retina",
+            "detail": "left eye", "waits": true,
+            "card": { "kind": "retina", "item": 3, "scan": { "eye": "left" } } });
+        let read = item(&newer);
+        assert!(matches!(&read.body, Body::Unknown(u) if u.kind == "approval"));
+        assert!(read.open() && !read.waits() && read.deny().is_none());
+        assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+        let mut choice = newer.clone();
+        choice["card"] = json!({ "kind": "choice", "question": "Which?", "options": [] });
+        assert!(matches!(item(&choice).body, Body::Unknown(_)));
+        for form in [
+            None,
+            Some("run-card"),
+            Some("secret"),
+            Some("mcp"),
+            Some("skill"),
+        ] {
+            let mut known = newer.clone();
+            known["form"] = json!(form);
+            known.as_object_mut().unwrap().remove("card");
+            let first = item(&known);
+            assert!(matches!(first.body, Body::Approval { .. }), "{form:?}");
+            assert_eq!(item(&serde_json::to_value(&first).unwrap()), first);
+        }
+    }
+
+    #[test]
+    fn a_newer_card_or_shape_is_unknown_and_one_newer_field_is_ignored() {
+        let map = json!({ "id": 1, "at": 1, "kind": "card", "card": { "kind": "map" } });
+        assert!(matches!(item(&map).body, Body::Unknown(_)));
+        let note = json!({ "id": 1, "at": 1, "kind": "note", "text": "hi", "tone": "calm" });
+        let text = "hi".to_owned();
+        assert_eq!(item(&note).body, Body::Note { text });
+        let table = json!({ "id": 1, "at": 1, "kind": "card", "tone": 1,
+            "card": { "kind": "table", "columns": ["a"], "rows": [["1"]], "striped": true } });
+        assert!(matches!(item(&table).body, Body::Card(_)));
     }
 }

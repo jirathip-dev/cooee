@@ -5,6 +5,9 @@ use rusqlite::{Connection, Transaction, params};
 use super::{Store, StoreError, error::db_err};
 use crate::{Body, Item, history};
 
+pub(super) const WAITS: &str =
+    "CASE WHEN json_valid(body) THEN json_extract(body, '$.waits') = 1 END";
+
 /// Where a [`Store::page`] read starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -76,22 +79,21 @@ impl Store {
         Ok(items)
     }
 
-    /// Thread `id`'s newest `n` items, how many are older and its approvals (#893); none if archived or unreadable.
+    /// Thread `id`'s newest `n` items, how many are older, and its approvals with whatever else waits on the owner (#893); none if archived or unreadable.
     #[must_use]
     pub fn tail(&self, id: &str, n: usize) -> Option<(Vec<Item>, usize, Vec<Item>)> {
         let months = self.archived_months(&self.db(), id).ok()?;
         months.is_empty().then_some(())?;
         let items = self.page(id, Page::Last, n).ok()?;
         let db = self.db();
-        let approvals = "thread = ?1 AND kind = 'approval' ORDER BY id";
-        let approvals = self.bodies(&db, approvals, params![id]).ok()?;
+        let asks = self.asks(&db, id).ok()?;
         let count = "SELECT count(*) FROM items WHERE thread = ?1";
         let all: i64 = db.query_row(count, params![id], |r| r.get(0)).ok()?;
         let older = usize::try_from(all).ok()?.saturating_sub(items.len());
-        Some((items, older, approvals))
+        Some((items, older, asks))
     }
 
-    /// What thread `id`'s list row needs without reading it whole (#346): its approvals, the owner's newest message and its newest item, oldest first, with how many items after `read` are not the owner's.
+    /// What thread `id`'s list row needs without reading it whole (#346): its approvals and whatever else waits on the owner, the owner's newest message and its newest item, oldest first, with how many items after `read` are not the owner's.
     pub fn glance(&self, id: &str, read: u64) -> Result<(Vec<Item>, usize), StoreError> {
         self.path(id)?;
         self.writer.flush_thread(id);
@@ -105,9 +107,8 @@ impl Store {
                 .count();
             return Ok((items, unseen));
         }
-        let mut items = Vec::new();
+        let mut items = self.asks(&db, id)?;
         for filter in [
-            "kind = 'approval'",
             "kind = 'you' ORDER BY id DESC LIMIT 1",
             "1 ORDER BY id DESC LIMIT 1",
         ] {
@@ -123,6 +124,16 @@ impl Store {
             .and_then(|mut q| q.query_row(params![id, int(read)], |r| r.get(0)))
             .map_err(db_err(&self.path))?;
         Ok((items, usize::try_from(unseen).unwrap_or(0)))
+    }
+
+    fn asks(&self, db: &Connection, id: &str) -> Result<Vec<Item>, StoreError> {
+        let mut asks = Vec::new();
+        for filter in ["kind = 'approval'", WAITS] {
+            asks.extend(self.bodies(db, &format!("thread = ?1 AND {filter}"), params![id])?);
+        }
+        asks.sort_by_key(|i| i.id);
+        asks.dedup_by_key(|i| i.id);
+        Ok(asks)
     }
 
     pub(super) fn bodies<P: rusqlite::Params>(

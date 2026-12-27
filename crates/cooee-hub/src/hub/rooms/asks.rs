@@ -46,7 +46,7 @@ impl Hub {
             return;
         };
         let mut l = lock(&room);
-        let open = item.waits();
+        let open = item.open();
         let theirs = l.taken_by(meta, whose);
         let (was, before) = (l.turn().state, l.asks.open.len());
         l.asks

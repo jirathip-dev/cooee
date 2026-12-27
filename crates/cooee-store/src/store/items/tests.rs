@@ -172,3 +172,60 @@ fn crash_append_child() {
     put(&tx, &store.path, "a", &item(101, "agent", "torn")).unwrap();
     std::process::abort();
 }
+
+#[test]
+fn a_newer_version_s_item_reads_and_is_stored_again_whole() {
+    let dir = scratch("newer-kind");
+    let store = Store::open(&dir).unwrap();
+    store.append("a", &item(1, "you", "hi")).unwrap();
+    let newer = r#"{"id":2,"at":2,"seq":0,"kind":"hologram","beams":[1,2],"reactions":[]}"#;
+    let mut read = read(newer).unwrap();
+    store.append("a", &read).unwrap();
+    read.reactions.push(cooee_proto::Reacted {
+        by: "owner".to_owned(),
+        emoji: "👍".to_owned(),
+    });
+    store.append("a", &read).unwrap();
+    let items = store.items("a").unwrap();
+    assert_eq!(ids(&items), [1, 2]);
+    assert_eq!(items[1], read);
+    let row = serde_json::to_value(&items[1]).unwrap();
+    assert_eq!(row["kind"], "hologram");
+    assert_eq!(row["beams"], serde_json::json!([1, 2]));
+}
+
+#[test]
+fn what_waits_is_found_whatever_its_kind_also_in_an_older_database() {
+    let dir = scratch("waits");
+    let newer = |id: u64, kind: &str, waits: bool| -> Item {
+        let body = serde_json::json!({ "id": id, "at": id, "kind": kind, "waits": waits });
+        serde_json::from_value(body).unwrap()
+    };
+    let store = Store::open(&dir).unwrap();
+    store.db().execute_batch("DROP INDEX items_waits").unwrap();
+    let torn =
+        "INSERT INTO items (thread, id, at, kind, body) VALUES ('b', 1, 1, 'note', '{ torn')";
+    store.db().execute_batch(torn).unwrap();
+    for item in [
+        newer(1, "retina", true),
+        newer(2, "retina", false),
+        newer(3, "tool", true),
+        item(4, "agent", "one"),
+        item(5, "agent", "two"),
+    ] {
+        store.append("a", &item).unwrap();
+    }
+    drop(store);
+    let store = Store::open(&dir).unwrap();
+    assert_eq!(ids(&store.glance("a", 0).unwrap().0), [1, 3, 5]);
+    let (page, older, asks) = store.tail("a", 1).unwrap();
+    assert_eq!((ids(&page), older, ids(&asks)), (vec![5], 4, vec![1, 3]));
+    let plan = format!("EXPLAIN QUERY PLAN SELECT body FROM items WHERE thread = 'a' AND {WAITS}");
+    let plan: String = store
+        .db()
+        .query_row(&plan, [], |r| r.get("detail"))
+        .unwrap();
+    assert!(plan.contains("items_waits"), "{plan}");
+    store.append("a", &newer(1, "retina", false)).unwrap();
+    assert_eq!(ids(&store.glance("a", 0).unwrap().0), [3, 5]);
+}

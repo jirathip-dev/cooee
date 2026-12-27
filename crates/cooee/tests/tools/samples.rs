@@ -70,6 +70,9 @@ fn every_sample_is_added_listed_and_valid() {
         let toml = fs::read_to_string(dst.join("agent.toml")).unwrap();
         let parsed: cooee_core::agents::Agent = toml::from_str(&toml).unwrap();
         assert_eq!(parsed.cards.as_deref(), Some("show"), "{id}");
+        let keys = toml::from_str(&toml).unwrap();
+        let unknown = cooee_core::unknown_keys::<cooee_core::agents::Agent>(keys).unwrap();
+        assert!(unknown.is_empty(), "{id}: {unknown:?}");
         assert!(!toml.contains("blocks"), "{id}: {toml}");
         if let Ok(t) = fs::read_to_string(dst.join("routine.toml")) {
             let r: toml::Table = toml::from_str(&t).unwrap();

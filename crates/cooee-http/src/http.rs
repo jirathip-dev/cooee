@@ -1,6 +1,9 @@
+mod strict;
+
 use std::{convert::Infallible, future::ready, io, path::PathBuf, sync::Arc};
 
 use axum::{
+    body::Bytes,
     extract::{FromRef, FromRequest, FromRequestParts, OptionalFromRequestParts, Request},
     http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE, request::Parts},
     response::{IntoResponse, Response},
@@ -16,6 +19,8 @@ use cooee_core::{
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{Hub, HubError, recipe::Data, revoked::Revoked, turns::Turns};
+
+pub(crate) use strict::Strict;
 
 pub(crate) type Result<T, E = ApiError> = std::result::Result<T, E>;
 
@@ -182,20 +187,25 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Json<T> {
     type Rejection = ApiError;
 
     async fn from_request(req: Request, state: &S) -> Result<Self> {
-        let kind = header(req.headers(), "content-type").unwrap_or_default();
-        let kind = kind.split(';').next().unwrap_or_default().trim();
-        if !kind.eq_ignore_ascii_case(codec::CONTENT_TYPE) {
-            let want = codec::CONTENT_TYPE;
-            let why = format!("expected request with `Content-Type: {want}`");
-            return Err(ApiError::rejected(StatusCode::UNSUPPORTED_MEDIA_TYPE, why));
-        }
-        let bytes = axum::body::Bytes::from_request(req, state)
-            .await
-            .map_err(|e| ApiError::rejected(e.status(), e.body_text()))?;
-        codec::decode(&bytes)
-            .map(Self)
-            .map_err(|e| ApiError::bad_request(format!("invalid body: {e}")))
+        decoded(&body(req, state).await?).map(Self)
     }
+}
+
+async fn body<S: Send + Sync>(req: Request, state: &S) -> Result<Bytes> {
+    let kind = header(req.headers(), "content-type").unwrap_or_default();
+    let kind = kind.split(';').next().unwrap_or_default().trim();
+    if !kind.eq_ignore_ascii_case(codec::CONTENT_TYPE) {
+        let want = codec::CONTENT_TYPE;
+        let why = format!("expected request with `Content-Type: {want}`");
+        return Err(ApiError::rejected(StatusCode::UNSUPPORTED_MEDIA_TYPE, why));
+    }
+    Bytes::from_request(req, state)
+        .await
+        .map_err(|e| ApiError::rejected(e.status(), e.body_text()))
+}
+
+fn decoded<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    codec::decode(bytes).map_err(|e| ApiError::bad_request(format!("invalid body: {e}")))
 }
 
 impl<T: Serialize> IntoResponse for Json<T> {
