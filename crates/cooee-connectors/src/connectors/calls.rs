@@ -11,13 +11,17 @@ use crate::{
     mcp::{Pick, Server, Source},
 };
 
-/// A write call the owner is asked about: the thread, the server, the tool and its exact arguments.
+/// A write call the owner is asked about: the thread, the server, its account and sign-in, the tool and its exact arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Permit {
     /// The thread that calls.
     pub thread: String,
-    /// The server.
-    pub server: String,
+    /// The server, as it was when the card was raised.
+    pub server: Server,
+    /// The account it runs as.
+    pub account: Option<String>,
+    /// That account's sign-in, when the server needs one.
+    pub sign_in: Option<String>,
     /// The tool.
     pub tool: String,
     /// Its arguments, as JSON text.
@@ -120,7 +124,7 @@ impl Connectors {
             .map_or_else(String::new, |a| format!(" ({a})"));
         let what = format!(
             "{} · {}{account}: {} {}",
-            persona.name, key.server, key.tool, key.args
+            persona.name, key.server.name, key.tool, key.args
         );
         let (tx, rx) = mpsc::channel();
         let (permits, k) = (Arc::clone(&self.permits), key.clone());

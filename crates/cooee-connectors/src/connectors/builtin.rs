@@ -3,14 +3,14 @@ mod gmail;
 
 use serde_json::{Value, json};
 
-use super::{Builtin, HttpsUrl, Net, encode, form};
+use super::{Builtin, HttpsUrl, encode, form, net::Watched};
 use crate::mcp::error;
 
 const MOST: u64 = 25;
 const TEXT: usize = 40_000;
 
 struct Api<'a> {
-    net: &'a dyn Net,
+    net: &'a Watched<'a>,
     base: &'a str,
     headers: &'a [String],
     now: u64,
@@ -79,7 +79,7 @@ fn tools(b: Builtin) -> Value {
 
 pub(super) fn answer(
     b: Builtin,
-    (net, base): (&dyn Net, &HttpsUrl),
+    (net, base): (&Watched<'_>, &HttpsUrl),
     (headers, now): (&[String], u64),
     msg: &Value,
 ) -> Vec<Value> {

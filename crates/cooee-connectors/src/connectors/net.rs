@@ -1,3 +1,8 @@
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU16, Ordering},
+};
+
 use serde_json::Value;
 
 /// A whole answer: its status and body.
@@ -23,6 +28,9 @@ impl Reply {
     }
 }
 
+/// Ends a [`Stream`] from any thread: its lines stop and what it holds is let go.
+pub type Stop = Box<dyn Fn() + Send + Sync>;
+
 /// A streamed answer: its status, its header lines, then its body a line at a time (no `\r`).
 pub struct Stream {
     /// The HTTP status.
@@ -31,6 +39,8 @@ pub struct Stream {
     pub head: Vec<String>,
     /// Its body's lines, as they arrive.
     pub lines: Box<dyn Iterator<Item = String> + Send>,
+    /// Ends it, also while a line is waited for.
+    pub stop: Stop,
 }
 
 impl Stream {
@@ -69,4 +79,69 @@ pub trait Net: Send + Sync {
         headers: &[String],
         body: Option<&[u8]>,
     ) -> Result<Stream, String>;
+}
+
+pub(super) struct Watched<'a> {
+    net: &'a dyn Net,
+    still: &'a dyn Fn() -> Result<(), String>,
+    refused: OnceLock<String>,
+    status: AtomicU16,
+}
+
+impl<'a> Watched<'a> {
+    pub(super) fn new(net: &'a dyn Net, still: &'a dyn Fn() -> Result<(), String>) -> Self {
+        Self {
+            net,
+            still,
+            refused: OnceLock::new(),
+            status: AtomicU16::new(0),
+        }
+    }
+
+    pub(super) fn status(&self) -> u16 {
+        self.status.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn refused(&self) -> Option<&String> {
+        self.refused.get()
+    }
+
+    fn checked(&self) -> Result<&dyn Net, String> {
+        if let Some(why) = self.refused.get() {
+            return Err(why.clone());
+        }
+        (self.still)().inspect_err(|why| {
+            self.refused.set(why.clone()).ok();
+        })?;
+        self.note(0);
+        Ok(self.net)
+    }
+
+    fn note(&self, status: u16) {
+        self.status.store(status, Ordering::Relaxed);
+    }
+
+    pub(super) fn fetch(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[String],
+        body: Option<&[u8]>,
+    ) -> Result<Reply, String> {
+        self.checked()?
+            .fetch(method, url, headers, body)
+            .inspect(|r| self.note(r.status))
+    }
+
+    pub(super) fn stream(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[String],
+        body: Option<&[u8]>,
+    ) -> Result<Stream, String> {
+        self.checked()?
+            .stream(method, url, headers, body)
+            .inspect(|s| self.note(s.status))
+    }
 }

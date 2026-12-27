@@ -33,6 +33,14 @@ pub(super) enum Credential {
     },
 }
 
+#[derive(Deserialize)]
+pub(super) struct Kept {
+    #[serde(default)]
+    pub(super) sign_in: String,
+    #[serde(flatten)]
+    pub(super) credential: Credential,
+}
+
 pub(super) fn item(connector: &str, account: &str) -> String {
     format!("connector.{connector}.{account}")
 }
@@ -42,15 +50,23 @@ pub(super) fn client_item(issuer: &str, redirect: &str) -> String {
     format!("connector-client.{}", hash.get(..16).unwrap_or_default())
 }
 
-pub(super) fn keep(v: Vault, data: &Path, name: &str, c: &Credential) -> io::Result<()> {
+pub(super) fn keep(
+    v: Vault,
+    data: &Path,
+    (name, sign_in): (&str, &str),
+    c: &Credential,
+) -> io::Result<()> {
     let line = match c {
-        Credential::Token { value } => json!({ "kind": "token", "value": value.expose() }),
+        Credential::Token { value } => {
+            json!({ "kind": "token", "sign_in": sign_in, "value": value.expose() })
+        }
         Credential::OAuth {
             access,
             refresh,
             expires,
         } => json!({
             "kind": "oauth",
+            "sign_in": sign_in,
             "access": access.expose(),
             "refresh": refresh.as_ref().map(Secret::expose),
             "expires": expires,
@@ -59,7 +75,7 @@ pub(super) fn keep(v: Vault, data: &Path, name: &str, c: &Credential) -> io::Res
     (v.set)(data, name, &line.to_string())
 }
 
-pub(super) fn read(v: Vault, data: &Path, name: &str) -> io::Result<Option<Credential>> {
+pub(super) fn read(v: Vault, data: &Path, name: &str) -> io::Result<Option<Kept>> {
     let Some(line) = (v.get)(data, name)? else {
         return Ok(None);
     };

@@ -4,6 +4,7 @@ use std::{
     io::{BufRead, BufReader, Lines, Write as _},
     path::PathBuf,
     process::{Child, ChildStdout, Stdio},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 pub use cooee_core::connectors::{Reply, Stream};
@@ -233,9 +234,20 @@ pub fn fetch(
     }
 }
 
+#[derive(Clone)]
+struct Running(Arc<Mutex<Child>>);
+
+impl Running {
+    fn stop(&self) {
+        let mut child = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        child.kill().ok();
+        child.wait().ok();
+    }
+}
+
 struct Body {
     lines: Lines<BufReader<ChildStdout>>,
-    child: Child,
+    child: Running,
     _spool: Spool,
 }
 
@@ -252,8 +264,7 @@ impl Iterator for Body {
 
 impl Drop for Body {
     fn drop(&mut self) {
-        self.child.kill().ok();
-        self.child.wait().ok();
+        self.child.stop();
     }
 }
 
@@ -286,6 +297,8 @@ pub fn stream(
         child.wait().ok();
         return Err(format!("{url}: {}", why.trim()));
     };
+    let child = Running(Arc::new(Mutex::new(child)));
+    let running = child.clone();
     let lines = Box::new(Body {
         lines,
         child,
@@ -295,6 +308,7 @@ pub fn stream(
         status,
         head,
         lines,
+        stop: Box::new(move || running.stop()),
     })
 }
 

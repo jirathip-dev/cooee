@@ -2,10 +2,18 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
 };
 
-use crate::connectors::{Net, Reply, Stream, Vault};
+use crate::{
+    connectors::{Clock, Connectors, Net, Reply, Stream, Vault},
+    mcp::Server,
+};
 
 #[derive(Debug, Clone)]
 pub(super) struct Seen {
@@ -78,8 +86,119 @@ impl Net for Web {
             status,
             head,
             lines: Box::new(lines.into_iter()),
+            stop: Box::new(|| {}),
         })
     }
+}
+
+#[derive(Default)]
+struct Readers {
+    open: Mutex<usize>,
+    changed: Condvar,
+}
+
+struct Read<I> {
+    lines: I,
+    readers: Arc<Readers>,
+}
+
+impl<I> Read<I> {
+    fn new(lines: I, readers: &Arc<Readers>) -> Self {
+        *readers.open.lock().unwrap() += 1;
+        Self {
+            lines,
+            readers: Arc::clone(readers),
+        }
+    }
+}
+
+impl<I> Drop for Read<I> {
+    fn drop(&mut self) {
+        *self.readers.open.lock().unwrap() -= 1;
+        self.readers.changed.notify_all();
+    }
+}
+
+impl<I: Iterator> Iterator for Read<I> {
+    type Item = I::Item;
+
+    fn next(&mut self) -> Option<I::Item> {
+        self.lines.next()
+    }
+}
+
+type Open = Arc<Mutex<Option<mpsc::Sender<String>>>>;
+
+pub(super) struct Live {
+    web: Arc<Web>,
+    open: Mutex<Open>,
+    readers: Arc<Readers>,
+    pub(super) keeps: AtomicBool,
+}
+
+impl Live {
+    pub(super) fn new(web: &Arc<Web>) -> Self {
+        Self {
+            web: Arc::clone(web),
+            open: Mutex::default(),
+            readers: Arc::default(),
+            keeps: AtomicBool::new(false),
+        }
+    }
+
+    pub(super) fn reads(&self, streams: usize) {
+        let open = self.readers.open.lock().unwrap();
+        let (changed, most) = (&self.readers.changed, Duration::from_secs(5));
+        let (open, _) = changed
+            .wait_timeout_while(open, most, |open| *open != streams)
+            .unwrap();
+        assert_eq!(*open, streams, "streams still read");
+    }
+}
+
+impl Net for Live {
+    fn fetch(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[String],
+        body: Option<&[u8]>,
+    ) -> Result<Reply, String> {
+        let open = Arc::clone(&self.open.lock().unwrap());
+        let r = self.web.fetch(method, url, headers, body)?;
+        let mut open = open.lock().unwrap();
+        if url.ends_with("/messages") && r.status == 401 {
+            open.take_if(|_| !self.keeps.load(Ordering::SeqCst));
+        } else if url.ends_with("/messages") && r.ok() && asks(body) {
+            let tx = open.as_ref().unwrap();
+            tx.send(format!("data: {}", r.body)).unwrap();
+        }
+        Ok(r)
+    }
+
+    fn stream(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[String],
+        body: Option<&[u8]>,
+    ) -> Result<Stream, String> {
+        let mut s = self.web.stream(method, url, headers, body)?;
+        if url.ends_with("/sse") && s.status == 200 {
+            let (tx, rx) = mpsc::channel();
+            let open: Open = Arc::new(Mutex::new(Some(tx)));
+            *self.open.lock().unwrap() = Arc::clone(&open);
+            let lines = s.lines.chain(rx);
+            s.lines = Box::new(Read::new(lines, &self.readers));
+            s.stop = Box::new(move || drop(open.lock().unwrap().take()));
+        }
+        Ok(s)
+    }
+}
+
+fn asks(body: Option<&[u8]>) -> bool {
+    let msg: serde_json::Value = serde_json::from_slice(body.unwrap_or_default()).unwrap();
+    msg.get("id").is_some()
 }
 
 fn at(data: &Path, name: &str) -> PathBuf {
@@ -130,6 +249,16 @@ pub(super) fn pairs(s: &str) -> HashMap<String, String> {
         .filter_map(|p| p.split_once('='))
         .map(|(k, v)| (decode(k), decode(v)))
         .collect()
+}
+
+pub(super) fn bearer(
+    c: &Connectors,
+    s: &Server,
+    now: Clock<'_>,
+) -> Result<(String, String), String> {
+    let sign_in = c.sign_in(&s.name, "main")?.unwrap_or_default();
+    c.credential(s, ("main", &sign_in), now, None)
+        .map(|(b, _)| b)
 }
 
 pub(super) fn json(status: u16, v: &serde_json::Value) -> Answer {

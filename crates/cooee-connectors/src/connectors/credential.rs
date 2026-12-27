@@ -1,50 +1,85 @@
 use super::{
-    Auth, Connectors, EARLY, HttpsUrl,
+    Auth, Clock, Connectors, EARLY, HttpsUrl,
     accounts::State,
     discover::{self, bearer},
     lock, text,
-    tokens::{self, Credential, Refused},
+    tokens::{self, Credential, Kept, Refused, Secret},
 };
 use crate::mcp::Server;
 
+type Bearing = ((String, String), u64);
+
+pub(super) struct Sent {
+    pub(super) headers: Vec<String>,
+    pub(super) expires: u64,
+    pub(super) sign_in: Option<String>,
+}
+
+pub(super) fn changed(server: &str) -> String {
+    format!("{server}'s account or settings changed during this call: call it again")
+}
+
+pub(super) fn needs(connector: &str, account: &str) -> String {
+    format!("{connector} ({account}) needs sign-in")
+}
+
 impl Connectors {
-    pub(crate) fn credential(
+    pub(super) fn sign_in(&self, server: &str, account: &str) -> Result<Option<String>, String> {
+        Ok(self.account(server, account)?.map(|a| a.sign_in))
+    }
+
+    pub(super) fn credential(
         &self,
         s: &Server,
-        account: &str,
-        now: u64,
-    ) -> Result<(String, String), String> {
+        (account, sign_in): (&str, &str),
+        now: Clock<'_>,
+        again: Option<&Sent>,
+    ) -> Result<Bearing, String> {
         let (url, way, auth) = discover::target(s)?;
         let item = tokens::item(&s.name, account);
-        let needs = || format!("{} ({account}) needs sign-in", s.name);
+        let needs = || needs(&s.name, account);
         let read = || {
             tokens::read(self.vault, &self.data, &item)
                 .map_err(text)?
                 .ok_or_else(needs)
         };
-        match (read()?, auth) {
+        let early = if again.is_none() { EARLY } else { 0 };
+        let holds = |access: &Secret, expires: u64| {
+            let (k, v) = bearer(access);
+            let line = format!("{k}: {v}");
+            expires > now().saturating_add(early)
+                && !again.is_some_and(|sent| sent.headers.contains(&line))
+        };
+        let ready = |kept: &Kept| match (&kept.credential, &auth) {
+            _ if kept.sign_in != sign_in => None,
             (Credential::Token { value }, Auth::Token { header, prefix, .. }) => {
-                return Ok((header, format!("{prefix}{}", value.expose())));
+                let value = format!("{prefix}{}", value.expose());
+                Some(((header.clone(), value), u64::MAX))
             }
             (
                 Credential::OAuth {
                     access, expires, ..
                 },
                 _,
-            ) if expires > now.saturating_add(EARLY) => {
-                return Ok(bearer(&access));
-            }
-            (Credential::OAuth { .. }, _) => {}
-            _ => return Err(needs()),
+            ) if holds(access, *expires) => Some((bearer(access), *expires)),
+            _ => None,
+        };
+        let kept = read()?;
+        if let Some(b) = ready(&kept).filter(|_| again.is_none()) {
+            return Ok(b);
         }
         let _one = lock(&self.refreshing);
-        let old = match read()? {
-            Credential::OAuth {
-                access, expires, ..
-            } if expires > now.saturating_add(EARLY) => return Ok(bearer(&access)),
+        if self.sign_in(&s.name, account)?.as_deref() != Some(sign_in) {
+            return Err(changed(&s.name));
+        }
+        let kept = read()?;
+        if let Some(b) = ready(&kept) {
+            return Ok(b);
+        }
+        let old = match kept.credential {
             Credential::OAuth {
                 refresh: Some(old), ..
-            } => old,
+            } if kept.sign_in == sign_in => old,
             _ => return Err(needs()),
         };
         let a = self.account(&s.name, account)?.ok_or_else(needs)?;
@@ -54,24 +89,27 @@ impl Connectors {
             (&*self.net, &token),
             &self.client_for(&a)?,
             (old, way.resource(&url)),
-            now,
+            now(),
         );
-        self.refreshed(fresh, (&s.name, account), &item)
+        self.refreshed(fresh, (&s.name, account), (&item, sign_in))
     }
 
     fn refreshed(
         &self,
         fresh: Result<Credential, Refused>,
         (connector, account): (&str, &str),
-        item: &str,
-    ) -> Result<(String, String), String> {
-        let needs = || format!("{connector} ({account}) needs sign-in");
+        item: (&str, &str),
+    ) -> Result<Bearing, String> {
+        let needs = || needs(connector, account);
         match fresh {
             Ok(c) => {
+                self.account(connector, account)?.ok_or_else(needs)?;
                 tokens::keep(self.vault, &self.data, item, &c).map_err(text)?;
                 self.mark((connector, account), &State::SignedIn)?;
                 match c {
-                    Credential::OAuth { access, .. } => Ok(bearer(&access)),
+                    Credential::OAuth {
+                        access, expires, ..
+                    } => Ok((bearer(&access), expires)),
                     Credential::Token { .. } => Err(needs()),
                 }
             }
@@ -98,21 +136,24 @@ impl Connectors {
 
     /// Signs account `account` of `connector` out: its keychain item and row go, and the service is asked to revoke cooee's access when it can be.
     pub fn signout(&self, connector: &str, account: &str) -> Result<String, String> {
+        let _one = lock(&self.refreshing);
         let item = tokens::item(connector, account);
-        let cred = tokens::read(self.vault, &self.data, &item).map_err(text)?;
+        let kept = tokens::read(self.vault, &self.data, &item).map_err(text)?;
         let row = self.account(connector, account)?;
-        if cred.is_none() && row.is_none() {
+        if kept.is_none() && row.is_none() {
             return Ok(format!("{connector} ({account}) isn't signed in."));
         }
-        let revoked = match (&cred, &row) {
-            (Some(c @ Credential::OAuth { .. }), Some(a)) => HttpsUrl::try_from(a.issuer.clone())
-                .and_then(|i| discover::endpoints(&*self.net, &i))
-                .ok()
-                .and_then(|e| e.revoke)
-                .is_some_and(|at| {
-                    self.client_for(a)
-                        .is_ok_and(|cl| tokens::revoke((&*self.net, &at), &cl, c).is_ok())
-                }),
+        let revoked = match (kept.as_ref().map(|k| (&k.sign_in, &k.credential)), &row) {
+            (Some((from, c @ Credential::OAuth { .. })), Some(a)) if *from == a.sign_in => {
+                HttpsUrl::try_from(a.issuer.clone())
+                    .and_then(|i| discover::endpoints(&*self.net, &i))
+                    .ok()
+                    .and_then(|e| e.revoke)
+                    .is_some_and(|at| {
+                        self.client_for(a)
+                            .is_ok_and(|cl| tokens::revoke((&*self.net, &at), &cl, c).is_ok())
+                    })
+            }
             _ => false,
         };
         (self.vault.remove)(&self.data, &item).map_err(text)?;

@@ -1,11 +1,13 @@
 use std::fs;
 
-use cooee_core::{Providers, Shed, logins::Logins};
+use cooee_core::{Config, Providers, Shed, logins::Logins};
+use serde_json::json;
+use shed_client::fake::Server;
 
 use crate::{
     hub::{
         setup::tests::opened,
-        tests::{hub, scratch, seed},
+        tests::{alive, hub, hub_with, scratch, seed},
     },
     recipe::again,
 };
@@ -29,6 +31,51 @@ fn a_weak_mcp_key_is_remade() {
         assert!(hub.token_of("t1", &real).is_ok());
         fs::remove_dir_all(&dir).ok();
     }
+}
+
+#[test]
+fn a_grant_read_again_names_the_account_and_server_of_now() {
+    let dir = scratch("grant-again");
+    let config = Config {
+        path: Some(dir.join("config/config.toml")),
+        ..Config::default()
+    };
+    let save = |account: &str, path: &str| {
+        let home = dir.join("config/agents/ada");
+        fs::create_dir_all(&home).unwrap();
+        let ada = format!(
+            "name = \"Ada\"\nagent = \"x\"\n\n[[mcp]]\nserver = \"acme\"\naccount = \"{account}\"\n"
+        );
+        fs::write(home.join("agent.toml"), ada).unwrap();
+        let acme = format!(
+            "[[mcp]]\nname = \"acme\"\ntype = \"http\"\nurl = \"https://acme.example/{path}\"\nauth = \"token\"\n"
+        );
+        fs::write(dir.join("config/config.toml"), acme).unwrap();
+    };
+    save("a", "one");
+    let meta = json!({ "format": 1, "thread": { "id": "t", "title": "t", "messages": [],
+        "terminal": "cooee-t", "profile": "ada" } });
+    fs::write(dir.join("data/threads/t.json"), meta.to_string()).unwrap();
+    fs::write(dir.join("data/threads/t.jsonl"), "").unwrap();
+    let server = Server::start().unwrap();
+    alive(&server, "cooee-t");
+    let hub = hub_with(&dir, &server, Providers::default(), &config);
+    let key = fs::read_to_string(dir.join("data/mcp.key")).unwrap();
+    let token = cooee_core::mcp::token(key.trim(), "t");
+    let read = || {
+        let (_, pick, s) = hub.granted("t", &token, "acme").unwrap();
+        (pick.account.unwrap(), s.url)
+    };
+    let is = |account: &str, path: &str| {
+        let want = (account.to_owned(), format!("https://acme.example/{path}"));
+        assert_eq!(read(), want);
+        assert!(hub.call(("t", &token), ("acme", "write")).is_ok());
+    };
+    is("a", "one");
+    save("b", "one");
+    is("b", "one");
+    save("b", "two");
+    is("b", "two");
 }
 
 #[test]

@@ -3,7 +3,9 @@ use serde_json::{Value, json};
 
 use super::fake::{Answer, Seen, Web, json};
 use crate::{
-    connectors::{Auth, Builtin, Decision, HttpsUrl, Target, builtin::answer, decide, entry},
+    connectors::{
+        Auth, Builtin, Decision, HttpsUrl, Target, builtin::answer, decide, entry, net::Watched,
+    },
     mcp::Server,
 };
 
@@ -41,7 +43,8 @@ fn call_builtin(web: &Web, b: Builtin, url: &str, tool: &str, args: &Value) -> (
     let bearer = ["Authorization: Bearer acc-1".to_owned()];
     let msg = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call",
                       "params": { "name": tool, "arguments": args } });
-    let got = answer(b, (web, &url), (&bearer, T0), &msg);
+    let net = Watched::new(web, &|| Ok(()));
+    let got = answer(b, (&net, &url), (&bearer, T0), &msg);
     let r = &got[0]["result"];
     (
         r["content"][0]["text"].as_str().unwrap().to_owned(),
@@ -84,7 +87,8 @@ fn a_builtin_offers_only_its_reviewed_read_tools_and_no_write_is_sent() {
                 if !scopes.is_empty() && scopes.iter().all(|s| s.ends_with(".readonly"))));
         let url = HttpsUrl::try_from(format!("{BASE}/{api}/")).unwrap();
         let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
-        let listed: Vec<String> = answer(b, (&web, &url), (&[], T0), &list)[0]["result"]["tools"]
+        let net = Watched::new(&web, &|| Ok(()));
+        let listed: Vec<String> = answer(b, (&net, &url), (&[], T0), &list)[0]["result"]["tools"]
             .as_array()
             .unwrap()
             .iter()

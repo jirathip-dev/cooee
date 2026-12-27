@@ -210,11 +210,26 @@ The bird and waveform pipelines for one target format.
 Output is premultiplied alpha on a transparent clear, in display-encoded (non-sRGB) values, so pick a
 `*Unorm` format such as `Bgra8Unorm` (the reference) or `Rgba8Unorm`.
 
+## [`crates/cooee-connectors/src/connectors/credential.rs`](../crates/cooee-connectors/src/connectors/credential.rs)
+
+**`signout`**
+
+Waits for a token refresh under way, then removes and revokes the newest token. A refresh, a sign-in's save and a
+sign-out take one lock, and a refresh saves its token only while the account still exists, so none undoes another.
+
+A keychain item names the sign-in it came from (`sign_in`), the same as its account's in `connectors.json`. A token is sent,
+refreshed or revoked only for that sign-in. While a new sign-in is saved the two differ: a call waits for the save, then says
+the account changed. When the account can't be saved, the token before it is put back; a token left with another sign-in's
+account needs a new sign-in. An item and an account from before this field name none, and match.
+
 ## [`crates/cooee-connectors/src/connectors/net.rs`](../crates/cooee-connectors/src/connectors/net.rs)
 
 - `Net::fetch` — `method` on `url` with `headers` (`Name: value`) and `body`: the whole answer.
 
 - `Net::stream` — As `Net::fetch`, the answer streamed.
+
+- `Stream::stop` — Ends the stream from any thread, also while its reader waits for a line: the lines end and the
+  connection is closed. Calling it again does nothing.
 
 ## [`crates/cooee-connectors/src/connectors/rpc.rs`](../crates/cooee-connectors/src/connectors/rpc.rs)
 
@@ -222,7 +237,36 @@ Output is premultiplied alpha on a transparent clear, in display-encoded (non-sR
 
 Forwards thread `c`'s message `msg` to its remote server (or answers it as a built-in): a `tools/call` is
 checked and, for a write, asked about first (a batch is refused, so none slips past). A `tools/list` keeps
-only the pick's tools, never a never. A session no call used for half an hour is let go.
+only the pick's tools, never a never. A session no call used for half an hour is let go; the client's `initialize` is kept,
+so the next message greets a new session first.
+
+One sign-in is read when the call starts and holds for all of it, also while a card waits: a call never moves on to another
+sign-in, even one of the same account name. A server that needs a sign-in is sent nothing unless the account is still in
+`connectors.json`, whatever token the keychain holds. The owner's Allow counts only for the server entry, account, sign-in,
+tool and arguments its card was raised for (`Permit`).
+
+Right before every request, of the first try and of a retry, a `tools/call` is checked again, the grant is read again
+(`Call::granted`), and the sign-in and the token's expiry are looked at. When the persona's pick now names another
+account, the server's entry changed, the account was signed out or in again, the grant ended or the token expired, nothing
+more is sent and the call says so.
+
+When the server answers 401 to an OAuth token, the token is refreshed once and the message is sent once more, with no
+second card. A second 401 is the answer. Calls refused with the same token share one refresh, however short the new
+token's life, while it is valid. A pasted token has nothing to refresh, so its 401 is the answer.
+
+A session belongs to one URL, transport, set of header references, account and sign-in: when one of them changes, the next
+message opens a new session. A new session is also opened when an HTTP server answers 404 to a request that carried a
+session's id, when a request failed, and when an SSE server answered 401. A 404 to a request with no session id is the
+answer, and the message isn't sent again. A new session is greeted first with the client's own `initialize` and
+`notifications/initialized`; a message that is itself part of the greeting is sent once. The server takes `initialize` only
+with a result for that request's own id. Unless it takes each step, the message isn't sent, and the next one greets again:
+so too when the client sent the step itself. A session let go closes its SSE stream as soon as no call waits for an answer
+on it.
+
+A `tools/list` answer keeps the tools of the grant as it is when the answer arrives.
+
+`now` is a `Clock`, read at each step and not once for the call: a card or another call's refresh can take minutes, and a
+token must still be valid when it is sent.
 
 ## [`crates/cooee-connectors/src/mcp/grant.rs`](../crates/cooee-connectors/src/mcp/grant.rs)
 

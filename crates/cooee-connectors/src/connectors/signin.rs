@@ -145,7 +145,11 @@ impl Connectors {
         (issuer, client, scopes): (&str, &str, Vec<String>),
         now: u64,
     ) -> Result<(), String> {
-        tokens::keep(self.vault, &self.data, &tokens::item(connector, account), c).map_err(text)?;
+        let sign_in = random(16)?;
+        let _one = lock(&self.refreshing);
+        let item = tokens::item(connector, account);
+        let before = (self.vault.get)(&self.data, &item).map_err(text)?;
+        tokens::keep(self.vault, &self.data, (&item, &sign_in), c).map_err(text)?;
         let row = Account {
             connector: connector.to_owned(),
             name: account.to_owned(),
@@ -154,11 +158,22 @@ impl Connectors {
             client: client.to_owned(),
             scopes,
             since: now,
+            sign_in,
         };
         self.change(|f| {
             f.accounts
                 .retain(|a| (a.connector.as_str(), a.name.as_str()) != (connector, account));
             f.accounts.push(row);
+        })
+        .map_err(|e| {
+            let back = match before {
+                Some(line) => (self.vault.set)(&self.data, &item, &line),
+                None => (self.vault.remove)(&self.data, &item),
+            };
+            match back {
+                Ok(()) => e,
+                Err(b) => format!("{e}; the token before it is lost: {b}"),
+            }
         })
     }
 

@@ -8,6 +8,7 @@ mod list;
 mod net;
 mod oauth;
 mod rpc;
+mod sessions;
 mod signin;
 #[cfg(test)]
 mod tests;
@@ -23,7 +24,7 @@ use std::{
 
 pub use calls::{Allowed, Decision, Permit, Raise, decide, offered, tools};
 pub use entry::*;
-pub use net::{Net, Reply, Stream};
+pub use net::{Net, Reply, Stop, Stream};
 pub use oauth::*;
 pub use rpc::Call;
 
@@ -33,7 +34,8 @@ const IDLE: u64 = 3 * TEN_MINUTES;
 
 pub use crate::secrets::{KEYCHAIN, Vault};
 
-type Held = (Arc<upstream::Session>, u64);
+/// Reads the time, in Unix milliseconds: a call can wait long, so each step asks again.
+pub type Clock<'a> = &'a dyn Fn() -> u64;
 
 /// The connectors' runtime: their accounts (`connectors.json`, never a token), their keychain items, the sign-ins under way, the write calls the owner allowed and the open upstream sessions.
 pub struct Connectors {
@@ -43,7 +45,7 @@ pub struct Connectors {
     file: Mutex<()>,
     flows: Mutex<Vec<signin::Flow>>,
     refreshing: Mutex<()>,
-    sessions: Mutex<HashMap<(String, String), Held>>,
+    sessions: Mutex<HashMap<sessions::Key, sessions::Held>>,
     permits: calls::Permits,
     answer_wait: Duration,
 }

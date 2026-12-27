@@ -53,10 +53,11 @@ fn send(
         persona: &persona,
         pick: &pick,
         server: &server,
+        granted: &|| Ok((pick.clone(), server.clone())),
         check,
         raise: &raise,
     };
-    c.rpc(&call, m, now).unwrap()
+    c.rpc(&call, m, &|| now).unwrap()
 }
 
 #[test]

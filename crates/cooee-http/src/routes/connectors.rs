@@ -292,6 +292,10 @@ fn piped(
     let (persona, pick, s) = hub
         .granted(thread, token, &p.server)
         .map_err(|e| e.to_string())?;
+    let granted = || {
+        let now = hub.granted(thread, token, &p.server);
+        now.map(|(_, pick, s)| (pick, s)).map_err(|e| e.to_string())
+    };
     let check = |tool: &str| {
         hub.call((thread, token), (&p.server, tool))
             .map_err(|e| e.to_string())
@@ -306,10 +310,11 @@ fn piped(
         persona: &persona,
         pick: &pick,
         server: &s,
+        granted: &granted,
         check: &check,
         raise: &raise,
     };
-    c.rpc(&call, &p.message, now())
+    c.rpc(&call, &p.message, &now)
 }
 
 async fn rpc(

@@ -80,16 +80,18 @@ type Cards = Arc<Mutex<Vec<String>>>;
 
 fn call((c, s, pick): (&Connectors, &Server, &Pick), raise: Raise<'_>, m: &Value) -> Vec<Value> {
     let persona = persona();
+    let granted = || Ok((pick.clone(), s.clone()));
     let check = |tool: &str| crate::mcp::allowed(pick, ("web", tool));
     let call = Call {
         thread: "t1",
         persona: &persona,
         pick,
         server: s,
+        granted: &granted,
         check: &check,
         raise,
     };
-    c.rpc(&call, m, now()).unwrap()
+    c.rpc(&call, m, &now).unwrap()
 }
 
 fn text(got: &[Value]) -> String {
@@ -244,6 +246,7 @@ impl Net for Sse {
             status: 200,
             head: Vec::new(),
             lines: Box::new(first.into_iter().chain(rx)),
+            stop: Box::new(|| {}),
         })
     }
 }
@@ -278,12 +281,14 @@ fn an_sse_call_ends_when_its_answer_never_comes_or_the_stream_closed() {
     let never =
         |_: &str, _: (String, String), _: Allowed| -> Result<(), String> { panic!("no card") };
     let persona = persona();
+    let granted = || Ok((pick.clone(), s.clone()));
     let check = |_: &str| Ok(());
     let call = Call {
         thread: "t1",
         persona: &persona,
         pick: &pick,
         server: &s,
+        granted: &granted,
         check: &check,
         raise: &never,
     };
@@ -291,18 +296,14 @@ fn an_sse_call_ends_when_its_answer_never_comes_or_the_stream_closed() {
     *net.quiet.lock().unwrap() = true;
     let wait = std::time::Duration::from_millis(50);
     let c = Connectors::new(&data("sse-quiet"), FILES, net).with_answer_wait(wait);
-    let e = c
-        .rpc(&call, &msg(1, "ping", &json!({})), now())
-        .unwrap_err();
+    let e = c.rpc(&call, &msg(1, "ping", &json!({})), &now).unwrap_err();
     assert_eq!(e, "the sse server sent no answer in 0s");
     let net = sse("/messages?s=1");
     let c = Connectors::new(&data("sse-closed"), FILES, dyn_net(&net)).with_answer_wait(wait * 100);
-    let ok = c.rpc(&call, &msg(2, "ping", &json!({})), now()).unwrap();
+    let ok = c.rpc(&call, &msg(2, "ping", &json!({})), &now).unwrap();
     assert_eq!(ok[0]["result"]["said"], "ping");
     net.tx.lock().unwrap().take();
-    let e = c
-        .rpc(&call, &msg(3, "ping", &json!({})), now())
-        .unwrap_err();
+    let e = c.rpc(&call, &msg(3, "ping", &json!({})), &now).unwrap_err();
     assert_eq!(
         e, "the sse stream closed",
         "a call on a closed stream doesn't wait"
@@ -323,17 +324,17 @@ fn an_sse_server_answers_on_its_stream_and_only_on_its_own_origin() {
         sse("https://evil.example/messages"),
     );
     let persona = persona();
+    let granted = || Ok((pick.clone(), s.clone()));
     let check = |_: &str| Ok(());
     let call = Call {
         thread: "t1",
         persona: &persona,
         pick: &pick,
         server: &s,
+        granted: &granted,
         check: &check,
         raise: &never,
     };
-    let e = c
-        .rpc(&call, &msg(1, "ping", &json!({})), now())
-        .unwrap_err();
+    let e = c.rpc(&call, &msg(1, "ping", &json!({})), &now).unwrap_err();
     assert!(e.contains("isn't on http://127.0.0.1:9"), "{e}");
 }

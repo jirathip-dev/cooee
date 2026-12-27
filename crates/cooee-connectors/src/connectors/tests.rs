@@ -1,5 +1,6 @@
 mod builtin;
 mod fake;
+mod refresh;
 mod rpc;
 mod signin;
 mod upstream;

@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::json;
 
-use super::fake::{Answer, FILES, Seen, Web, item, json, pairs};
+use super::fake::{Answer, FILES, Seen, Web, bearer, item, json, pairs};
 use crate::{
     connectors::Connectors,
     mcp::{AuthKind, Server},
@@ -161,25 +161,22 @@ fn signs_in_with_pkce_refreshes_before_expiry_and_signs_out_with_a_revoke() {
 }
 
 fn refreshes_only_near_expiry(c: &Connectors, s: &Server, fake: &Mutex<Fake>) {
-    let bearer = |n: &str| ("Authorization".to_owned(), format!("Bearer acc-{n}"));
-    assert_eq!(c.credential(s, "main", T0 + HOUR / 2).unwrap(), bearer("1"));
+    let token = |n: &str| ("Authorization".to_owned(), format!("Bearer acc-{n}"));
+    assert_eq!(bearer(c, s, &|| T0 + HOUR / 2).unwrap(), token("1"));
     assert_eq!(
         fake.lock().unwrap().tokens.len(),
         1,
         "no refresh while fresh"
     );
-    assert_eq!(
-        c.credential(s, "main", T0 + HOUR - 30_000).unwrap(),
-        bearer("2")
-    );
+    assert_eq!(bearer(c, s, &|| T0 + HOUR - 30_000).unwrap(), token("2"));
     let last = fake.lock().unwrap().tokens.last().cloned().unwrap();
     assert_eq!(
         (last["grant_type"].as_str(), last["refresh_token"].as_str()),
         ("refresh_token", "ref-1")
     );
     assert_eq!(
-        c.credential(s, "main", T0 + HOUR).unwrap(),
-        bearer("2"),
+        bearer(c, s, &|| T0 + HOUR).unwrap(),
+        token("2"),
         "the new token holds"
     );
 }
@@ -194,11 +191,7 @@ fn signs_out_with_a_revoke(data: &Path, c: &Connectors, s: &Server, fake: &Mutex
             .unwrap()
             .contains("acme")
     );
-    assert!(
-        c.credential(s, "main", T0)
-            .unwrap_err()
-            .contains("needs sign-in")
-    );
+    assert!(bearer(c, s, &|| T0).unwrap_err().contains("needs sign-in"));
     assert!(
         c.signout("acme", "main")
             .unwrap()
@@ -250,7 +243,7 @@ fn a_stale_unknown_or_unchecked_sign_in_is_refused_and_a_refused_refresh_needs_s
     c.callback(&state, Ok("code-4"), T0).unwrap();
     fake.lock().unwrap().refresh_refused = true;
     assert!(
-        c.credential(&s, "main", T0 + HOUR)
+        bearer(&c, &s, &|| T0 + HOUR)
             .unwrap_err()
             .contains("needs sign-in")
     );
@@ -275,7 +268,7 @@ fn a_token_is_pasted_once_and_sent_in_its_header() {
         "a flow is used once"
     );
     assert_eq!(
-        c.credential(&s, "main", T0).unwrap(),
+        bearer(&c, &s, &|| T0).unwrap(),
         ("Authorization".to_owned(), "Bearer tok-1".to_owned())
     );
     assert!(
@@ -322,7 +315,7 @@ fn a_refresh_the_server_is_too_busy_for_keeps_the_account_signed_in() {
             .clone()
     };
     fake.lock().unwrap().refresh_down = true;
-    let busy = c.credential(&s, "main", T0 + HOUR).unwrap_err();
+    let busy = bearer(&c, &s, &|| T0 + HOUR).unwrap_err();
     assert!(
         busy.contains("(503)") && !busy.contains("needs sign-in"),
         "{busy}"
@@ -330,13 +323,10 @@ fn a_refresh_the_server_is_too_busy_for_keeps_the_account_signed_in() {
     assert_eq!(state_of(&c), "signed_in");
     fake.lock().unwrap().refresh_down = false;
     fake.lock().unwrap().refresh_refused = true;
-    c.credential(&s, "main", T0 + HOUR).unwrap_err();
+    bearer(&c, &s, &|| T0 + HOUR).unwrap_err();
     assert_eq!(state_of(&c), "needs_sign_in");
     fake.lock().unwrap().refresh_refused = false;
-    assert_eq!(
-        c.credential(&s, "main", T0 + HOUR).unwrap().1,
-        "Bearer acc-2"
-    );
+    assert_eq!(bearer(&c, &s, &|| T0 + HOUR).unwrap().1, "Bearer acc-2");
     assert_eq!(
         state_of(&c),
         "signed_in",

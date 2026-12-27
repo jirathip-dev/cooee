@@ -2,6 +2,7 @@ use std::{
     io::{Read, Write},
     net::TcpListener,
     thread,
+    time::Duration,
 };
 
 use super::*;
@@ -87,4 +88,28 @@ fn a_binary_body_arrives_whole() {
     let r = fetch("POST", &url, &[], Some(&body)).unwrap();
     assert_eq!((r.status, r.body.as_str()), (201, "ok"));
     assert!(seen.join().unwrap().ends_with(&body));
+}
+
+#[test]
+fn a_stopped_stream_ends_its_lines_and_its_connection_while_the_server_keeps_it_open() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/sse", l.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut got = [0; 8192];
+        assert!(s.read(&mut got).unwrap() > 0);
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nfirst\n")
+            .unwrap();
+        s.read(&mut got).map_err(|e| e.kind())
+    });
+    let Stream {
+        mut lines, stop, ..
+    } = stream("GET", &url, &[], None).unwrap();
+    assert_eq!(lines.next().as_deref(), Some("first"));
+    let reader = thread::spawn(move || lines.next());
+    stop();
+    assert_eq!(reader.join().unwrap(), None);
+    assert_eq!(server.join().unwrap(), Ok(0), "curl hung up");
+    stop();
 }

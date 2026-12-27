@@ -34,6 +34,8 @@ pub(super) struct Account {
     pub(super) client: String,
     pub(super) scopes: Vec<String>,
     pub(super) since: u64,
+    #[serde(default)]
+    pub(super) sign_in: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
