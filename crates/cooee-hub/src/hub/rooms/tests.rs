@@ -179,7 +179,9 @@ fn a_room_says_who_is_replying_and_what_it_does() {
         text: "[pass]".into(),
         stop_reason: "end_turn".into(),
     };
-    hub.replied("room", "ada", pass).unwrap();
+    let ada = hub.thread("s1").unwrap().0;
+    let pass = rooms::Word::Reply(Box::new(pass));
+    hub.told(&ada, rooms::Whose::Unknown, pass).unwrap();
     assert_eq!(taking(), RoomTurn::new("bo".into(), Reason::Round));
     hub.cancel("room").unwrap();
     let slice = hub.slice("room", None, 50, 0).unwrap();
@@ -260,6 +262,7 @@ fn only_a_stop_cancels_a_members_session_as_it_starts() {
     )
     .unwrap();
     let hub = self::hub(&dir);
+    lock(&hub.live("room").unwrap()).giving = Some(Giving::default());
     hub.cancel("room").unwrap();
     let cancelled = hub.started("room", ("ada", 0), Ok("s1".to_owned()));
     assert!(matches!(cancelled, Err(HubError::Shed(_))), "{cancelled:?}");

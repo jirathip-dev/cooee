@@ -1,8 +1,9 @@
 use std::{fs, path::Path};
 
-use cooee_core::shed_proto::{ErrorCode, EventKind, Method, RpcError};
+use cooee_core::shed_proto::{ErrorCode, EventKind, Method, RpcError, RunParams};
 use cooee_core::{Body, Change, Chat};
 use serde_json::{Value, json};
+use shed_client::fake::World;
 
 use super::super::super::tests::{event, followed, hub, hub_on, scratch, state};
 use super::super::super::*;
@@ -185,7 +186,8 @@ fn a_group_bots_ask_opens_the_group_and_is_answered_on_its_own_card() {
     let change = Change::Item(card);
     let who = || "Ada".to_owned();
     let note = crate::push::note(&meta, &Chat::default(), &change, "working", who, 0);
-    let note = hub.routed(&meta, note.unwrap()).unwrap();
+    let note = hub.routed(&meta, rooms::Whose::Unknown, note.unwrap());
+    let note = note.unwrap();
     let asks = note.ask.as_ref().unwrap();
     assert_eq!((note.thread(), note.item), (Some("room"), 3));
     assert_eq!((asks.session.as_str(), asks.item), ("s1", 2));
@@ -254,6 +256,27 @@ fn a_group_message_is_given_again_only_when_the_bot_never_took_it() {
     assert_eq!((ada().heard, ada().session.as_str()), (0, ""));
 }
 
+fn starts(hub: &Hub, server: &shed_client::fake::Server) {
+    hub.set_starter(Box::new(|_, p| {
+        let recipe = Recipe {
+            profile: p.to_owned(),
+            ..Recipe::default()
+        };
+        Ok(("x".to_owned(), std::path::PathBuf::new(), recipe))
+    }));
+    server.handle(Method::Run, runs);
+}
+
+fn runs(w: &mut World, p: Value) -> Result<Value, RpcError> {
+    let run: RunParams = serde_json::from_value(p).unwrap();
+    let name = run.name.clone().unwrap();
+    w.run(run)?;
+    let session = json!({ "id": "s" });
+    w.terminal(&name)?.session = serde_json::from_value(session).unwrap();
+    w.write(&name, "shed: ACP session ready (s)");
+    Ok(json!(w.terminal(&name)?))
+}
+
 fn first_turn(name: &str, took: bool) {
     let dir = scratch(&format!("room-first-{name}"));
     let you = json!({ "id": 1, "at": 1, "speaker": "owner", "kind": "you", "text": "book the red hotel", "random_id": "r" });
@@ -262,22 +285,7 @@ fn first_turn(name: &str, took: bool) {
     stored(&dir, "room", &room, &[you]);
     let server = shed_client::fake::Server::start().unwrap();
     let hub = hub_on(&dir, &server);
-    hub.set_starter(Box::new(|_, p| {
-        let recipe = Recipe {
-            profile: p.to_owned(),
-            ..Recipe::default()
-        };
-        Ok(("x".to_owned(), std::path::PathBuf::new(), recipe))
-    }));
-    server.handle(Method::Run, |w, p| {
-        let run: cooee_core::shed_proto::RunParams = serde_json::from_value(p).unwrap();
-        let name = run.name.clone().unwrap();
-        w.run(run)?;
-        let session = json!({ "id": "s" });
-        w.terminal(&name)?.session = serde_json::from_value(session).unwrap();
-        w.write(&name, "shed: ACP session ready (s)");
-        Ok(json!(w.terminal(&name)?))
-    });
+    starts(&hub, &server);
     server.fail(Method::Send, RpcError::new(ErrorCode::Internal, "stuck"));
     hub.take_turn("room").unwrap();
     let ada = || hub.thread("room").unwrap().0.members[0].clone();
@@ -308,3 +316,5 @@ fn a_bots_first_group_message_is_given_again_only_when_it_never_took_it() {
     first_turn("took", true);
     first_turn("lost", false);
 }
+
+mod stopped;

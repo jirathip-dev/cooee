@@ -3,9 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use cooee_core::{
-    Body, Chat, Item, Providers, Store, StoreError, Thread, agents::AUTO, api::RoomAsk,
-};
+use cooee_core::{Body, Chat, Item, Providers, Store, StoreError, Thread, agents::AUTO};
 
 use super::{glance::summary, live::Live, lock};
 
@@ -26,25 +24,22 @@ pub(super) fn stored(
                 continue;
             }
         };
-        asks.extend(open);
+        let whose = live.turns.running();
+        asks.extend(open.into_iter().map(|i| (live.meta.clone(), whose, i)));
         let terminal = live.meta.terminal.clone();
         let live = Arc::new(Mutex::new(live));
         terminals.insert(terminal, Arc::clone(&live));
         threads.insert(id, live);
     }
-    for (room, ask) in asks {
-        if let Some(room) = threads.get(&room) {
-            lock(room).ask_again(ask);
+    for (member, whose, item) in asks {
+        if let Some(room) = threads.get(&member.room) {
+            lock(room).ask_again(&member, whose, item);
         }
     }
     Ok((threads, terminals))
 }
 
-fn read(
-    store: &Store,
-    providers: &Providers,
-    id: &str,
-) -> Result<(Live, Vec<(String, RoomAsk)>), StoreError> {
+fn read(store: &Store, providers: &Providers, id: &str) -> Result<(Live, Vec<Item>), StoreError> {
     let mut meta = store.load(id)?;
     if let Some(first) = &meta.first {
         let same = |i: &Item| matches!(&i.body, Body::You { random_id, .. } if *random_id == first.message.random_id);
@@ -65,20 +60,12 @@ fn read(
     Ok((live, asks))
 }
 
-fn open_asks(meta: &Thread, items: &[Item]) -> Vec<(String, RoomAsk)> {
+fn open_asks(meta: &Thread, items: &[Item]) -> Vec<Item> {
     if meta.room.is_empty() || meta.closed {
         return Vec::new();
     }
     let asked = items.iter().rfind(|i| matches!(i.body, Body::You { .. }));
     let asked = asked.map_or(0, |i| i.id);
     let open = items.iter().filter(|i| i.id > asked && i.waits());
-    open.map(|item| {
-        let ask = RoomAsk {
-            member: meta.profile.clone(),
-            session: meta.id.clone(),
-            item: item.clone(),
-        };
-        (meta.room.clone(), ask)
-    })
-    .collect()
+    open.cloned().collect()
 }

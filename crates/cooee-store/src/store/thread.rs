@@ -113,6 +113,9 @@ pub struct Thread {
     /// Its pushes stay off until this time, in Unix milliseconds (#878; 0: not muted).
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub muted: u64,
+    /// A member's session: what its agent was given and has not answered yet (#142).
+    #[serde(default, skip_serializing_if = "Unanswered::is_empty")]
+    pub unanswered: Unanswered,
 }
 
 impl Thread {
@@ -131,6 +134,36 @@ impl Thread {
             && self.asked_by.is_empty()
             && !self.setup
     }
+}
+
+/// The messages a room member's agent has not answered yet, as of one shed event.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unanswered {
+    /// The newest shed event they count.
+    pub seq: u64,
+    /// The messages, in the order they were given.
+    pub given: Vec<Given>,
+}
+
+impl Unanswered {
+    const fn is_empty(&self) -> bool {
+        self.given.is_empty()
+    }
+}
+
+/// One message a room member's agent was given.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Given {
+    /// Its send's id (empty: a message seen only as it began).
+    pub random_id: String,
+    /// The whole prompt.
+    pub prompt: String,
+    /// shed confirmed the send.
+    pub sure: bool,
+    /// Its turn has begun.
+    pub begun: bool,
 }
 
 /// A new chat's first message while its agent starts.

@@ -11,10 +11,14 @@ use super::{Hub, HubError, Recipe, live::Live, lock, now};
 use crate::push::Note;
 
 mod asks;
+mod giving;
 mod round;
 mod turn;
+mod turns;
 
 pub(super) use asks::OpenAsks;
+pub(super) use giving::{Giving, Sure, Word};
+pub(super) use turns::{Ends, Turns, Whose};
 
 fn stop(reason: &str) -> StreamEvent {
     StreamEvent::RoomStop(RoomStop {
@@ -95,13 +99,13 @@ pub(super) struct State {
 }
 
 impl Hub {
-    pub(super) fn routed(&self, meta: &Thread, note: Note) -> Option<Note> {
+    pub(super) fn routed(&self, meta: &Thread, whose: Whose, note: Note) -> Option<Note> {
         let room = Some(&meta.room).filter(|r| !r.is_empty());
         let Some(room) = room.and_then(|r| self.live(r).ok()) else {
             return Some(note);
         };
         let room = lock(&room);
-        if room.meta.muted_at(now()) {
+        if room.meta.muted_at(now()) || !room.taken_by(meta, whose) {
             return None;
         }
         let last = room.chat.items.last().map_or(0, |i| i.id);
@@ -127,7 +131,8 @@ impl Hub {
             .meta
             .round
             .first()
-            .is_some_and(|t| t.member == meta.profile);
+            .is_some_and(|t| t.member == meta.profile)
+            && !l.replaced(meta);
         if mine && l.doing != doing {
             doing.clone_into(&mut l.doing);
             if let Some(turn) = l.taking() {
@@ -200,6 +205,7 @@ impl Hub {
             }
             (Some(at), true) => {
                 gone = l.meta.members.remove(at).session;
+                l.leave_giving(persona);
                 l.meta.round.retain(|t| t.member != persona);
                 l.asks.open.retain(|a| a.member != persona);
                 l.go_on_once_answered(now());

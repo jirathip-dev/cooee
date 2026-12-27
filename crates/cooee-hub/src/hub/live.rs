@@ -42,7 +42,10 @@ pub(super) struct Live {
     pub(super) stuck: bool,
     pub(super) reach: Reach,
     pub(super) sent: Option<Instant>,
-    pub(super) stopped_starting: bool,
+    pub(super) waiting: bool,
+    pub(super) giving: Option<rooms::Giving>,
+    pub(super) sure: rooms::Sure,
+    pub(super) turns: rooms::Turns,
     pub(super) asks: rooms::OpenAsks,
     pub(super) used: u64,
     pub(super) unloaded: Option<Glance>,
@@ -57,7 +60,7 @@ pub(super) struct After {
     pub(super) next: Result<Option<Queued>, HubError>,
     pub(super) reply: Option<Body>,
     pub(super) failure: Option<String>,
-    pub(super) seat: (String, String),
+    pub(super) member: Option<(Thread, rooms::Whose)>,
     pub(super) asked: String,
 }
 
@@ -66,6 +69,7 @@ impl Live {
         Self {
             applied: chat.seq(),
             was: chat.turn.state.clone(),
+            turns: rooms::Turns::kept(&meta),
             meta,
             chat,
             ring: VecDeque::new(),
@@ -79,7 +83,9 @@ impl Live {
             stuck: false,
             reach: Reach::default(),
             sent: None,
-            stopped_starting: false,
+            waiting: false,
+            giving: None,
+            sure: rooms::Sure::default(),
             asks: rooms::OpenAsks::default(),
             used: now(),
             unloaded: None,
@@ -154,7 +160,7 @@ impl Live {
             || !turn.text.is_empty()
             || self.pending().is_some()
             || self.sent.is_some()
-            || self.stopped_starting
+            || self.giving.is_some()
             || !self.sending.is_empty()
             || self.unproven()
             || !self.held.is_empty()
@@ -225,7 +231,7 @@ impl Live {
             if let Some(c) = self.chat.items.iter_mut().find(|c| c.id == card.id) {
                 c.speaker.clone_from(&card.speaker);
             }
-            hub.room_ask(&self.meta, card.clone());
+            hub.room_ask(&self.meta, self.turns.running(), card.clone());
         }
         if closed(&card.body) {
             hub.settled(&self.meta, card.id);
@@ -251,7 +257,7 @@ impl Live {
                 }
             } else if let who = (|| hub.who(&self.meta))
                 && let Some(n) = note(&self.meta, &self.chat, &change, &self.was, who, now())
-                && let Some(n) = hub.routed(&self.meta, n)
+                && let Some(n) = hub.routed(&self.meta, self.turns.running(), n)
             {
                 hub.tell(&self.meta.profile, &n, watched);
             }

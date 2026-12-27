@@ -1,10 +1,12 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use cooee_core::{Body, Queued};
+use cooee_core::{Body, Queued, Thread};
 
 use crate::hub::{Hub, HubError, live::Live, lock, now, start::opening};
 
 pub(in crate::hub) const PROOF_WAIT: u64 = 5_000;
+
+const SETTLE: Duration = Duration::from_millis(20);
 
 const KEPT_FOR: u64 = 60 * 60_000;
 
@@ -37,6 +39,11 @@ impl Live {
         open.any(|u| u.q.random_id == random_id)
     }
 
+    pub(in crate::hub) fn unproven_after(&self, turn: Option<u64>) -> bool {
+        let mut open = self.proof.unsure.iter().filter(|u| !u.told);
+        open.any(|u| turn_of(self, &u.q.random_id) > turn)
+    }
+
     pub(in crate::hub) fn unanswered(&self) -> bool {
         self.proof.given.as_ref() == Some(&self.meta.terminal)
     }
@@ -51,6 +58,7 @@ impl Hub {
     pub(in crate::hub) fn taken(&self, l: &mut Live, prompt: &str) {
         l.proof.untaken = false;
         let prompt = prompt.trim();
+        let began = l.turn_began(self, prompt);
         if let Some(at) = l.proof.accepted.iter().position(|p| p == prompt) {
             l.proof.accepted.remove(at);
             return;
@@ -58,7 +66,9 @@ impl Hub {
         if l.ambiguous(prompt) {
             return;
         }
-        let Some(at) = l.proof.unsure.iter().position(|u| u.prompt == prompt) else {
+        let taken =
+            |u: &Unsure| u.prompt == prompt && began.as_ref().is_none_or(|id| *id == u.q.random_id);
+        let Some(at) = l.proof.unsure.iter().position(taken) else {
             return self.first_taken(l, prompt);
         };
         let u = l.proof.unsure.remove(at);
@@ -92,8 +102,7 @@ impl Hub {
                 }
             }
             let idle = l.proof.untaken && l.pending().is_none();
-            let (member, given) = (l.meta.clone(), given(&l));
-            let overtaken = tried.is_some_and(|t| given > Some(t));
+            let member = l.meta.clone();
             if let Err(e) = l.unopened(self) {
                 cooee_core::note!("cooee: {e}");
             }
@@ -102,8 +111,7 @@ impl Hub {
                 self.idle_again(&member.terminal);
             }
             if !member.room.is_empty()
-                && !overtaken
-                && let Err(e) = self.unheard(&member, given)
+                && let Err(e) = self.unheard(&member, tried)
             {
                 cooee_core::note!("cooee: {e}");
             }
@@ -112,6 +120,24 @@ impl Hub {
 }
 
 impl Hub {
+    pub(in crate::hub) fn missed(&self, session: &str, before: u64) -> Option<u64> {
+        let live = self.live(session).ok()?;
+        loop {
+            let l = lock(&live);
+            let at = now();
+            let open = |u: &Unsure| !u.told && !u.due(at);
+            let over = l.chat.turn.state == "ended" || !l.proof.unsure.iter().any(open);
+            if over {
+                let given = given(&l);
+                let mut tried = l.proof.unsure.iter();
+                let missed = tried.any(|u| turn_of(&l, &u.q.random_id) > given);
+                return missed.then(|| given.unwrap_or(before));
+            }
+            drop(l);
+            cooee_core::clock::sleep(SETTLE);
+        }
+    }
+
     fn first_taken(&self, l: &mut Live, prompt: &str) {
         let Some(q) = l.pending().filter(|_| l.tried(prompt)).cloned() else {
             return;
@@ -149,7 +175,7 @@ impl Unsure {
     }
 }
 
-fn given(member: &Live) -> Option<u64> {
+pub(in crate::hub) fn given(member: &Live) -> Option<u64> {
     let turns = member.chat.items.iter().filter_map(|i| match &i.body {
         Body::You { random_id, .. } => turn_of(member, random_id),
         _ => None,
@@ -157,8 +183,12 @@ fn given(member: &Live) -> Option<u64> {
     turns.max()
 }
 
-fn turn_of(member: &Live, random_id: &str) -> Option<u64> {
-    let mine = format!("{}-{}-", member.meta.room, member.meta.profile);
+pub(in crate::hub) fn turn_of(member: &Live, random_id: &str) -> Option<u64> {
+    turn_in(&member.meta, random_id)
+}
+
+pub(in crate::hub) fn turn_in(member: &Thread, random_id: &str) -> Option<u64> {
+    let mine = format!("{}-{}-", member.room, member.profile);
     random_id.strip_prefix(&mine)?.parse().ok()
 }
 

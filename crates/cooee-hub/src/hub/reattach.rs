@@ -12,6 +12,7 @@ use super::{
     fresh::{Leaves, Refresh, Told},
     live::Live,
     lock, now,
+    rooms::{Whose, Word},
 };
 
 const WAITS: &str = "The bots' computer is off or still starting. This goes on if the bot is still running when it is back. Turn it on with `cooee computer up` on the Mac, or press Stop.";
@@ -241,6 +242,7 @@ impl Hub {
         let off = (l.off() && !off).then(|| WAITS.to_owned());
         let done = l.publish(self, changes).map_err(HubError::from);
         let why = l.failure(&was).or(off);
+        let whose = l.whose_failure(self);
         let meta = l.meta.clone();
         let ended = l.chat.turn.state == "ended";
         let told = told.filter(|_| since.is_some());
@@ -248,7 +250,7 @@ impl Hub {
         let unsaid = self.summing_again(&mut l, told, look.asked);
         let done = done.and(l.publish(self, unsaid).map_err(HubError::from));
         drop(l);
-        let lost = self.over(&meta, ended, why);
+        let lost = self.over(&meta, ended, why.map(|why| (whose, why)));
         if let Err(e) = done.and(lost) {
             cooee_core::note!("cooee: {e}");
         }
@@ -274,18 +276,26 @@ impl Hub {
         let changes = l.chat.ended(now(), 0, text);
         l.publish(self, changes)?;
         let (meta, why) = (l.meta.clone(), l.failure(&was));
+        let whose = l.whose_failure(self);
         drop(l);
         self.discard(terminal);
-        self.over(&meta, true, why)?;
+        self.over(&meta, true, why.map(|why| (whose, why)))?;
         Ok(true)
     }
 
-    fn over(&self, meta: &Thread, ended: bool, why: Option<String>) -> Result<(), HubError> {
+    fn over(
+        &self,
+        meta: &Thread,
+        ended: bool,
+        why: Option<(Whose, String)>,
+    ) -> Result<(), HubError> {
         if ended {
             self.unask(meta);
         }
         match why {
-            Some(why) if !meta.room.is_empty() => self.failed(&meta.room, &meta.profile, &why),
+            Some((whose, why)) if !meta.room.is_empty() => {
+                self.told(meta, whose, Word::Failed(why))
+            }
             _ => Ok(()),
         }
     }

@@ -140,6 +140,7 @@ impl Hub {
     ) -> Result<String, HubError> {
         self.shed.hello()?;
         let (id, fresh) = self.admit(agent, folder, text, random_id, recipe)?;
+        self.pending_seat(&recipe.room, &recipe.profile, &id);
         if self.holds_first(&id, random_id) {
             return Ok(id);
         }
@@ -154,9 +155,16 @@ impl Hub {
             files,
             ..Queued::default()
         };
-        match self.connect(&id, (fresh, false), first, recipe) {
-            Err(HubError::Unsure(_)) if !recipe.room.is_empty() => Ok(id),
-            done => done.map(|()| id),
+        let done = self.connect(&id, (fresh, false), first, recipe);
+        if recipe.room.is_empty() {
+            return done.map(|()| id);
+        }
+        match self.accepted(&id, random_id, done) {
+            Ok(()) => Ok(id),
+            Err(e) => {
+                self.leave(&id);
+                Err(e)
+            }
         }
     }
 

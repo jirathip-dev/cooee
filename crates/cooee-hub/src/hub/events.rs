@@ -14,6 +14,7 @@ use cooee_core::{
 use crate::push::Note;
 
 use super::live::{After, Live};
+use super::rooms::{Ends, Word};
 use super::send::PROOF_WAIT;
 use super::{Hub, HubError, Out, STUCK, fresh, lock, now};
 
@@ -154,6 +155,7 @@ impl Hub {
             shed_proto::EventKind::Reply { stop_reason, .. } if stop_reason == "cancelled"
         );
         let told = fresh::Told::of(&event.kind);
+        let ends = Ends::of(&event.kind);
         changes.extend(self.apply_event(live, event));
         if was != "limited" && live.chat.turn.state == "limited" {
             changes.extend(self.capped(live).map(Change::Item));
@@ -162,17 +164,11 @@ impl Hub {
         if let Some(sent) = live.sent.take_if(|_| chunk) {
             cooee_core::perf::first_token(&live.meta.id, &live.meta.agent, sent);
         }
-        let reply = changes.iter().find_map(|c| match c {
-            Change::Item(i) if matches!(&i.body, Body::Agent { stop_reason, .. } if stop_reason != "cancelled") => {
-                Some(i.body.clone())
-            }
-            _ => None,
-        });
+        let reply = changes.iter().find_map(answer);
         if reply.is_some() {
             self.uncapped(live);
             self.unhide(live);
         }
-        let seat = (live.meta.room.clone(), live.meta.profile.clone());
         let asked = if live.meta.asked_by.is_empty() {
             changes.extend(self.summing(live, &was, told));
             String::new()
@@ -186,11 +182,12 @@ impl Hub {
             .publish(self, changes)
             .map_err(HubError::from)
             .map(|()| Self::drain(live, now()));
+        let failure = live.failure(&was);
         Some(After {
             next,
+            member: live.speaks(self, (ends, &was), reply.is_some() || failure.is_some()),
             reply,
-            failure: live.failure(&was),
-            seat,
+            failure,
             asked,
         })
     }
@@ -244,21 +241,20 @@ impl Hub {
             next,
             reply,
             failure,
-            seat,
+            member,
             asked,
         }) = after
         else {
             return;
         };
         let done = next.and_then(|q| self.send_queued(live, q));
-        let done = match reply {
-            Some(body) if !seat.0.is_empty() => done.and(self.replied(&seat.0, &seat.1, body)),
-            None if let Some(why) = failure
-                && !seat.0.is_empty() =>
-            {
-                done.and(self.failed(&seat.0, &seat.1, &why))
+        let word = reply.clone().map(|body| Word::Reply(Box::new(body)));
+        let word = word.or(failure.map(Word::Failed));
+        let done = match (member, word, reply) {
+            (Some((member, whose)), Some(word), _) => done.and(self.told(&member, whose, word)),
+            (None, _, Some(Body::Agent { text, .. })) => {
+                done.and(self.finish_exchange(&asked, text))
             }
-            Some(Body::Agent { text, .. }) => done.and(self.finish_exchange(&asked, text)),
             _ => done,
         };
         if let Err(e) = done {
@@ -288,7 +284,7 @@ impl Hub {
             let said = ("needs", who.as_str(), "no progress for 30 minutes");
             let n = Note::new(&live.meta, said, item);
             if !live.meta.muted_at(now)
-                && let Some(n) = self.routed(&live.meta, n)
+                && let Some(n) = self.routed(&live.meta, live.turns.running(), n)
             {
                 self.tell(&live.meta.profile, &n, false);
             }
@@ -298,6 +294,12 @@ impl Hub {
             }
         }
     }
+}
+
+fn answer(c: &Change) -> Option<Body> {
+    let Change::Item(i) = c else { return None };
+    let said = matches!(&i.body, Body::Agent { stop_reason, .. } if stop_reason != "cancelled");
+    said.then(|| i.body.clone())
 }
 
 fn is_chunk(c: &Change) -> bool {

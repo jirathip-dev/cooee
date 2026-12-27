@@ -7,7 +7,7 @@ use super::{Hub, HubError, live::Live, lock, now, refused};
 mod deliver;
 mod unsure;
 
-pub(super) use unsure::{PROOF_WAIT, Proof};
+pub(super) use unsure::{PROOF_WAIT, Proof, given, turn_in, turn_of};
 
 /// A file sent with a message: its name on the phone and its bytes.
 pub struct Upload {

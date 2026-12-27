@@ -39,6 +39,7 @@ impl Hub {
             let from_idle = l.was_idle();
             l.proof.unsure.retain(|u| u.q.random_id != q.random_id);
             let tried = self.trying(&mut l, &q.random_id, &prompt);
+            l.turn_given(self, &q.random_id, &prompt);
             (
                 l.meta.terminal.clone(),
                 (l.chat.turn.state.clone(), from_idle),
@@ -48,7 +49,8 @@ impl Hub {
             )
         };
         let files = q.files.iter().map(|f| dir.join(f));
-        let give = |()| self.prompt(&terminal, (&was.0, was.1), (&prompt, files), || Ok(()));
+        let still = || self.still_wanted(live, &q.random_id, (&terminal, was.1));
+        let give = |()| self.prompt(&terminal, (&was.0, was.1), (&prompt, files), still);
         let sent = tried.and_then(give);
         let mut l = lock(live);
         self.judged(&mut l, &q.random_id, &sent);
@@ -84,6 +86,7 @@ impl Hub {
         u: Unsure,
     ) -> Result<Item, HubError> {
         let Err(e) = sent else {
+            l.turn_sure(self, &u.q.random_id);
             l.proof.untaken = false;
             if !u.aside {
                 l.proof.given = Some(terminal.to_owned());
@@ -95,6 +98,7 @@ impl Hub {
         };
         if !matches!(e, HubError::Unsure(_)) {
             self.untried(l, &u.q.random_id, &u.prompt);
+            l.turn_refused(self, &u.q.random_id);
             return Err(e);
         }
         let card = card_of(l, &u.q);
@@ -147,13 +151,15 @@ impl Hub {
         if let Some(mark) = sent.skills {
             live.meta.skills = mark;
         }
-        if handed || told {
-            self.save(live)?;
-        }
+        let saved = if handed || told {
+            self.save(live).map_err(HubError::from)
+        } else {
+            Ok(())
+        };
         live.sent = Some(sent.start);
-        self.unlist(live, &q.random_id)?;
+        let saved = saved.and(self.unlist(live, &q.random_id));
         if let Some(card) = card_of(live, &q) {
-            return Ok(card);
+            return saved.map(|()| card);
         }
         let first = live.meta.random_id == q.random_id;
         let body = Body::You {
@@ -178,7 +184,7 @@ impl Hub {
                 live.publish(self, vec![turn])?;
             }
         }
-        Ok(item)
+        saved.map(|()| item)
     }
 
     pub(in crate::hub) fn prompt(

@@ -59,6 +59,7 @@ impl Hub {
         let turn = l.turn();
         l.emit(StreamEvent::State(turn));
         let id = l.meta.id.clone();
+        l.waiting |= idle;
         drop(l);
         if idle {
             self.turns.send(id).map_err(|e| refused(e.to_string()))?;
@@ -66,41 +67,31 @@ impl Hub {
         Ok(item)
     }
 
-    pub(in crate::hub) fn failed(
-        &self,
-        room: &str,
-        persona: &str,
-        why: &str,
-    ) -> Result<(), HubError> {
-        let live = self.live(room)?;
-        let mut l = lock(&live);
-        if l.taking().is_none_or(|t| t.member != persona) {
+    pub(super) fn failed(&self, l: &mut Live, persona: &str, why: &str) -> Result<(), HubError> {
+        if !l.has_turn(persona) {
             return Ok(());
         }
         let names = agents::list(self.config_dir(), &self.data);
         let text = format!("{} couldn’t reply. {why}", display(&names, persona));
         let item = l.chat.push(now(), 0, Body::Note { text });
-        self.room_push(&l, persona, ("fail", why), item.id);
+        self.room_push(l, persona, ("fail", why), item.id);
         l.publish(self, vec![Change::Item(item)])?;
-        drop(l);
-        self.replied(room, persona, None)
+        self.replied(l, persona, None)
     }
 
-    pub(in crate::hub) fn replied(
+    pub(super) fn replied(
         &self,
-        room: &str,
+        l: &mut Live,
         persona: &str,
-        reply: impl Into<Option<Body>>,
+        reply: Option<Body>,
     ) -> Result<(), HubError> {
-        let live = self.live(room)?;
-        let mut l = lock(&live);
-        if l.meta.round.first().is_none_or(|t| t.member != persona) {
+        if !l.has_turn(persona) {
             return Ok(());
         }
         l.meta.round.remove(0);
         let mut changes = Vec::new();
         let mut capped = false;
-        let reply = reply.into().filter(|b| match b {
+        let reply = reply.filter(|b| match b {
             Body::Agent { text, .. } => text.trim() != PASS,
             _ => true,
         });
@@ -125,9 +116,9 @@ impl Hub {
                 let first = text.lines().find(|l| !l.trim().is_empty());
                 let first = first.unwrap_or_default();
                 if addresses_owner(&text) {
-                    self.room_push(&l, persona, ("needs", first), item.id);
+                    self.room_push(l, persona, ("needs", first), item.id);
                 } else if l.meta.round.is_empty() {
-                    self.room_push(&l, persona, ("done", first), item.id);
+                    self.room_push(l, persona, ("done", first), item.id);
                 }
             }
             changes.push(Change::Item(item));
@@ -140,9 +131,9 @@ impl Hub {
         if l.meta.round.is_empty() {
             l.meta.taken = 0;
         }
-        self.save(&l)?;
+        self.save(l)?;
         l.publish(self, changes)?;
-        self.next_turn(&mut l)
+        self.next_turn(l)
     }
 
     pub(super) fn next_turn(&self, l: &mut Live) -> Result<(), HubError> {
@@ -153,6 +144,7 @@ impl Hub {
             l.emit(stop("done"));
             return Ok(());
         }
+        l.waiting = true;
         self.turns
             .send(l.meta.id.clone())
             .map_err(|e| refused(e.to_string()))
@@ -180,9 +172,9 @@ impl Hub {
         l.emit(StreamEvent::State(state));
         let working = l.meta.members.iter().find(|m| m.persona == turn.member);
         let session = working.map_or_else(String::new, |m| m.session.clone());
-        l.stopped_starting = working.is_some() && session.is_empty();
+        let starting = l.stop_giving();
         drop(l);
-        if session.is_empty() {
+        if starting || session.is_empty() {
             Ok(())
         } else {
             self.cancel(&session)
