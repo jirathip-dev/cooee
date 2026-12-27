@@ -138,7 +138,8 @@ impl ChatCard {
             chosen.as_ref().or(tapped.as_ref()),
         );
         let detail = card.detail.clone().unwrap_or_default();
-        let folder = card.folder.as_deref().map(words::short);
+        let folder = card.reach.runs_in.as_ref().or(card.folder.as_ref());
+        let folder = folder.map(|f| words::short(f));
         let paths = card.reach.paths.clone();
         Some(match card.form.as_deref() {
             Some("run-card") => Self::Run {

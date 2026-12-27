@@ -85,7 +85,7 @@ fn the_card_offers_allow_always_allow_and_deny_and_a_tap_maps_to_the_harness() {
         options,
         card,
         ..
-    } = approval(a, asked.clone(), Some(folder), &r)
+    } = approval(a, asked.clone(), &at(folder), &r)
     else {
         panic!("not an approval");
     };
@@ -144,7 +144,7 @@ fn a_command_hiding_another_gets_no_always_allow() {
         let a = Action::plain(&r.call());
         let opts = [option("once", "allow_once"), option("no", "reject_once")];
         let asked = Asked::of("q1".into(), &opts, &a, folder);
-        let Body::Approval { options, .. } = approval(a, asked, Some(folder), &r) else {
+        let Body::Approval { options, .. } = approval(a, asked, &at(folder), &r) else {
             panic!("not an approval");
         };
         let ids: Vec<&str> = options.iter().map(|o| o.id.as_str()).collect();

@@ -33,7 +33,8 @@ impl DeviceKey {
     /// Builds a device key from a 32-byte raw P-256 secret scalar.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        let secret = SecretKey::from_slice(bytes).ok()?;
+        let whole: &[u8; 32] = bytes.try_into().ok()?;
+        let secret = SecretKey::from_slice(whole).ok()?;
         Some(Self {
             signing: SigningKey::from(secret),
         })
@@ -49,11 +50,19 @@ impl DeviceKey {
         Err(io::Error::other("could not generate a P-256 device key"))
     }
 
+    /// The device key kept under secret `name` in `folder`, if one was made; one that isn't a valid key is `InvalidData`, not a missing one.
+    pub fn load(folder: &Path, name: &str) -> io::Result<Option<Self>> {
+        let Some(encoded) = crate::secrets::get(folder, name)? else {
+            return Ok(None);
+        };
+        let key = Self::from_bytes(&b64(&encoded));
+        let damaged = || io::Error::new(io::ErrorKind::InvalidData, "The saved key is damaged.");
+        key.map(Some).ok_or_else(damaged)
+    }
+
     /// Loads the device key kept under secret `name` in `folder`, creating and saving one if absent.
     pub fn load_or_create(folder: &Path, name: &str) -> io::Result<Self> {
-        if let Some(encoded) = crate::secrets::get(folder, name)?
-            && let Some(key) = Self::from_bytes(&b64(&encoded))
-        {
+        if let Some(key) = Self::load(folder, name)? {
             return Ok(key);
         }
         let key = Self::generate()?;
@@ -190,6 +199,40 @@ mod tests {
                 .unwrap(),
             Ok(())
         );
+    }
+
+    #[test]
+    fn a_key_is_loaded_only_once_it_was_made() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-device-load-{}", std::process::id())),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("secrets")).unwrap();
+        assert!(DeviceKey::load(&dir, "key").unwrap().is_none());
+        let kept = B64.encode([9; 32]);
+        crate::write_private(&dir.join("secrets/key"), kept.as_bytes()).unwrap();
+        let mine = DeviceKey::from_bytes(&[9; 32]).unwrap().id();
+        assert_eq!(DeviceKey::load(&dir, "key").unwrap().unwrap().id(), mine);
+        assert_eq!(DeviceKey::load_or_create(&dir, "key").unwrap().id(), mine);
+    }
+
+    #[test]
+    fn a_damaged_key_is_an_error_and_is_never_replaced() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-device-damaged-{}", std::process::id())),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("secrets")).unwrap();
+        let file = dir.join("secrets/key");
+        let (short, zero) = (B64.encode([9; 31]), B64.encode([0; 32]));
+        for damaged in ["not a key!", &short, &zero] {
+            crate::write_private(&file, damaged.as_bytes()).unwrap();
+            let read = DeviceKey::load(&dir, "key").unwrap_err();
+            assert_eq!(read.kind(), io::ErrorKind::InvalidData, "{damaged}");
+            let made = DeviceKey::load_or_create(&dir, "key").unwrap_err();
+            assert_eq!(made.kind(), io::ErrorKind::InvalidData, "{damaged}");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), damaged);
+        }
     }
 
     #[test]

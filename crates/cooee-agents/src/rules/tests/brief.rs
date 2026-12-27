@@ -3,12 +3,19 @@ use serde_json::json;
 use super::*;
 use crate::Body;
 
+pub(in crate::rules) fn at(folder: &Path) -> Place {
+    Place {
+        folder: folder.to_path_buf(),
+        ..Place::default()
+    }
+}
+
 fn brief(call: &serde_json::Value) -> (String, bool) {
     let r = Request::of("tool", Some(call));
     let a = r.real(Action::plain(&r.call()));
     let folder = Path::new("/work");
     let asked = Asked::of("q1".into(), &[], &a, folder);
-    let Body::Approval { card, .. } = approval(a, asked, Some(folder), &r) else {
+    let Body::Approval { card, .. } = approval(a, asked, &at(folder), &r) else {
         panic!("not an approval");
     };
     let brief = card.request.unwrap().brief;
@@ -40,13 +47,13 @@ fn a_brief_says_the_action_its_file_and_its_folder_or_that_it_cant_say_it_all() 
     let make = json!({ "command": "make 'a.rs'", "path": "/work/a.rs" });
     assert_eq!(run(make), all("Run make 'a.rs' in /work"));
     let there = json!({ "command": "make", "cwd": "/elsewhere" });
-    assert_eq!(run(there), part("Run make in /work"));
+    assert_eq!(run(there), all("Run make in /elsewhere"));
+    let there = json!({ "command": "make", "workdir": "../b" });
+    assert_eq!(run(there), part("Run make in /b"));
+    let two = json!({ "command": "make", "cwd": "/work", "workdir": "/b" });
+    assert_eq!(run(two), part("Run make in /work"), "which one?");
     let named = json!({ "command": "ls /elsewhere", "cwd": "/elsewhere" });
-    assert_eq!(
-        run(named),
-        part("Run ls /elsewhere in /work"),
-        "it runs there"
-    );
+    assert_eq!(run(named), all("Run ls /elsewhere in /elsewhere"));
     let wider = json!({ "command": "make", "permissions": { "network": true } });
     assert_eq!(run(wider), part("Run make in /work"));
     assert_eq!(run(json!({})), part("Run Clean up in /work"));

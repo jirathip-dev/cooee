@@ -64,6 +64,14 @@ impl Kind {
     }
 }
 
+/// What an edit does to its file when it isn't changing what the file says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Op {
+    Delete,
+    Move,
+}
+
 /// What a tool call does and to what: a path, a command, a query, a URL, `server/tool`, or the call's title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Action {

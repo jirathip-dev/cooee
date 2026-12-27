@@ -3,34 +3,30 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Request, approve::PATHS, place::at_home, reach::said, script::script};
+use super::{Place, Request, approve::PATHS, place::at_home, reach::said, script::script};
 use crate::{
-    action::{Action, Kind},
+    action::{Action, Kind, Op},
     chat::short,
 };
 
 const RUNS_IN: [&str; 5] = ["cwd", "workdir", "dir", "directory", "root"];
 
-fn settled(path: &str, at: Option<&Path>) -> PathBuf {
+fn settled(path: &str, at: &Path) -> PathBuf {
     let path = at_home(path);
-    at.map_or_else(|| path.clone(), |at| at.join(&path))
+    at.join(path)
 }
 
-fn one_file(shown: &str, paths: &[String], at: Option<&Path>) -> bool {
+fn one_file(shown: &str, paths: &[String], at: &Path) -> bool {
     let target = settled(shown, at);
     !paths.is_empty() && paths.iter().all(|p| settled(p, at) == target)
 }
 
-fn runs_there(request: &Request, at: Option<&Path>) -> bool {
+fn runs_there(request: &Request, at: &Path) -> bool {
     let mut folders = RUNS_IN.iter().filter_map(|key| request.input(key));
-    folders.all(|f| {
-        f.is_null()
-            || f.as_str()
-                .is_some_and(|f| at == Some(settled(f, at).as_path()))
-    })
+    folders.all(|f| f.is_null() || f.as_str().is_some_and(|f| at == settled(f, at)))
 }
 
-fn names(command: &str, path: &str, at: Option<&Path>) -> bool {
+fn names(command: &str, path: &str, at: &Path) -> bool {
     let path = settled(path, at);
     let words = said(&script(command).text).concat();
     let strays = words.iter().any(|w| w == "cd" || w == "pushd");
@@ -38,7 +34,7 @@ fn names(command: &str, path: &str, at: Option<&Path>) -> bool {
         let sure = word.starts_with('/') || !strays && !word.starts_with(['~', '$']);
         sure && settled(word, at) == path
     };
-    at == Some(path.as_path()) || words.iter().any(is)
+    at == path || words.iter().any(is)
 }
 
 fn plain(value: &Value) -> bool {
@@ -85,17 +81,13 @@ pub struct Brief {
 }
 
 impl Brief {
-    pub(super) fn of(
-        a: &Action,
-        request: &Request,
-        paths: &[String],
-        folder: Option<&Path>,
-    ) -> Self {
+    pub(super) fn of(a: &Action, request: &Request, paths: &[String], space: &Place) -> Self {
         let subject = a.subject.as_str();
-        let moves = request.kind.as_deref() == Some("move");
+        let op = request.op();
+        let moves = op == Some(Op::Move);
         let verb = match a.kind {
             Kind::Read => "Read",
-            Kind::Edit if request.deletes() => "Delete",
+            Kind::Edit if op == Some(Op::Delete) => "Delete",
             Kind::Edit if moves => "Move",
             Kind::Edit => "Change",
             Kind::Run => "Run",
@@ -115,25 +107,20 @@ impl Brief {
         } else {
             ""
         };
-        let at = match (folder, a.folder.as_deref()) {
-            (Some(f), Some(own)) => Some(f.join(own)),
-            (f, own) => own.map(Into::into).or_else(|| f.map(Path::to_path_buf)),
-        };
+        let at = a.place(&space.folder);
         let rooted = subject.starts_with(['/', '~', '$']);
         let place = match a.kind {
             Kind::Fetch | Kind::Tool | Kind::Other => None,
             Kind::Read | Kind::Edit | Kind::Search if rooted => None,
-            _ => Some(at.as_ref().map_or_else(
-                || "its own folder".to_owned(),
-                |at| short(&at.display().to_string()),
-            )),
+            _ if space.scratch && at == space.folder => Some("its own folder".to_owned()),
+            _ => Some(short(&at.display().to_string())),
         };
         let place = place.map_or_default(|p| format!(" in {p}"));
         let said = match a.kind {
-            Kind::Read | Kind::Edit => !moves && one_file(subject, paths, at.as_deref()),
+            Kind::Read | Kind::Edit => !moves && one_file(subject, paths, &at),
             Kind::Run => {
                 request.command().as_deref() == Some(subject)
-                    && paths.iter().all(|p| names(subject, p, at.as_deref()))
+                    && paths.iter().all(|p| names(subject, p, &at))
             }
             Kind::Fetch => {
                 let url = request.input("url").and_then(Value::as_str);
@@ -141,7 +128,7 @@ impl Brief {
             }
             Kind::Search | Kind::Tool | Kind::Other => false,
         };
-        let there = runs_there(request, at.as_deref()) && all_known(request, a.kind);
+        let there = runs_there(request, &at) && all_known(request, a.kind);
         Self {
             whole: said && there && !request.widens(a.kind),
             line: format!("{verb}{colon} {subject}{place}"),

@@ -1,4 +1,6 @@
 #[cfg(target_os = "macos")]
+pub(crate) mod answers;
+#[cfg(target_os = "macos")]
 pub(crate) mod approve;
 #[cfg(target_os = "macos")]
 mod cards;

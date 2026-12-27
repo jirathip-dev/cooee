@@ -116,6 +116,17 @@ fn an_answer_that_fails_says_why_and_leads_to_the_chat() {
         return assert!(n.any(), "no answer");
     };
     assert_eq!(answer.reason(), "deny “Use your Mini?”");
+    let allowed = Answer {
+        allows: true,
+        ..(*answer).clone()
+    };
+    assert_eq!(allowed.reason(), "allow “Use your Mini?” this once");
+    let mut spaced = allowed;
+    spaced.alert.body = "Run ls  a\u{a0} in ~/b".to_owned();
+    assert_eq!(
+        spaced.reason(),
+        "allow “Run ls␣␣a⟨U+00A0⟩␣in ~/b” this once"
+    );
     let missed = answer.missed("The server is offline.");
     assert_eq!(missed.title, "Not sent");
     assert_eq!(

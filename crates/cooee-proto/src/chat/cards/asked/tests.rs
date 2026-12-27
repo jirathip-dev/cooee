@@ -96,6 +96,52 @@ fn an_mcp_call_names_its_tool_and_server_and_reaching_outside_marks_allow_for_fa
 }
 
 #[test]
+fn a_card_that_reaches_outside_never_says_it_stays_in_its_space() {
+    let said = |kind, subject: &str, paths: &[&str]| {
+        let reach = Reach {
+            paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+            ..Reach::default()
+        };
+        let card = Card {
+            reach: Box::new(reach),
+            ..Card::default()
+        };
+        words(&persona(kind, subject, card)).sentence
+    };
+    let (inside, etc) = ("/space/b.md", "/etc/hosts");
+    for (kind, subject, paths, sentence) in [
+        (Kind::Run, "make", &[][..], "run a command in its space"),
+        (Kind::Run, "make", &[inside], "run a command in its space"),
+        (
+            Kind::Run,
+            "make",
+            &["/etc"],
+            "run a command that reaches outside its space",
+        ),
+        (Kind::Search, "key", &[inside], "search its space"),
+        (Kind::Search, "key", &[etc], "search outside its space"),
+        (Kind::Edit, inside, &[inside], "change b.md in its space"),
+        (Kind::Edit, etc, &[etc], "change hosts in /etc"),
+        (
+            Kind::Edit,
+            inside,
+            &[inside, etc],
+            "change b.md, reaching outside its space",
+        ),
+        (
+            Kind::Read,
+            "/space/../etc/hosts",
+            &["/space/../etc/hosts"],
+            "read hosts in /space/../etc",
+        ),
+        (Kind::Read, "../a.md", &["../a.md"], "read a.md in .."),
+    ] {
+        let wants = format!("Wants to {sentence}.");
+        assert_eq!(said(kind, subject, paths), wants, "{subject} {paths:?}");
+    }
+}
+
+#[test]
 fn an_allowed_card_says_running_until_its_call_ends_then_done_with_its_time() {
     let ran = |status: &str, ended| Card {
         answered: Some(1_000),

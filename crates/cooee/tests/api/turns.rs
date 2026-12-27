@@ -1,7 +1,15 @@
-use cooee_core::{Body, Item, Queued, api::Home};
+use super::persona_rules::persona;
+use cooee_core::{
+    Body, ChatCard, Item, Queued,
+    api::{Approve, Created, Home},
+    pairing::Assertion,
+};
 use serde_json::json;
 
-use crate::threads::{chat, create, eventually, item, page, yours};
+use crate::{
+    support::{Authenticator, Cooee, FakeShed},
+    threads::{chat, create, eventually, item, page, yours},
+};
 
 fn replied(i: &Item, said: &str) -> bool {
     matches!(&i.body, Body::Agent { text, .. } if text == said)
@@ -151,4 +159,160 @@ fn a_chat_is_marked_unread_again_and_a_hidden_one_comes_back_with_a_reply() {
     shed.reply(&id, "two");
     item(&cooee, &id, |i| replied(i, "two"));
     eventually(|| !row().archived);
+}
+
+fn scouting(name: &str, scratch: bool) -> (Cooee, FakeShed, String) {
+    let (cooee, shed) = chat(name);
+    persona(&cooee, "scout", "");
+    let start = json!({ "agent": "fake-acp", "text": "look", "random_id": "p1",
+        "profile": "scout", "setup": scratch, "folder": if scratch { "scratch" } else { "" } });
+    let id = cooee.post::<_, Created>("/threads", &start).id;
+    item(&cooee, &id, |i| yours(i, "look"));
+    (cooee, shed, id)
+}
+
+#[test]
+fn allowing_an_ask_outside_the_bots_folder_needs_the_owners_passkey() {
+    let (cooee, shed, id) = scouting("api-turns-proof", false);
+    let edit = json!({ "toolCallId": "e1", "title": "Edit", "kind": "edit",
+        "locations": [{ "path": "/etc/hosts" }] });
+    shed.ask_call(&id, edit);
+    let card = item(&cooee, &id, |i| matches!(i.body, Body::Approval { .. }));
+    let marked = ChatCard::asked(&card)
+        .unwrap()
+        .ask()
+        .unwrap()
+        .face_id
+        .clone();
+    assert_eq!(marked, ["allow", "always"]);
+    let path = format!("/threads/{id}/approve");
+    let answer = |passkey: Option<Assertion>| {
+        let body = Approve {
+            item: card.id,
+            option: "allow".to_owned(),
+            value: None,
+            passkey,
+        };
+        cooee.send("POST", &path, &[], &body)
+    };
+    let refused = |passkey, why: &str| {
+        let r = answer(passkey);
+        assert_eq!(r.status, 403, "{}", r.text());
+        assert!(r.text().contains(why), "{}", r.text());
+        assert!(item(&cooee, &id, |i| i.id == card.id).waits(), "{why}");
+    };
+    refused(None, "Allowing this needs Face ID.");
+    let key = Authenticator::new(&cooee);
+    refused(Some(key.get(&cooee)), "No passkey for this cooee");
+    key.save(&cooee);
+    let forged = Assertion {
+        sig: "AAAA".to_owned(),
+        ..key.get(&cooee)
+    };
+    refused(Some(forged), "signature");
+    let proof = key.get(&cooee);
+    let r = answer(Some(proof.clone()));
+    assert_eq!(r.status, 200, "{}", r.text());
+    item(&cooee, &id, |i| i.id == card.id && !i.waits());
+    let r = answer(Some(proof));
+    assert_eq!(r.status, 403, "a proof works once: {}", r.text());
+}
+
+#[test]
+fn a_command_run_elsewhere_and_a_deletion_say_so_and_need_the_owners_passkey() {
+    let (cooee, shed, id) = scouting("api-turns-elsewhere", false);
+    let run = |key: &str| {
+        json!({ "toolCallId": key, "title": "make", "kind": "execute",
+            "rawInput": { "command": "make", key: "/elsewhere" } })
+    };
+    let file = |kind: &str| {
+        json!({ "toolCallId": kind, "title": "file", "kind": kind,
+            "locations": [{ "path": "/elsewhere/file" }] })
+    };
+    let runs = "Wants to run a command that reaches outside its space.";
+    for (call, sentence) in [
+        (run("cwd"), runs),
+        (run("workdir"), runs),
+        (file("edit"), "Wants to change file in /elsewhere."),
+        (file("delete"), "Wants to delete file in /elsewhere."),
+        (file("move"), "Wants to move file in /elsewhere."),
+    ] {
+        let named = call["toolCallId"].as_str().unwrap().to_owned();
+        let runs = call["kind"] == "execute";
+        shed.ask_call(&id, call);
+        let asked = item(
+            &cooee,
+            &id,
+            |i| matches!(&i.body, Body::Approval { card, .. } if card.reach.call.as_ref() == Some(&named)),
+        );
+        let drawn = ChatCard::asked(&asked).unwrap();
+        assert_eq!(drawn.ask().unwrap().face_id, ["allow", "always"], "{named}");
+        let ChatCard::Approval {
+            persona, folder, ..
+        } = drawn
+        else {
+            panic!("{named}: not an approval");
+        };
+        assert_eq!(persona.unwrap().sentence, sentence, "{named}");
+        assert_eq!(folder.as_deref() == Some("/elsewhere"), runs, "{named}");
+        let body = Approve {
+            item: asked.id,
+            option: "allow".to_owned(),
+            value: None,
+            passkey: None,
+        };
+        let path = format!("/threads/{id}/approve");
+        assert_eq!(cooee.send("POST", &path, &[], &body).status, 403, "{named}");
+    }
+}
+
+#[test]
+fn a_bots_scratch_chat_needs_the_owners_passkey_outside_its_scratch_folder() {
+    let (cooee, shed, id) = scouting("api-turns-scratch", true);
+    let scratch = cooee.data.join("scratch").join(&id).display().to_string();
+    let runs = |key: &str, at: &str| {
+        json!({ "toolCallId": key, "title": "make", "kind": "execute",
+            "rawInput": { "command": "make", "workdir": at } })
+    };
+    let edits = |key: &str, path: &str| {
+        json!({ "toolCallId": key, "title": "file", "kind": "edit",
+            "locations": [{ "path": path }] })
+    };
+    let path = format!("/threads/{id}/approve");
+    for (call, outside) in [
+        (runs("away", "/elsewhere"), true),
+        (runs("up", ".."), true),
+        (edits("file-away", "/elsewhere/file"), true),
+        (runs("here", &scratch), false),
+        (edits("file-here", &format!("{scratch}/file")), false),
+    ] {
+        let named = call["toolCallId"].as_str().unwrap().to_owned();
+        shed.ask_call(&id, call);
+        let asked = item(
+            &cooee,
+            &id,
+            |i| matches!(&i.body, Body::Approval { card, .. } if card.reach.call.as_ref() == Some(&named)),
+        );
+        let Body::Approval { card, .. } = &asked.body else {
+            panic!("{named}: not an approval");
+        };
+        assert_eq!(card.folder.as_ref(), Some(&scratch), "{named}");
+        let marked = ChatCard::asked(&asked)
+            .unwrap()
+            .ask()
+            .unwrap()
+            .face_id
+            .clone();
+        let proven: &[&str] = if outside { &["allow", "always"] } else { &[] };
+        assert_eq!(marked, proven, "{named}");
+        let answer = |option: &str| {
+            let body = json!({ "item": asked.id, "option": option });
+            cooee.send("POST", &path, &[], &body).status
+        };
+        if outside {
+            assert_eq!((answer("allow"), answer("always")), (403, 403), "{named}");
+        } else {
+            assert_eq!(answer("allow"), 200, "{named}");
+        }
+    }
 }

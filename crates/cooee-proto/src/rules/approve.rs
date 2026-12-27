@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use super::{place::at_home, programs::installed};
-use crate::action::{Action, Call, Kind};
+use crate::action::{Action, Call, Kind, Op};
 
-pub(super) const PATHS: [&str; 20] = [
+pub(super) const PATHS: [&str; 21] = [
     "path",
     "paths",
     "file",
@@ -25,6 +25,7 @@ pub(super) const PATHS: [&str; 20] = [
     "dir",
     "directory",
     "cwd",
+    "workdir",
     "root",
 ];
 
@@ -168,12 +169,20 @@ impl Request {
         }
     }
 
-    /// `a` with the command its input runs as the subject of a run, where its title puts it in other words.
+    /// `a` with the command its input runs as the subject of a run, where its title puts it in other words, and the folder its input runs it in, where `a` names none.
     #[must_use]
     pub fn real(&self, a: Action) -> Action {
-        let line = self.command().filter(|_| a.kind == Kind::Run);
-        let subject = line.unwrap_or_else(|| a.subject.clone());
-        Action { subject, ..a }
+        if a.kind != Kind::Run {
+            return a;
+        }
+        let named = |key: &&str| self.input(key).and_then(Value::as_str);
+        let mut named = ["cwd", "workdir"].iter().filter_map(named);
+        let here = named.find(|f| !f.is_empty()).map(str::to_owned);
+        Action {
+            subject: self.command().unwrap_or(a.subject),
+            folder: a.folder.or(here),
+            ..a
+        }
     }
 
     /// Whether it asks for more than the agent's sandbox gives: files, the network, a page or no sandbox at all.
@@ -197,7 +206,15 @@ impl Request {
     /// Whether ACP calls it a delete, which the risky mode always asks about.
     #[must_use]
     pub fn deletes(&self) -> bool {
-        self.kind.as_deref() == Some("delete")
+        self.op() == Some(Op::Delete)
+    }
+
+    pub(super) fn op(&self) -> Option<Op> {
+        match self.kind.as_deref() {
+            Some("delete") => Some(Op::Delete),
+            Some("move") => Some(Op::Move),
+            _ => None,
+        }
     }
 }
 

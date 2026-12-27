@@ -46,6 +46,12 @@ pub struct Reach {
     /// The paths the action names: ACP's `locations` (#924).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
+    /// The folder its command runs in, when that isn't its space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_in: Option<String>,
+    /// Whether its edit deletes or moves the file; none: it changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<crate::action::Op>,
     /// The tool call the card answers: ACP's `toolCallId` (#925).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<String>,
@@ -81,15 +87,18 @@ impl Card {
             .filter(|id| !id.is_empty())
     }
 
-    /// Whether a persona's action names a path outside its space (#924, #926).
+    /// Whether a persona's action names a path or runs in a folder outside its space (#924, #926).
     #[must_use]
     pub fn outside(&self) -> bool {
         let Some(space) = self.folder.as_deref().map(Path::new) else {
             return false;
         };
-        self.reach.paths.iter().map(Path::new).any(|p| {
-            p.components().any(|c| c == Component::ParentDir)
-                || (p.is_absolute() && !p.starts_with(space))
-        })
+        let mut paths = self.reach.paths.iter().chain(&self.reach.runs_in);
+        paths.any(|p| leaves(Path::new(p), space))
     }
+}
+
+pub(super) fn leaves(path: &Path, space: &Path) -> bool {
+    path.components().any(|c| c == Component::ParentDir)
+        || (path.is_absolute() && !path.starts_with(space))
 }

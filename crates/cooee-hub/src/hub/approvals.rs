@@ -57,12 +57,13 @@ impl Hub {
                 Err(e) => cooee_core::note!("cooee: {}: a rule's answer: {e}", live.meta.id),
             }
         }
-        let body = approval(action, asked, live.meta.folder.as_deref(), &request);
+        let body = approval(action, asked, &place, &request);
         vec![Change::Item(live.chat.push(now(), seq, body))]
     }
 
     fn place_of(&self, persona: &Agent, thread: &Thread) -> Place {
         let folder = thread.folder.clone();
+        let scratch = folder.is_none();
         let folder = folder.unwrap_or_else(|| self.scratch.join(&thread.id));
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let ours = self.config_dir().into_iter().chain([self.data.as_path()]);
@@ -72,6 +73,7 @@ impl Hub {
             private: ours.flatten().collect(),
             own: self.rules_home(persona).map(|h| h.path().to_path_buf()),
             folder,
+            scratch,
         }
     }
 

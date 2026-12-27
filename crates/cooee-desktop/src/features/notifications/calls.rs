@@ -8,6 +8,7 @@ use gpui::{AnyWindowHandle, Context, SystemNotification, SystemNotificationActio
 use super::state::{ALLOW, Answer, Click, DENY, Notices, Owner, Permission, Presence};
 use crate::app::Desk;
 use crate::features::chat::approve::send_answer;
+use crate::features::devices::passkey::{kept_key, touch_id};
 use crate::shared::{link::Link, server};
 
 const CHECK: Duration = Duration::from_secs(1);
@@ -237,7 +238,7 @@ impl Desk {
                 let known = |id: &str| home.data.as_ref().map(|_| home.row(id).is_some());
                 let notices = &mut self.notifications.notices;
                 match notices.clicked(&tag, button.as_deref(), known) {
-                    Click::Answer(answer) => self.prove(answer),
+                    Click::Answer(answer) => self.prove(answer, cx),
                     Click::Open(thread) => {
                         self.come_forward(cx);
                         self.open(thread, cx);
@@ -273,11 +274,18 @@ impl Desk {
         });
     }
 
-    fn prove(&self, answer: Box<Answer>) {
+    fn prove(&self, answer: Box<Answer>, cx: &Context<Self>) {
+        let Some(link) = self.link.as_ref() else {
+            return;
+        };
         let (tx, server) = (self.notifications.tx.clone(), self.notifications.server);
-        mac::prove_owner(&answer.reason(), move |proof| {
-            tx.send(Told::Proved(server, answer.clone(), proof)).ok();
-        });
+        let proof = link.while_open(touch_id(answer.reason()));
+        cx.spawn(async move |_, _| {
+            if let Some(proof) = proof.await {
+                tx.send(Told::Proved(server, answer, proof)).ok();
+            }
+        })
+        .detach();
     }
 
     fn answer_missed(&mut self, answer: &Answer, again: Alert, cx: &mut Context<Self>) {
@@ -288,17 +296,22 @@ impl Desk {
 
     fn answer_notice(&mut self, answer: Box<Answer>, cx: &mut Context<Self>) {
         self.notifications.notices.sent(&answer);
-        let (sent, given) = (answer.clone(), answer.clone());
-        self.call_handled(
+        let sent = answer.clone();
+        let background = cx.background_executor().clone();
+        self.call_proven(
             cx,
             async move |c| {
-                let option = (sent.give.option, sent.give.face_id);
-                send_answer(c, (&sent.thread, sent.item), option, None).await
+                let key = async || background.spawn(async { kept_key() }).await;
+                let proven = sent.give.face_id.then_some(async || Proof::Owner);
+                let give = (sent.give.option, None);
+                send_answer(&c, (&sent.thread, sent.item), give, key, proven).await
             },
-            move |desk, (), _| {
-                desk.notifications.notices.given(&given);
+            move |desk, sent, cx| match sent {
+                Ok(()) => {
+                    desk.notifications.notices.given(&answer);
+                }
+                Err(why) => desk.answer_missed(&answer, answer.missed(&why.to_string()), cx),
             },
-            move |desk, e, cx| desk.answer_missed(&answer, answer.missed(&e.to_string()), cx),
         );
     }
 

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::{Asked, Brief, Effect, Request, Rule, Verdict, hidden, spaced};
+use super::{Asked, Brief, Effect, Place, Request, Rule, Verdict, hidden, spaced};
 use crate::{
     Body, Card,
     action::{Action, Kind},
@@ -132,20 +132,23 @@ impl Asked {
     }
 }
 
-/// The persona's card for `a`, keeping `asked` so a restart can answer: Allow and Deny where the harness has them, each saying so when the harness's own lasts, and Always allow <what> beside a one-time Allow; a command hiding another (`$(..)`, backticks) gets no Always allow, as no saved rule would ever answer it.
+/// The persona's card for `a` in `place`, keeping `asked` so a restart can answer: Allow and Deny where the harness has them, each saying so when the harness's own lasts, and Always allow <what> beside a one-time Allow; a command hiding another (`$(..)`, backticks) gets no Always allow, as no saved rule would ever answer it.
 #[must_use]
-pub fn approval(a: Action, mut asked: Asked, folder: Option<&Path>, request: &Request) -> Body {
+pub fn approval(a: Action, mut asked: Asked, place: &Place, request: &Request) -> Body {
     let paths = request.paths(a.kind);
-    asked.brief = Brief::of(&a, request, &paths, folder);
+    asked.brief = Brief::of(&a, request, &paths, place);
     let options = asked.buttons(&a);
+    let runs_in = Some(a.place(&place.folder)).filter(|at| *at != place.folder);
     let mut card = Card {
         action: Some(a.kind),
-        folder: folder.map(|f| f.display().to_string()),
+        folder: Some(place.folder.display().to_string()),
         why: a.why,
         request: Some(Box::new(asked)),
         ..Card::default()
     };
     card.reach.paths = paths;
+    card.reach.runs_in = runs_in.map(|at| at.display().to_string());
+    card.reach.op = request.op();
     card.reach.call.clone_from(&request.tool_call);
     Body::Approval {
         tool: a.subject,

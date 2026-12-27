@@ -100,6 +100,26 @@ impl FakeShed {
         self.with(|w| w.emit(&name, ask));
     }
 
+    /// Thread `thread`'s agent asks for ACP's tool `call`, with a one-time yes and no.
+    pub fn ask_call(&self, thread: &str, call: Value) {
+        let option = |id: &str, kind: &str| ApprovalOption {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            kind: kind.to_owned(),
+        };
+        let named = call.get("toolCallId").and_then(Value::as_str);
+        let named = named.unwrap_or_default().to_owned();
+        let ask = EventKind::ApprovalRequest {
+            id: format!("ask-{named}"),
+            tool: "tool".to_owned(),
+            options: vec![option("once", "allow_once"), option("no", "reject_once")],
+            call: Some(call),
+            parent_call: None,
+        };
+        let name = self.newest(thread);
+        self.with(|w| w.emit(&name, ask));
+    }
+
     /// The prompts sent to thread `thread`'s agent so far, as shed's `send` params.
     pub fn prompts(&self, thread: &str) -> Vec<Value> {
         let name = terminal(thread);

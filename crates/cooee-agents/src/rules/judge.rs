@@ -88,15 +88,8 @@ mod tests {
     use crate::{
         Spec,
         action::Kind,
-        rules::{Asks, Rule},
+        rules::{Asks, Rule, tests::at},
     };
-
-    fn at(folder: &Path) -> Place {
-        Place {
-            folder: folder.to_path_buf(),
-            ..Place::default()
-        }
-    }
 
     fn judged(rules: &Rules, call: &Value, place: &Place) -> Effect {
         let providers = Providers::new(&crate::provider::defaults());
@@ -158,7 +151,7 @@ mod tests {
             folder: "/h".into(),
             loose: true,
             private: vec!["/h/.config/cooee".into()],
-            own: None,
+            ..Place::default()
         };
         let run = |line: &str| json!({ "title": line, "kind": "execute", "rawInput": { "command": line } });
         let read = |path: &str| json!({ "title": "Read", "kind": "read", "locations": [{ "path": path }] });

@@ -16,7 +16,7 @@ fn card(offered: &[ApprovalOption]) -> (Vec<ApprovalOption>, Asked) {
     let r = command("make a.rs");
     let a = Action::plain(&r.call());
     let asked = Asked::of("q1".into(), offered, &a, folder);
-    let Body::Approval { options, card, .. } = approval(a, asked, Some(folder), &r) else {
+    let Body::Approval { options, card, .. } = approval(a, asked, &at(folder), &r) else {
         panic!("not an approval");
     };
     (options, *card.request.unwrap())
@@ -142,4 +142,49 @@ fn a_rule_answers_only_with_a_one_time_yes_or_a_sure_no_and_else_the_owner_is_as
     assert_eq!(ruled(deny, &[ONCE, ("reject-x", "other")]), None);
     assert_eq!(ruled(deny, &[("reject", "allow_once")]), None);
     assert_eq!(ruled(Effect::Ask, &[ONCE, NO]), None);
+}
+
+#[test]
+fn every_agents_word_for_the_folder_it_runs_in_is_kept_on_the_card_and_counts_as_outside() {
+    let providers = crate::Providers::new(&crate::provider::defaults());
+    let space = Path::new("/w");
+    let card = |agent: &str, command: &str, key: &str, runs_in: &str| {
+        let input = serde_json::json!({ command: "make", key: runs_in });
+        let call = serde_json::json!({ "title": "make", "kind": "execute", "rawInput": input });
+        let r = Request::of("tool", Some(&call));
+        let a = r.real(providers.action(agent, &r.call()));
+        let asked = Asked::of("q1".into(), &[], &a, space);
+        let Body::Approval { card, .. } = approval(a, asked, &at(space), &r) else {
+            panic!("not an approval");
+        };
+        card
+    };
+    for (agent, command, key) in [
+        ("claude-acp", "command", "cwd"),
+        ("claude-acp", "command", "workdir"),
+        ("codex-acp", "command", "cwd"),
+        ("codex-acp", "command", "workdir"),
+        ("antigravity-acp", "CommandLine", "Cwd"),
+        ("nobody-acp", "command", "cwd"),
+        ("nobody-acp", "command", "workdir"),
+    ] {
+        let of = |at: &str| {
+            let card = card(agent, command, key, at);
+            let rule = card.request.as_ref().unwrap().rule.folder.clone();
+            assert_eq!(card.folder.as_deref(), Some("/w"), "its space stays");
+            (card.outside(), card.reach.runs_in, rule)
+        };
+        let named = |at: &str| Some(at.to_owned());
+        assert_eq!(
+            of("/b"),
+            (true, named("/b"), Some("/b".into())),
+            "{agent} {key}"
+        );
+        assert_eq!(
+            of("sub"),
+            (false, named("/w/sub"), Some("/w/sub".into())),
+            "{agent} {key}"
+        );
+        assert_eq!(of("/w"), (false, None, Some("/w".into())), "{agent} {key}");
+    }
 }

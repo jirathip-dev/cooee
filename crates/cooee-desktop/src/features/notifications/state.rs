@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use cooee_proto::api::{Alert, AlertAnswer, Here};
 
+use crate::shared::exact::quoted;
 use crate::shared::lane::Lane;
 
 const FILE: &str = "notifications";
@@ -49,8 +50,12 @@ pub(crate) struct Answer {
 
 impl Answer {
     pub(crate) fn reason(&self) -> String {
-        let what = if self.allows { "allow" } else { "deny" };
-        format!("{what} “{}”", self.alert.body)
+        let body = quoted(&[&self.alert.body]);
+        if self.allows {
+            format!("allow {body} this once")
+        } else {
+            format!("deny {body}")
+        }
     }
 
     pub(crate) fn missed(&self, why: &str) -> Alert {

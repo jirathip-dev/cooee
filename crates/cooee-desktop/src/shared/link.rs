@@ -1,12 +1,16 @@
 use std::fmt::Write as _;
+use std::future::poll_fn;
+use std::pin::pin;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::Poll;
 
 use cooee_ffi::client::CooeeClient;
 use cooee_ffi::models::{ConnectionState, Server};
 use cooee_ffi::stream::{EventListener, Subscription};
 use cooee_ffi::{FfiError, StreamEvent};
 use cooee_proto::api::Alert;
+use tokio::sync::watch;
 
 /// What a stream told the window.
 #[derive(Debug)]
@@ -87,6 +91,7 @@ pub struct Link {
     home: Option<Arc<Subscription>>,
     thread: Option<Arc<Subscription>>,
     alerts: Option<Arc<Subscription>>,
+    open: watch::Sender<()>,
 }
 
 impl Link {
@@ -101,7 +106,26 @@ impl Link {
             home: None,
             thread: None,
             alerts: None,
+            open: watch::Sender::new(()),
         })
+    }
+
+    pub(crate) fn while_open<F: Future>(
+        &self,
+        work: F,
+    ) -> impl Future<Output = Option<F::Output>> + use<F> {
+        let mut open = self.open.subscribe();
+        async move {
+            let mut left = pin!(open.changed());
+            let mut work = pin!(work);
+            poll_fn(|cx| {
+                if left.as_mut().poll(cx).is_ready() {
+                    return Poll::Ready(None);
+                }
+                work.as_mut().poll(cx).map(Some)
+            })
+            .await
+        }
     }
 
     fn ear(&self, thread: Option<String>) -> Arc<Ear> {

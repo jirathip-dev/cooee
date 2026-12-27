@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use crate::{action::Kind, chat::Card};
+use crate::{
+    action::{Kind, Op},
+    chat::{Card, card::leaves},
+};
 
 pub(super) fn sentence(kind: Kind, subject: &str, card: &Card) -> String {
     let space = card.folder.as_deref().map(Path::new);
@@ -8,16 +11,29 @@ pub(super) fn sentence(kind: Kind, subject: &str, card: &Card) -> String {
     let name = file
         .file_name()
         .map_or(subject.into(), |n| n.to_string_lossy());
-    let place = match (file.parent(), space) {
-        (Some(at), Some(space)) if file.is_absolute() && !file.starts_with(space) => {
-            format!("in {}", short(&at.display().to_string()))
-        }
-        _ => "in its space".to_owned(),
+    let outside = card.outside();
+    let away = space.is_some_and(|space| leaves(file, space));
+    let place = match file
+        .parent()
+        .filter(|at| away && !at.as_os_str().is_empty())
+    {
+        Some(at) => format!(" in {}", short(&at.display().to_string())),
+        None if outside => ", reaching outside its space".to_owned(),
+        None => " in its space".to_owned(),
     };
     let what = match kind {
+        Kind::Run if outside => "run a command that reaches outside its space".to_owned(),
         Kind::Run => "run a command in its space".to_owned(),
-        Kind::Edit => format!("change {name} {place}"),
-        Kind::Read => format!("read {name} {place}"),
+        Kind::Edit => {
+            let does = match card.reach.op {
+                Some(Op::Delete) => "delete",
+                Some(Op::Move) => "move",
+                None => "change",
+            };
+            format!("{does} {name}{place}")
+        }
+        Kind::Read => format!("read {name}{place}"),
+        Kind::Search if outside => "search outside its space".to_owned(),
         Kind::Search => "search its space".to_owned(),
         Kind::Fetch => format!("open a page on {}", crate::rules::host(subject)),
         Kind::Tool => format!("use {subject}"),
@@ -55,7 +71,11 @@ pub(super) fn touches(kind: Kind, subject: &str, card: &Card) -> Option<String> 
     };
     Some(match kind {
         Kind::Read => name("reads"),
-        Kind::Edit => name("changes"),
+        Kind::Edit => name(match card.reach.op {
+            Some(Op::Delete) => "deletes",
+            Some(Op::Move) => "moves",
+            None => "changes",
+        }),
         Kind::Run => "runs a command".to_owned(),
         Kind::Search => "searches files".to_owned(),
         Kind::Fetch => format!("goes online: {}", crate::rules::host(subject)),

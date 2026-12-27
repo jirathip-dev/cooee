@@ -1,6 +1,7 @@
 use cooee_ffi::models::ModelOffer;
 use gpui::ScrollHandle;
 
+use crate::features::chat::answers::Answers;
 use crate::features::chat::draft::Composer;
 use crate::features::chat::fields::Fields;
 use crate::features::chat::state::Chat;
@@ -15,6 +16,7 @@ pub(crate) struct ChatPane {
     pub(crate) scroll: ScrollHandle,
     pub(crate) composer: ComposerPane,
     pub(crate) fields: Fields,
+    pub(crate) answers: Answers,
     pub(crate) reacting: Reacting,
     pub(crate) sends: u64,
 }

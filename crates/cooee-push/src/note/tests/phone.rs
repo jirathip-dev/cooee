@@ -1,9 +1,7 @@
-use std::path::Path;
-
 use cooee_core::{
     ApnsEnv,
     action::Action,
-    rules::{Asked, Request, approval},
+    rules::{Asked, Place, Request, approval},
     shed_proto::ApprovalOption,
 };
 use serde_json::{Value, json};
@@ -48,13 +46,16 @@ fn plain(id: Option<&str>, options: Vec<ApprovalOption>) -> Note {
 }
 
 fn edit(id: &str, path: &str, options: &[ApprovalOption]) -> Note {
-    let folder = Path::new("/w");
+    let place = Place {
+        folder: "/w".into(),
+        ..Place::default()
+    };
     let call = json!({ "title": path, "kind": "edit", "rawInput": { "file_path": path },
         "locations": [{ "path": path }] });
     let request = Request::of("edit", Some(&call));
     let action = Action::plain(&request.call());
-    let asked = Asked::of(id.to_owned(), options, &action, folder);
-    told(approval(action, asked, Some(folder), &request))
+    let asked = Asked::of(id.to_owned(), options, &action, &place.folder);
+    told(approval(action, asked, &place, &request))
 }
 
 fn pushed(name: &str, note: &Note) -> Value {

@@ -25,7 +25,7 @@ Cooee follows the Ardia / Discord Phoenix split: **all business logic, state, ne
 | `crates/cooee` | Server/CLI binary (`cooee setup`, `cooee serve`, `cooee pair`, `cooee perf`, `cooee doctor`) with `farrier-service` launchd/systemd integration. |
 | `apple/` | Thin SwiftUI app (`@Observable`) for iPhone and iPad, with Widgets, Live Activities, Share Extension, App Intents, and on-device Voice (`WhisperKit` + `Kokoro` / Apple Speech). |
 | `crates/cooee-desktop` | The Mac app (GPUI), reusing `cooee-proto`, `cooee-ffi`'s client and `cooee-birds` directly in Rust. |
-| `crates/cooee-viewer` | The Mac app's page and file viewer: Apple's web view in a GPUI window. It loads nothing from the internet. It is the only desktop crate that may use `unsafe`, so `mac.rs` also asks macOS there: whether notifications are allowed, Touch ID, and whether the owner is using the Mac. |
+| `crates/cooee-viewer` | The Mac app's page and file viewer: Apple's web view in a GPUI window. It loads nothing from the internet. It is the only desktop crate that may use `unsafe`, so `mac.rs` also asks macOS there: whether notifications are allowed, Touch ID or the password, and whether the owner is using the Mac. |
 
 ## Build Graph
 
@@ -73,6 +73,12 @@ design or the alphabet says, not always at the end.
 
 On the Mac, `Desk::call` shows a failure in the window's error line; `Desk::call_handled` lets the feature handle it. An
 answer from a server the owner has left is dropped.
+
+A call that needs the owner's proof first gets it from `features/devices/passkey.rs`: `prove` asks for Touch ID, or the
+Mac's password, and signs only after that. Show it with `touch_button`, and say `Refused` next to the button. Make the call
+with `Desk::call_proven`: leaving the server closes Touch ID, and nothing more is signed or sent. What Touch ID says names
+the button that was clicked, and for a yes that lasts, all it covers. It shows every line of a command, says when text is
+left out, and says when the ask is outside the bot's own space.
 
 ### Adding a server call
 

@@ -108,29 +108,56 @@ pub fn ask_permission(then: impl Fn() + Send + 'static) {
     }
 }
 
+fn proof(ok: bool, error: Option<(isize, String)>) -> Proof {
+    match error {
+        _ if ok => Proof::Owner,
+        Some((code, _)) if CANCELS.contains(&code) => Proof::Cancelled,
+        Some((_, why)) => Proof::Failed(why),
+        None => Proof::Failed("macOS didn’t say why.".to_owned()),
+    }
+}
+
+/// An open question for Touch ID: dropping it takes the question off the screen, which counts as a cancel.
+#[must_use]
+pub struct Prompt(Retained<AnyObject>);
+
+impl Drop for Prompt {
+    fn drop(&mut self) {
+        // SAFETY: the context is retained, and ending one that has answered changes nothing.
+        unsafe {
+            let () = msg_send![&*self.0, invalidate];
+        }
+    }
+}
+
 /// Asks for Touch ID, or the Mac's password where there is none, to `reason` ("allow Chief to …"); tells `then` on some thread.
-pub fn prove_owner(reason: &str, then: impl Fn(Proof) + Send + 'static) {
+pub fn prove_owner(reason: &str, then: impl Fn(Proof) + Send + 'static) -> Prompt {
+    let context = context();
+    evaluate(&context, reason, then);
+    Prompt(context)
+}
+
+fn context() -> Retained<AnyObject> {
     // SAFETY: a new context, made and initialised as any object.
-    let context: Retained<AnyObject> = unsafe {
+    unsafe {
         let made: Allocated<AnyObject> = msg_send![class!(LAContext), alloc];
         msg_send![made, init]
-    };
+    }
+}
+
+fn evaluate(context: &Retained<AnyObject>, reason: &str, then: impl Fn(Proof) + Send + 'static) {
     let kept = context.clone();
     let answered = RcBlock::new(move |ok: Bool, error: *mut NSError| {
         let _open = &kept;
         // SAFETY: the error is null or lives through the call.
         let error = unsafe { error.as_ref() };
-        then(match error {
-            _ if ok.as_bool() => Proof::Owner,
-            Some(e) if CANCELS.contains(&e.code()) => Proof::Cancelled,
-            Some(e) => Proof::Failed(e.localizedDescription().to_string()),
-            None => Proof::Failed("macOS didn’t say why.".to_owned()),
-        });
+        let error = error.map(|e| (e.code(), e.localizedDescription().to_string()));
+        then(proof(ok.as_bool(), error));
     });
     let reason = NSString::from_str(reason);
     // SAFETY: the reason isn't empty, and the context copies the block, which keeps the context until it answers.
     unsafe {
-        let () = msg_send![&context, evaluatePolicy: OWNER_AUTHENTICATION, localizedReason: &*reason, reply: &*answered];
+        let () = msg_send![&**context, evaluatePolicy: OWNER_AUTHENTICATION, localizedReason: &*reason, reply: &*answered];
     }
 }
 
@@ -230,9 +257,51 @@ mod tests {
             class!(LAContext).verify_sel::<(isize, *mut NSString, Answered), ()>(sel!(
                 evaluatePolicy:localizedReason:reply:
             )),
+            class!(LAContext).verify_sel::<(), ()>(sel!(invalidate)),
         ];
         let wrong = said.into_iter().filter_map(Result::err);
         assert_eq!(wrong.map(|e| e.to_string()).collect::<Vec<_>>(), [""; 0]);
+    }
+
+    #[test]
+    fn only_the_owner_passes_and_a_cancel_is_no_failure() {
+        let error = |code| Some((code, "No match.".to_owned()));
+        assert_eq!(proof(true, None), Proof::Owner);
+        for code in CANCELS {
+            assert_eq!(proof(false, error(code)), Proof::Cancelled);
+        }
+        assert_eq!(proof(false, error(-1)), Proof::Failed("No match.".into()));
+        assert!(matches!(proof(false, None), Proof::Failed(_)));
+    }
+
+    fn silent() -> Retained<AnyObject> {
+        let silent = context();
+        // SAFETY: a plain `BOOL` property, set before the context is used.
+        unsafe {
+            let () = msg_send![&*silent, setInteractionNotAllowed: Bool::YES];
+        }
+        silent
+    }
+
+    fn answer(context: Retained<AnyObject>) -> Proof {
+        let (tx, rx) = std::sync::mpsc::channel();
+        evaluate(&context, "run a test", move |proof| tx.send(proof).unwrap());
+        drop(context);
+        rx.recv_timeout(Duration::from_secs(20)).unwrap()
+    }
+
+    #[test]
+    fn macos_answers_and_never_lets_anyone_through_without_asking() {
+        assert_ne!(answer(silent()), Proof::Owner);
+    }
+
+    #[test]
+    fn a_prompt_let_go_is_over_and_asks_nothing_more() {
+        let left = silent();
+        drop(Prompt(left.clone()));
+        let said = answer(left);
+        assert_ne!(said, Proof::Owner);
+        assert_ne!(said, answer(silent()), "it is over, not only kept silent");
     }
 
     #[test]

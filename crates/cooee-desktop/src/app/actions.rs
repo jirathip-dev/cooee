@@ -95,4 +95,27 @@ impl Desk {
         })
         .detach();
     }
+
+    pub(crate) fn call_proven<T: 'static>(
+        &self,
+        cx: &mut Context<Self>,
+        call: impl AsyncFnOnce(std::sync::Arc<cooee_ffi::client::CooeeClient>) -> T + 'static,
+        then: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let Some(link) = self.link.as_ref() else {
+            return;
+        };
+        let answer = link.while_open(call(link.client.clone()));
+        cx.spawn(async move |this, cx| {
+            let Some(answer) = answer.await else {
+                return;
+            };
+            this.update(cx, |desk, cx| {
+                then(desk, answer, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
 }

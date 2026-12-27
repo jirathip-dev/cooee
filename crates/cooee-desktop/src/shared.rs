@@ -4,6 +4,8 @@ pub(crate) mod birds;
 pub(crate) mod card;
 pub mod clock;
 #[cfg(any(target_os = "macos", test))]
+pub(crate) mod exact;
+#[cfg(any(target_os = "macos", test))]
 pub mod guard;
 #[cfg(target_os = "macos")]
 pub(crate) mod icons;

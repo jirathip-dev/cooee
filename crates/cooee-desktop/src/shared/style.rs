@@ -6,6 +6,7 @@ use gpui::{
     RenderImage, Rgba, Styled, div, img, px, rgb,
 };
 
+use crate::shared::icons::icon;
 use crate::shared::theme::Palette;
 
 pub(crate) const FONT: &str = ".SystemUIFont";
@@ -59,8 +60,7 @@ pub(crate) fn round(glyph: impl IntoElement, p: Palette) -> Div {
         .child(glyph)
 }
 
-#[must_use]
-pub(crate) fn button(label: impl Into<gpui::SharedString>, strong: bool, p: Palette) -> Div {
+fn pill(strong: bool, p: Palette) -> Div {
     let (back, front) = if strong {
         (p.foreground, p.background)
     } else {
@@ -72,12 +72,25 @@ pub(crate) fn button(label: impl Into<gpui::SharedString>, strong: bool, p: Pale
         .flex()
         .flex_none()
         .items_center()
+        .gap(px(6.))
         .rounded_full()
         .cursor_pointer()
         .bg(color(back))
         .text_color(color(front))
         .text_size(px(14.))
         .font_weight(FontWeight::SEMIBOLD)
+}
+
+#[must_use]
+pub(crate) fn button(label: impl Into<gpui::SharedString>, strong: bool, p: Palette) -> Div {
+    pill(strong, p).child(div().min_w_0().child(label.into()))
+}
+
+#[must_use]
+pub(crate) fn touch_button(label: impl Into<gpui::SharedString>, strong: bool, p: Palette) -> Div {
+    let ink = if strong { p.background } else { p.foreground };
+    pill(strong, p)
+        .child(icon("touch", 16., ink))
         .child(div().min_w_0().child(label.into()))
 }
 

@@ -12,6 +12,8 @@ use crate::action::{Action, Kind};
 pub struct Place {
     /// The folder its actions run in, which its rules are about.
     pub folder: PathBuf,
+    /// `folder` is a scratch one cooee made, as its chat was given none.
+    pub scratch: bool,
     /// It was given no folder of its own (it runs in the home folder), so nothing counts as inside its space.
     pub loose: bool,
     /// cooee's own folders: no rule or mode answers for an action on one.
@@ -153,6 +155,7 @@ mod tests {
             loose: true,
             private: vec!["/c/cooee".into(), "/d/cooee".into()],
             own: Some("/c/cooee/agents/ada".into()),
+            ..Place::default()
         };
         for (kind, subject, guarded) in [
             (Kind::Read, "/c/cooee/config.toml", true),

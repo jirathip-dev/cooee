@@ -1,15 +1,19 @@
 mod own;
 
 use cooee_proto::{Asked, ChatCard, Detail, Ending, Failure, Folded};
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::app::Desk;
+use crate::features::chat::approve::reason;
 use crate::features::chat::fields::Field;
+use crate::features::devices::{self, passkey::Refused};
+use crate::shared::card::small;
 use crate::shared::icons::icon;
-use crate::shared::style::{MONO, button, color};
+use crate::shared::style::{MONO, button, color, touch_button};
 
 impl Desk {
     pub(super) fn card(
@@ -80,24 +84,38 @@ impl Desk {
         self.frame(&ask.title)
             .children(details)
             .children(input)
-            .child(self.answers(thread, ask, secret, cx))
+            .child(self.answers(thread, (card, ask), cx))
+            .children(self.refused(thread, ask.item, cx))
             .into_any_element()
     }
 
-    fn answers(&self, thread: &str, ask: &Asked, secret: bool, cx: &mut Context<Self>) -> Div {
+    fn answers(
+        &self,
+        thread: &str,
+        (card, ask): (&ChatCard, &Asked),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let secret = matches!(card, ChatCard::Secret { .. });
         let item = ask.item;
         let options = ask.options.iter().enumerate().map(|(n, o)| {
             let id = o.id.clone();
-            let face = ask.face_id.contains(&id);
+            let proof = ask.face_id.contains(&id).then(|| reason(card, ask, o));
             let rejects = o.kind.starts_with("reject") || id == "deny";
             let thread = thread.to_owned();
-            button(o.name.clone(), n == 0, self.palette)
-                .h_auto()
+            let label = o.name.clone();
+            let (face, said) = if proof.is_some() {
+                let said = format!("{label} with Touch ID");
+                (touch_button(label, n == 0, self.palette), said)
+            } else {
+                (button(label.clone(), n == 0, self.palette), label)
+            };
+            face.h_auto()
                 .min_h(px(36.))
                 .max_w_full()
-                .py(px(6.))
+                .py(px(7.))
                 .rounded(px(18.))
                 .id(SharedString::from(format!("answer-{thread}-{item}-{n}")))
+                .aria_label(said)
                 .on_click(cx.listener(move |desk, _, _, cx| {
                     let field = Field::of(&thread, item, "");
                     let typed = desk.chat.fields.typed(&field).to_owned();
@@ -108,10 +126,36 @@ impl Desk {
                         return cx.notify();
                     }
                     let value = sends.then_some(typed);
-                    desk.approve(thread.clone(), item, id.clone(), value, face, cx);
+                    let ask = (thread.clone(), item);
+                    desk.approve(ask, id.clone(), value, proof.clone(), cx);
                 }))
         });
-        buttons().children(options)
+        let going = self.chat.answers.going(thread, item);
+        buttons().when(going, |d| d.opacity(0.45)).children(options)
+    }
+
+    fn refused(&self, thread: &str, item: u64, cx: &mut Context<Self>) -> Option<Div> {
+        let p = self.palette;
+        let why = self.chat.answers.refused(thread, item)?;
+        let settings = (*why == Refused::NoPasskey).then(|| {
+            small("Open Devices", false, p)
+                .id(SharedString::from(format!("devices-{thread}-{item}")))
+                .on_click(cx.listener(|desk, _, _, cx| desk.show_settings(&devices::PAGE, cx)))
+        });
+        let said = div()
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(color(p.red))
+            .child(why.to_string());
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(8.))
+                .child(said)
+                .children(settings),
+        )
     }
 
     pub(super) fn folded(&self, line: &Folded) -> AnyElement {
@@ -151,7 +195,7 @@ impl Desk {
                 .on_click(cx.listener(move |desk, _, _, cx| {
                     let thread = desk.chat.open.as_ref().map(|c| c.thread.clone());
                     if let Some((thread, item)) = thread.zip(item) {
-                        desk.approve(thread, item, option.clone(), None, false, cx);
+                        desk.approve((thread, item), option.clone(), None, None, cx);
                     }
                 }))
         });

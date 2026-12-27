@@ -11,6 +11,8 @@ mod known;
 mod lines;
 mod offer;
 
+pub(super) use brief::at;
+
 fn rule(effect: Effect, kind: Kind, pattern: &str) -> Rule {
     Rule::parse(
         &format!("{effect:?}").to_lowercase(),
