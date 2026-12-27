@@ -82,10 +82,11 @@ impl Rules {
 
     /// # Errors `io::Error` when the file setting the mode in `home` (a persona working in `folder`) can't be written.
     pub fn set_asks(home: &Home, folder: Option<&Path>, asks: Asks) -> io::Result<()> {
+        let _held = home.hold()?;
         let mut doc = Self::doc(home, folder)?;
         let word = serde_json::json!(asks);
         doc.insert("asks", toml_edit::value(word.as_str().unwrap_or_default()));
-        crate::write_private(&home.path().join(FILE), doc.to_string().as_bytes())
+        crate::write_inside(&home.path().join(FILE), doc.to_string().as_bytes())
     }
 
     /// Every rule, in the file's order.
@@ -158,6 +159,7 @@ impl Rules {
 
     /// Saves `r` in `home` (a persona working in `folder`, whose starter rules are written first) without touching the file's other lines; the same rule twice is the one already there.
     pub fn add(home: &Home, folder: Option<&Path>, mut r: Rule) -> io::Result<Rule> {
+        let _held = home.hold()?;
         let mut doc = Self::doc(home, folder)?;
         let same = |o: &Rule| {
             (o.effect, o.kind, &o.pattern, &o.folder) == (r.effect, r.kind, &r.pattern, &r.folder)
@@ -176,12 +178,13 @@ impl Rules {
             .unwrap_or(&hex)
             .clone_into(&mut r.id);
         push(&mut doc, &r)?;
-        crate::write_private(&home.path().join(FILE), doc.to_string().as_bytes())?;
+        crate::write_inside(&home.path().join(FILE), doc.to_string().as_bytes())?;
         Ok(r)
     }
 
     /// Removes rule `id` from `home` (a persona working in `folder`) without touching the file's other lines.
     pub fn remove(home: &Home, folder: Option<&Path>, id: &str) -> io::Result<()> {
+        let _held = home.hold()?;
         let mut doc = Self::doc(home, folder)?;
         let list = doc
             .get_mut("rule")
@@ -191,23 +194,22 @@ impl Rules {
             .iter()
             .position(|t| t.get("id").and_then(toml_edit::Item::as_str) == Some(id));
         list.remove(at.ok_or_else(|| refused(format!("no rule {id}")))?);
-        crate::write_private(&home.path().join(FILE), doc.to_string().as_bytes())
+        crate::write_inside(&home.path().join(FILE), doc.to_string().as_bytes())
     }
 
     fn doc(home: &Home, folder: Option<&Path>) -> io::Result<toml_edit::DocumentMut> {
-        match fs::read_to_string(home.path().join(FILE)) {
-            Ok(text) => text
+        let bad = |e: &dyn std::fmt::Display| format!("rules.toml: {e}");
+        let text = crate::disk::text(&home.path().join(FILE));
+        if let Some(text) = text.map_err(|e| io::Error::new(e.kind(), bad(&e)))? {
+            return text
                 .parse()
-                .map_err(|e: toml_edit::TomlError| refused(format!("rules.toml: {e}"))),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let mut doc = toml_edit::DocumentMut::new();
-                for r in Self::starter(folder).rule {
-                    push(&mut doc, &r)?;
-                }
-                Ok(doc)
-            }
-            Err(e) => Err(e),
+                .map_err(|e: toml_edit::TomlError| refused(bad(&e)));
         }
+        let mut doc = toml_edit::DocumentMut::new();
+        for r in Self::starter(folder).rule {
+            push(&mut doc, &r)?;
+        }
+        Ok(doc)
     }
 }
 

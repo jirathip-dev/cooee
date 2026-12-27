@@ -20,8 +20,7 @@ fn skill(config: &Config, args: &[&str], usage: &str) -> Result<(), String> {
             let home = agents::home(dir, persona).map_err(|e| e.to_string())?;
             let name: skills::Name = name.parse().map_err(|e: skills::Error| e.to_string())?;
             let work = data.join("skills-fetch");
-            let s = lib
-                .add(&skills::folder(&home), &name, &skills::fetch(&work))
+            let s = skills::stock(&home, &skills::fetch(&work), |to, f| lib.add(to, &name, f))
                 .map_err(|e| e.to_string())?;
             cooee_core::say!("added {} to {persona}: {}", s.name(), s.description());
         }

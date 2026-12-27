@@ -63,6 +63,25 @@ impl Hub {
         }
     }
 
+    fn remember_gone(&self, profile: &str, pick: &str, text: String) {
+        let Ok(p) = agents::find(self.config_dir(), &self.data, profile) else {
+            return;
+        };
+        if p.model != pick {
+            return;
+        }
+        let e = memory::Edit {
+            text: Some(text),
+            ..memory::Edit::default()
+        };
+        let none = || std::io::Error::other("no config folder");
+        let home = self.config_dir().ok_or_else(none);
+        let kept = home.and_then(|c| agents::home(c, &p.id));
+        if let Err(e) = kept.and_then(|h| memory::remember(&h, memory::By::Owner, &e, now())) {
+            cooee_core::note!("cooee: persona {}: {e}", p.id);
+        }
+    }
+
     pub(super) fn settle(&self, id: &str, terminal: &str, s: &AcpSession) -> Result<(), HubError> {
         let live = self.live(id)?;
         let mut live = lock(&live);
@@ -83,30 +102,19 @@ impl Hub {
         else {
             return Ok(());
         };
+        let mut gone = None;
         if let Some(short) = &r.fallback {
             let text = format!("model {pick} is gone: now {short} ({})", r.id);
             short.clone_into(&mut live.meta.model);
             self.save(&live)?;
             let item = live.chat.push(now(), 0, Body::Note { text: text.clone() });
             live.publish(self, vec![Change::Item(item)])?;
-            let persona = agents::list(self.config_dir(), &self.data).into_iter();
-            let persona = persona.filter(|p| p.id == live.meta.profile && p.model == pick);
-            for p in persona {
-                let e = memory::Edit {
-                    text: Some(text.clone()),
-                    ..memory::Edit::default()
-                };
-                let none = || std::io::Error::other("no config folder");
-                let home = self.config_dir().ok_or_else(none);
-                let kept = home.and_then(|c| agents::home(c, &p.id));
-                if let Err(e) =
-                    kept.and_then(|h| memory::remember(&h, memory::By::Owner, &e, now()))
-                {
-                    cooee_core::note!("cooee: persona {}: {e}", p.id);
-                }
-            }
+            gone = Some((live.meta.profile.clone(), text));
         }
         drop(live);
+        if let Some((profile, text)) = gone {
+            self.remember_gone(&profile, &pick, text);
+        }
         if s.model.as_deref() != Some(r.id.as_str()) {
             self.shed.model(terminal, &r.id)?;
         }
@@ -134,5 +142,44 @@ impl Hub {
         self.discard(&terminal);
         self.seen(agent, account, &session?.models);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        super::{setup::tests::opened, tests::until},
+        *,
+    };
+
+    #[test]
+    fn a_chat_stays_usable_while_the_note_of_a_gone_model_waits_for_its_bot() {
+        let (dir, hub) = opened("model-gone");
+        let config = dir.join("config");
+        let toml = config.join("agents/ada/agent.toml");
+        let mut text = fs::read_to_string(&toml).unwrap();
+        text.push_str("model = \"claude-opus-3-20240229\"\n");
+        fs::write(&toml, text).unwrap();
+        "claude-opus-3-20240229".clone_into(&mut lock(&hub.live("t").unwrap()).meta.model);
+        let new = "claude-opus-4-5-20251101".to_owned();
+        let session = AcpSession {
+            model: Some(new.clone()),
+            models: vec![[new.clone(), new]],
+            ..AcpSession::default()
+        };
+        let held = agents::hold(&config, "ada").unwrap();
+        std::thread::scope(|s| {
+            let settled = s.spawn(|| hub.settle("t", "cooee-t", &session));
+            let live = hub.live("t").unwrap();
+            until(|| {
+                live.try_lock()
+                    .is_ok_and(|l| l.meta.model != "claude-opus-3-20240229")
+            });
+            assert!(!settled.is_finished());
+            drop(held);
+            settled.join().unwrap().unwrap();
+        });
+        let notes = memory::notes(&agents::home(&config, "ada").unwrap());
+        assert!(notes[0].text.contains("is gone: now"), "{notes:?}");
     }
 }

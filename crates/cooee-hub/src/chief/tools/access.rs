@@ -24,7 +24,7 @@ fn shape(_: &Hub) -> Value {
 fn run(d: &Desk, me: &Me, args: Value) -> Result<String, HubError> {
     let ask: Ask = parse(args)?;
     let (old, set) = (d.persona(&ask.persona)?, parse::<Access>(ask.rest)?);
-    let carded = Carded::access(&d.dir, &old, set, &d.hub.mcp()?);
+    let carded = Carded::access(&d.dir, &old.id, set, &d.hub.mcp()?);
     d.hub.propose_change(me, carded)
 }
 

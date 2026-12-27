@@ -6,6 +6,7 @@ mod kept;
 mod launch;
 mod list;
 pub mod main_chat;
+mod remove;
 pub mod route;
 mod save;
 mod upkeep;
@@ -17,6 +18,7 @@ pub use fallback::*;
 pub use home::*;
 pub use launch::*;
 pub use list::*;
+pub use remove::*;
 pub use save::*;
 pub use upkeep::*;
 

@@ -63,7 +63,10 @@ fn update_on_an_install_with_no_chief_makes_it_with_the_first_signed_in_agent_an
         .filter(|f| !before.contains(f))
         .collect();
     assert!(
-        !added.is_empty() && added.iter().all(|f| f.starts_with("agents/chief/")),
+        !added.is_empty()
+            && added
+                .iter()
+                .all(|f| f.starts_with("agents/chief/") || f == "agents/chief.lock"),
         "{added:?}"
     );
     let changes = mac.changes();

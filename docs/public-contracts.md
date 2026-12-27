@@ -15,6 +15,65 @@
 - Swift owns the live layer supplied to the renderer. The surface retains
   that layer for as long as it needs it.
 
+## [`crates/cooee-agents/src/agents/home.rs`](../crates/cooee-agents/src/agents/home.rs)
+
+**`hold`, `Home::hold`**
+
+One lock for each bot, `agents/<id>.lock`: beside its folder, not in it, so archiving or deleting the folder never moves
+the lock from under a waiting save. Saves of the bot's three files, its `rules.toml`, its notes, its work logs and its
+skills, an approved access card, archive, restore, delete and creation all take it. `Home::hold` also checks that the folder is still the one `home`
+found. A change that waited while its bot was archived, deleted or replaced by another of the same id is `NotFound`, and
+changes nothing. A bot brought back from the archive is still the same one. An id too long for `<id>.lock` to be a file
+name (over 250 bytes) uses `agents/.<the id's SHA-256>.lock`.
+
+Never wait for it while holding a chat (`Live`) or the routines' file: a delete holds the bot and then waits for both.
+`memory::notes`, which a routine's start reads, uses `Home::try_hold` for that reason.
+
+**`home`, `Home::gone`**
+
+A `Home` keeps its folder open, so no new folder can pass for it. All `Home`s of one folder share one open file, so the
+cards that wait on a bot cost one between them. `Home::gone` is true once the folder is at neither `agents/<id>` nor
+`agents/.archive/<id>`. The server's `watch` then drops the cards that wait on it, as it does those of a closed chat,
+and each card says why.
+
+## [`crates/cooee-agents/src/agents/remove.rs`](../crates/cooee-agents/src/agents/remove.rs)
+
+**`remove`**
+
+Deletes the folder and what `first` drops (the server's is the bot's routines) under one hold of the bot. An error means
+both are still there:
+
+1. It refuses one that isn't the bot asked for, Chief, a folder `chief` whose `agent.toml` can't be understood, and a
+   folder with a part that can't be written to.
+2. It moves the folder to `agents/.deleted-<random>`, a name of this delete's own beside it, where no list reads it. No
+   folder is opened or emptied for that, so a link there is never followed and what an earlier delete left stays. When
+   the move fails, nothing has changed.
+3. It runs `first`. When that fails, the folder is moved back.
+4. It deletes the moved folder. The bot is gone by then, so files that won't go are logged with their place and stay
+   there.
+
+A crash between 2 and 3 leaves the whole bot in `agents/.deleted-<random>`, with its routines kept. Nothing deletes that
+folder later: move it back to `agents/<id>` to have the bot again.
+
+## [`crates/cooee-agents/src/agents/save.rs`](../crates/cooee-agents/src/agents/save.rs)
+
+**`make`**
+
+The one way to make a bot's folder, for the apps, `cooee agent add`, setup's starter bots and Chief. Two of one id at
+once give one bot and one `AlreadyExists`. `agent.toml` is written last, so nobody reads or edits half of one.
+Setup gives it files that are final (`on_agent`), so a starter bot is never changed again after it can be seen.
+
+**`save_in`**
+
+`save` for an edit of the very bot `home` found. An approved Character or Instructions card uses it with the version the
+card was made from, so it is refused after any change to the bot's three files, or when another bot has the id.
+
+**`save`**
+
+Only a missing file counts as empty. One that is there but can't be read (no permission, not UTF-8, a link to a missing
+file) refuses the save before anything is written, so its text is never replaced with nothing. `rules.toml` and
+`config.toml` are saved by the same rule (`disk::text`).
+
 ## [`crates/cooee-agents/src/logins.rs`](../crates/cooee-agents/src/logins.rs)
 
 - `LoginError::Refused` — cooee refused it. The text says why.
@@ -61,6 +120,15 @@ asks, and the error is logged.
 
 What a bot is told of its skills (#185): each name and when to use it. A session is told at its start, and `Thread::skills` keeps the mark of what it was told. A skill added, changed or removed changes the mark, so the next message starts with the new list, once. The new mark is kept only when that message is. A command such as `/compact` goes as it is, and the message after it brings the list. A lent bot is told nothing.
 
+## [`crates/cooee-agents/src/skills/shelf.rs`](../crates/cooee-agents/src/skills/shelf.rs)
+
+**`folder`, `change`, `stock`**
+
+`folder` gives a bot's skills to read. The two that write hold the bot (`Home::hold`), so a skill never lands in a bot
+that was deleted or replaced. `stock` is for a library's add and update, which fetch with git: it runs them first on a
+copy, with the bot free, and keeps what git said. It then runs them on the bot with only that. One that needs more by
+then, because its skills changed meanwhile, is refused, and the owner tries again.
+
 ## [`crates/cooee-auth/src/pairing/gate.rs`](../crates/cooee-auth/src/pairing/gate.rs)
 
 - `Pass::Open` — A call that needs no device.
@@ -81,11 +149,27 @@ Replaces `path` with `bytes`, mode 0600: a temp file of its own (its whole name 
 concurrent writers and same-stem files never share one) fsynced and renamed over it. A failed write leaves no
 temp file behind.
 
+**`write_inside`**
+
+`write_private` that never makes the folder: `NotFound` when it is gone. The saves of a bot, of its rules and of an
+approved card use it, so one that meets an archive or a delete partway doesn't bring the folder back.
+
+**`create_private`**
+
+Makes a file, mode 0600, only where nothing is: a file, a folder or a link, even to a missing file, is `AlreadyExists`.
+`cooee install` makes `config.toml` with it, holding its lock.
+
 **`lock_file`**
 
 Opens the lock beside `path` (`lock_of`), owner-only, to be locked. An older, wider one is narrowed. One this
 user can't narrow (another user's) is used as it is, since locking it needs no more. It stays: removing it
 while another process waits on it would let a third lock a fresh file.
+
+**`locked`, `locked_inside`**
+
+Hold that lock until the returned file is dropped, so a read, a change and a write are one step for every thread and
+process. Every writer of `config.toml` takes it, the CLI too. A save that calls another save of the same file waits on
+itself forever. `locked_inside` is `NotFound` when the folder is gone and never makes it.
 
 **`SYNCS`**
 

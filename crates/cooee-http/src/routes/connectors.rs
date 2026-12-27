@@ -14,7 +14,7 @@ use cooee_core::{
         OwnerClient, Piped, Said, SignInStart, TokenPaste,
     },
     connectors::{Call, Connectors, HttpsUrl, Name},
-    mcp::{COOEE, Pick, Server},
+    mcp::{COOEE, Server},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -176,14 +176,8 @@ fn detach((data, config): (&Folder, Option<&Folder>), name: &str) -> Result<(), 
         return Ok(());
     };
     for bot in profiles((data, config)) {
-        let kept: Vec<Pick> = bot
-            .mcp
-            .iter()
-            .filter(|p| p.server != name)
-            .cloned()
-            .collect();
-        if kept.len() < bot.mcp.len() {
-            agents::pick(dir, data, &bot.id, kept).map_err(|e| e.to_string())?;
+        if bot.mcp.iter().any(|p| p.server == name) {
+            agents::unpick(dir, data, &bot.id, name).map_err(|e| e.to_string())?;
         }
     }
     Ok(())

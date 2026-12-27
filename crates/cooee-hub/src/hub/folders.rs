@@ -106,25 +106,21 @@ impl Hub {
         })
     }
 
-    /// Adds folder `path` (inside the home folder) to the roots, or removes it (as listed), and saves them in the config file.
+    /// Adds folder `path` (inside the home folder) to the config file's roots as they are now, or removes it (as listed), and allows what the file then holds.
     pub fn set_root(&self, path: &Path, add: bool) -> Result<Vec<PathBuf>, HubError> {
         let mut roots = lock(&self.areas.folders.roots);
-        let mut new = roots.clone();
-        if add {
-            let (path, _) = in_home(Some(path))?;
-            if !new.contains(&path) {
-                new.push(path);
-            }
-        } else {
-            new.retain(|r| r != path);
-        }
+        let added = add.then(|| in_home(Some(path))).transpose()?;
         let Some(config) = &self.config else {
             return Err(HubError::Refused(
                 "there is no config file to save roots in".to_owned(),
             ));
         };
-        cooee_core::save_roots(config, &new).map_err(|e| refused(config, &e))?;
-        *roots = new;
+        let changed = cooee_core::change_roots(config, |now| match added {
+            Some((path, _)) if !now.contains(&path) => now.push(path),
+            Some(_) => {}
+            None => now.retain(|r| r != path),
+        });
+        *roots = changed.map_err(|e| refused(config, &e))?;
         Ok(roots.clone())
     }
 
@@ -144,5 +140,34 @@ impl Hub {
         let path = parent.join(name);
         fs::create_dir(&path).map_err(|e| refused(&path, &e))?;
         Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cooee_core::{Config, Providers, Shed};
+
+    use super::{super::tests::scratch, *};
+
+    #[test]
+    fn two_servers_removing_a_folder_each_never_bring_one_back() {
+        let dir = scratch("roots");
+        let path = dir.join("config.toml");
+        fs::write(&path, "roots = [\"/a\", \"/b\", \"/c\"]\n").unwrap();
+        let open = |data: &str| {
+            Hub::open(Seed {
+                shed: Shed::new(Some(&dir.join("no-shed-dir"))),
+                providers: Providers::default(),
+                data: &dir.join(data),
+                config: &Config::load(&path).unwrap(),
+            })
+            .unwrap()
+        };
+        let (one, two) = (open("one"), open("two"));
+        assert_eq!(one.set_root(Path::new("/a"), false).unwrap().len(), 2);
+        let left = two.set_root(Path::new("/b"), false).unwrap();
+        assert_eq!(left, [PathBuf::from("/c")]);
+        assert_eq!(Config::load(&path).unwrap().roots, left);
+        assert_eq!(two.browse(None, false).unwrap().roots, left);
     }
 }

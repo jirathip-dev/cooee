@@ -12,9 +12,11 @@ use crate::agents::Home;
 
 mod escape;
 mod guard;
+mod log;
 
 pub use cooee_proto::memory::Note;
 pub use guard::{By, Rule, refusal, shown};
+pub use log::{append_log, log, prune};
 
 /// The most characters an agent's notes hold in all (#216).
 pub const CAP: usize = 2000;
@@ -83,17 +85,31 @@ fn line(n: &Note) -> String {
     format!("- [{}] {body} <!-- by:{} at:{} -->\n", n.id, n.by, n.at)
 }
 
-/// The agent's notes, oldest first; any without an id get one, kept in the file.
+fn listed(home: &Home) -> Vec<Note> {
+    let text = fs::read_to_string(home.path().join("memory.md")).unwrap_or_default();
+    text.lines().filter_map(parse).collect()
+}
+
+fn named(notes: &[Note]) -> bool {
+    notes.iter().all(|n| !n.id.is_empty())
+}
+
+/// The agent's notes, oldest first; any without an id get one, kept in the file unless something else holds the agent now.
 #[must_use]
 pub fn notes(home: &Home) -> Vec<Note> {
-    let _guard = files();
-    held_notes(home)
+    let notes = listed(home);
+    if named(&notes) {
+        return notes;
+    }
+    match home.try_hold() {
+        Ok(_held) => held_notes(home),
+        Err(_) => render(notes).0,
+    }
 }
 
 fn held_notes(home: &Home) -> Vec<Note> {
-    let text = fs::read_to_string(home.path().join("memory.md")).unwrap_or_default();
-    let notes: Vec<Note> = text.lines().filter_map(parse).collect();
-    if notes.iter().all(|n| !n.id.is_empty()) {
+    let notes = listed(home);
+    if named(&notes) {
         return notes;
     }
     let (notes, _) = render(notes);
@@ -143,8 +159,8 @@ fn write(path: &Path, notes: &[Note]) -> io::Result<()> {
 
 /// Applies `e` `by` at `at` to the agent's notes: the note added or replaced (an exact duplicate is the note already there), none when it only forgets.
 pub fn remember(home: &Home, by: By, e: &Edit, at: u64) -> io::Result<Option<Note>> {
-    let _guard = files();
     screen(by, e)?;
+    let _held = home.hold()?;
     apply(
         &home.path().join("memory.md"),
         held_notes(home),
@@ -155,10 +171,10 @@ pub fn remember(home: &Home, by: By, e: &Edit, at: u64) -> io::Result<Option<Not
     )
 }
 
-static FILES: Mutex<()> = Mutex::new(());
+static OWNER: Mutex<()> = Mutex::new(());
 
-fn files() -> std::sync::MutexGuard<'static, ()> {
-    FILES
+fn owner_file() -> std::sync::MutexGuard<'static, ()> {
+    OWNER
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -183,7 +199,7 @@ fn read(path: &Path) -> io::Result<String> {
 
 /// Applies `e` `by` (the owner's never scanned, a persona's refused per [`refusal`]) to the shared owner facts.
 pub fn owner_edit(config: &Path, by: By, e: &Edit, at: u64) -> io::Result<Option<Note>> {
-    let _guard = files();
+    let _guard = owner_file();
     screen(by, e)?;
     apply(
         &config.join("memory/owner.md"),
@@ -265,13 +281,13 @@ fn apply(
 
 /// Clears the agent's notes, and only them: its skills stay.
 pub fn forget(home: &Home) -> io::Result<()> {
-    let _guard = files();
+    let _held = home.hold()?;
     remove(&home.path().join("memory.md"))
 }
 
 /// Clears the shared owner facts.
 pub fn forget_owner(config: &Path) -> io::Result<()> {
-    let _guard = files();
+    let _guard = owner_file();
     remove(&config.join("memory/owner.md"))
 }
 
@@ -280,62 +296,6 @@ fn remove(path: &Path) -> io::Result<()> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
-}
-
-fn date(at: u64) -> String {
-    crate::routines::local(at, 0).chars().take(10).collect()
-}
-
-fn valid(day: &str) -> bool {
-    day.len() == 10
-        && day.bytes().all(|b| b.is_ascii_digit() || b == b'-')
-        && crate::routines::parse_local(&format!("{day} 00:00"), 0).is_some_and(|t| date(t) == day)
-}
-
-/// A single UTC work log, read only on request.
-pub fn log(home: &Home, day: &str) -> io::Result<String> {
-    if !valid(day) {
-        return Err(refused("expected YYYY-MM-DD".into()));
-    }
-    read(&home.path().join(format!("memory/logs/{day}.md")))
-}
-
-/// Keep today and the preceding days, leaving unrelated files alone.
-pub fn prune(home: &Home, at: u64, days: u16) -> io::Result<()> {
-    let _guard = files();
-    let dir = home.path().join("memory/logs");
-    if !dir.is_dir() {
-        return Ok(());
-    }
-    let first = date(at.saturating_sub(u64::from(days.saturating_sub(1)) * 86_400_000));
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if let Some(d) = name.to_str().and_then(|n| n.strip_suffix(".md"))
-            && valid(d)
-            && d < first.as_str()
-            && entry.file_type()?.is_file()
-        {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
-}
-
-/// Append one short consolidation summary.
-pub fn append_log(home: &Home, at: u64, text: &str) -> io::Result<()> {
-    let text = text.trim();
-    if text.is_empty() || text.chars().count() > 1000 || refusal(text).is_some() {
-        return Err(refused("invalid log entry".into()));
-    }
-    let _guard = files();
-    let day = date(at);
-    let mut body = log(home, &day)?;
-    body.extend(["- ", &text.replace(['\n', '\r'], " "), "\n"]);
-    crate::write_private(
-        &home.path().join(format!("memory/logs/{day}.md")),
-        body.as_bytes(),
-    )
 }
 
 #[cfg(test)]

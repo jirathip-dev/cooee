@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{io, path::Path};
 
 use cooee_core::{
     Config, Shed,
@@ -36,6 +36,15 @@ const PACK: [(&str, &str); 4] = [
     ("writer", "Writer"),
 ];
 
+const CODER: &str = "coder";
+
+fn there(folder: &Path) -> String {
+    format!(
+        "{} is there already: rename it, then run cooee setup again",
+        folder.display()
+    )
+}
+
 pub(super) struct Picks {
     kept: Vec<&'static str>,
     coder: bool,
@@ -45,14 +54,28 @@ impl Picks {
     pub(super) fn chief(&self) -> bool {
         self.kept.contains(&chief::ID)
     }
+
+    fn free(&self, config: &Path) -> Result<(), String> {
+        let ids = self.kept.iter().chain(self.coder.then_some(&CODER));
+        let taken: Vec<String> = ids
+            .filter(|id| agents::taken(config, id))
+            .map(|id| there(&config.join("agents").join(id)))
+            .collect();
+        if taken.is_empty() {
+            return Ok(());
+        }
+        Err(format!("{}\nno persona was made", taken.join("\n")))
+    }
 }
 
 impl Setup {
-    pub(super) fn picks(&self, config: &Config, path: &Path) -> Option<Picks> {
+    pub(super) fn picks(&self, config: &Config, path: &Path) -> Result<Option<Picks>, String> {
         let dir = path.parent().unwrap_or(path);
-        let data = config.data_dir()?;
+        let Some(data) = config.data_dir() else {
+            return Ok(None);
+        };
         if !agents::list(Some(dir), &data).is_empty() {
-            return None;
+            return Ok(None);
         }
         let menu: Vec<String> = (PACK.iter().zip(1..))
             .map(|((_, name), n)| format!("{n} {name}"))
@@ -64,10 +87,11 @@ impl Setup {
             .filter_map(|w| w.parse::<usize>().ok());
         let kept = kept.filter_map(|n| PACK.get(n.checked_sub(1)?).map(|p| p.0));
         let coder = self.ask("Add a coding persona? [y/N]", "n");
-        Some(Picks {
+        let picks = Picks {
             kept: kept.collect(),
             coder: coder.starts_with(['y', 'Y']),
-        })
+        };
+        picks.free(dir).map(|()| Some(picks))
     }
 
     pub(super) fn pack(
@@ -87,19 +111,26 @@ impl Setup {
         for (id, files) in samples {
             let home = dir.join("agents").join(id);
             self.write(&home, "", || {
-                for (name, text) in *files {
-                    cooee_core::write_private(&home.join(name), text.as_bytes())
-                        .map_err(|e| format!("{}: {e}", home.join(name).display()))?;
-                }
-                agents::switched(dir, &data, id, &agent)
+                let ready = files.iter().map(|(f, text)| match *f {
+                    "agent.toml" => Ok((*f, agents::on_agent(text, &agent)?)),
+                    _ => Ok((*f, (*text).to_owned())),
+                });
+                let ready: Vec<_> = ready
+                    .collect::<io::Result<_>>()
+                    .map_err(|e| format!("{id}: {e}"))?;
+                let files: Vec<_> = ready.iter().map(|(f, text)| (*f, text.as_str())).collect();
+                agents::make(dir, id, &files)
                     .map(drop)
-                    .map_err(|e| format!("{id}: {e}"))
+                    .map_err(|e| match e.kind() {
+                        io::ErrorKind::AlreadyExists => there(&home),
+                        _ => format!("{}: {e}", home.display()),
+                    })
             })?;
         }
         if !picks.coder {
             return Ok(());
         }
-        self.write(&dir.join("agents/coder"), "", || {
+        self.write(&dir.join("agents").join(CODER), "", || {
             let coder = Agent {
                 name: "Coder".to_owned(),
                 agent,

@@ -195,7 +195,7 @@ async fn add_skill(
         let home = agents::home(&config, &who).map_err(refused)?;
         let name: skills::Name = s.name.parse().map_err(skills::io_err).map_err(refused)?;
         let work = data.join("skills-fetch");
-        lib.add(&skills::folder(&home), &name, &skills::fetch(&work))
+        skills::stock(&home, &skills::fetch(&work), |to, f| lib.add(to, &name, f))
             .map_err(skills::io_err)
             .map_err(refused)
     });

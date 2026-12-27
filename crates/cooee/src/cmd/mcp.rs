@@ -65,20 +65,28 @@ fn typed_server(name: &str, rest: &[&str], usage: &str) -> Result<cooee_core::mc
 }
 
 fn mcp(config: &Config, args: &[&str], usage: &str) -> Result<(), String> {
-    use cooee_core::mcp::save;
     let path = config
         .path
         .as_deref()
         .ok_or("no config file: set HOME or --config")?;
-    let mut list = config.mcp.clone();
-    let said = match args {
-        ["ls"] => {
-            for s in &list {
-                let on = if s.enabled { "on" } else { "off" };
-                cooee_core::say!("[{}] {} · {on} · {}", s.kind, s.name, s.shown());
-            }
-            return Ok(());
+    if args == ["ls"] {
+        for s in &config.mcp {
+            let on = if s.enabled { "on" } else { "off" };
+            cooee_core::say!("[{}] {} · {on} · {}", s.kind, s.name, s.shown());
         }
+        return Ok(());
+    }
+    let said = cooee_core::mcp::edit(Some(path), |list| changed(list, args, usage))?;
+    cooee_core::say!("{said}");
+    Ok(())
+}
+
+fn changed(
+    list: &mut Vec<cooee_core::mcp::Server>,
+    args: &[&str],
+    usage: &str,
+) -> Result<String, String> {
+    Ok(match args {
         ["add", name, rest @ ..] => {
             let s = typed_server(name, rest, usage)?;
             if list.iter().any(|o| o.name == s.name) {
@@ -103,9 +111,5 @@ fn mcp(config: &Config, args: &[&str], usage: &str) -> Result<(), String> {
             format!("{name} is {}", if s.enabled { "on" } else { "off" })
         }
         _ => return Err(usage.to_owned()),
-    };
-    cooee_core::mcp::check(&list)?;
-    save(path, &list).map_err(|e| format!("{}: {e}", path.display()))?;
-    cooee_core::say!("{said}");
-    Ok(())
+    })
 }

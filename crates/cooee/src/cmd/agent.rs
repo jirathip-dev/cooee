@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::{io, path::Path};
 
-use cooee_core::agents::is_id;
+use cooee_core::agents::{self, is_id};
 
 use crate::{
     cli::{Failed, Flag, Invocation},
@@ -44,13 +44,12 @@ fn add(config: &Path, from: &str, id: &str) -> Result<(), String> {
         ));
     }
     let dir = config.join("agents").join(id);
-    if dir.exists() {
-        return Err(format!("agent {id} is taken: pick another with --id <id>"));
-    }
-    for (name, text) in *files {
-        cooee_core::write_private(&dir.join(name), text.as_bytes())
-            .map_err(|e| format!("{}: {e}", dir.join(name).display()))?;
-    }
+    agents::make(config, id, files).map_err(|e| match e.kind() {
+        io::ErrorKind::AlreadyExists => {
+            format!("agent {id} is taken: pick another with --id <id>")
+        }
+        _ => format!("{}: {e}", dir.display()),
+    })?;
     cooee_core::say!("added agent {id} from sample {from}: {}", dir.display());
     Ok(())
 }

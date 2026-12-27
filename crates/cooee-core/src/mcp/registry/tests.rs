@@ -119,3 +119,62 @@ fn a_proposal_is_checked_carded_and_added_off_once_approved() {
     assert!(e.unwrap_err().contains("two servers of that name"));
     assert!(edit(None, |_| Ok(String::new())).is_err() && load(None).unwrap().is_empty());
 }
+
+#[test]
+fn servers_and_roots_saved_at_once_are_all_kept() {
+    let config = dir("at-once").join("config.toml");
+    fs::write(&config, "# mine\nport = 1\n").unwrap();
+    let start = std::sync::Barrier::new(9);
+    std::thread::scope(|s| {
+        for n in 0..8 {
+            let (config, start) = (&config, &start);
+            s.spawn(move || {
+                let server = Server {
+                    name: format!("s{n}"),
+                    kind: "stdio".to_owned(),
+                    command: "x-mcp".to_owned(),
+                    ..Server::default()
+                };
+                start.wait();
+                add(Some(config), server).unwrap();
+            });
+        }
+        start.wait();
+        crate::change_roots(&config, |r| r.push(PathBuf::from("/srv"))).unwrap();
+    });
+    let back = Config::load(&config).unwrap();
+    let mut names: Vec<&str> = back.mcp.iter().map(|s| s.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"]);
+    assert_eq!((back.port, back.roots), (1, vec![PathBuf::from("/srv")]));
+}
+
+#[test]
+fn an_approved_file_is_refused_over_a_newer_one() {
+    let config = dir("carded").join("config.toml");
+    fs::write(&config, "port = 1\n").unwrap();
+    let version = crate::disk::version(&[&config]);
+    let newer = "port = 1\nroots = [\"/srv\"]\n";
+    fs::write(&config, newer).unwrap();
+    let write = |version: &str| crate::chief::write_carded(&config, None, version, "port = 2\n");
+    let why = write(&version).unwrap_err().to_string();
+    assert!(why.contains("nothing was written"), "{why}");
+    assert_eq!(fs::read_to_string(&config).unwrap(), newer);
+    write(&crate::disk::version(&[&config])).unwrap();
+    assert_eq!(fs::read_to_string(&config).unwrap(), "port = 2\n");
+}
+
+#[test]
+fn a_config_that_links_to_a_missing_file_is_never_saved_over() {
+    let config = dir("dangling").join("config.toml");
+    let away = config.with_file_name("dotfiles.toml");
+    std::os::unix::fs::symlink(&away, &config).unwrap();
+    let server = Server {
+        name: "s".to_owned(),
+        command: "x-mcp".to_owned(),
+        ..Server::default()
+    };
+    add(Some(&config), server).unwrap_err();
+    crate::change_roots(&config, |r| r.push(PathBuf::from("/srv"))).unwrap_err();
+    assert_eq!(fs::read_link(&config).unwrap(), away);
+}

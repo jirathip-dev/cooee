@@ -1,7 +1,4 @@
-use std::{
-    path::Path,
-    sync::{Mutex, PoisonError},
-};
+use std::path::Path;
 
 use super::{Server, check, save};
 
@@ -15,17 +12,15 @@ pub fn load(config: Option<&Path>) -> Result<Vec<Server>, String> {
         .map_err(|e| e.to_string())
 }
 
-static REGISTRY: Mutex<()> = Mutex::new(());
-
-/// Changes the registry of config file `config` with `f` (its sentence on success), checks and saves it.
+/// Changes the registry of config file `config` with `f` (its sentence on success), checks and saves it, the file locked throughout; `f` saves nothing in that file itself.
 pub fn edit(
     config: Option<&Path>,
     f: impl FnOnce(&mut Vec<Server>) -> Result<String, String>,
 ) -> Result<String, String> {
-    let _held = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(c) = config else {
         return Err("there is no config file to save MCP servers in".to_owned());
     };
+    let _held = crate::locked(c).map_err(|e| format!("{}: {e}", c.display()))?;
     let mut list = load(Some(c))?;
     let said = f(&mut list)?;
     check(&list)?;

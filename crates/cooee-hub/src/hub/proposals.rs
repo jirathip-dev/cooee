@@ -3,8 +3,11 @@ use std::{collections::HashMap, sync::Mutex};
 pub use cooee_core::mcp::Proposal;
 use cooee_core::mcp::{KEEP, STOP};
 use cooee_core::{
-    Body, Card, Change, Item, agents,
+    Body, Card, Change, Item,
+    agents::Home,
+    chief,
     mcp::Server,
+    memory,
     shed_proto::ApprovalOption,
     skills::{self, Name, Skill},
 };
@@ -16,15 +19,34 @@ pub(crate) type Picked = Box<dyn FnOnce(&str) -> Result<String, String> + Send>;
 pub(super) enum Proposed {
     Server(Server),
     Skill {
-        persona: String,
+        home: Home,
         skill: Skill,
         replaces: Option<Name>,
     },
+    Memory(Home, memory::Edit),
+    Persona(Box<super::setup::Edit>),
     Later(Box<dyn FnOnce() -> Result<String, String> + Send>),
     Pick(Picked),
     Secret(super::secret::Asked),
     Change(Box<cooee_core::chief::Carded>),
 }
+
+impl Proposed {
+    fn home(&self) -> Option<&Home> {
+        match self {
+            Self::Skill { home, .. } | Self::Memory(home, _) => Some(home),
+            Self::Persona(edit) => Some(&edit.home),
+            Self::Change(c) => match &c.change {
+                chief::Change::File { home, .. } => home.as_ref(),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+const CLOSED: &str = "the chat was closed: nothing was written";
+const GONE: &str = "the bot was deleted or replaced: nothing was written";
 
 #[derive(Default)]
 pub(super) struct State {
@@ -59,7 +81,7 @@ impl Hub {
         self.raise_with(id, card, &options, p)
     }
 
-    fn raise_with(
+    pub(super) fn raise_with(
         &self,
         id: &str,
         (tool, form, detail): (String, &str, String),
@@ -136,7 +158,7 @@ impl Hub {
         option: &str,
         value: Option<&str>,
     ) -> Result<Option<String>, String> {
-        let p = lock(&self.areas.proposals.proposals).remove(&(id.to_owned(), item));
+        let p = self.proposal(id, item);
         match p {
             Some(Proposed::Pick(then)) => return then(option).map(Some),
             None if [KEEP, STOP].contains(&option) => {
@@ -158,20 +180,67 @@ impl Hub {
         match p.ok_or("this proposal ran out (cooee restarted): ask the agent again")? {
             Proposed::Server(s) => self.add_mcp(s).map(Some).map_err(|e| e.to_string()),
             Proposed::Skill {
-                persona,
+                home,
                 skill,
                 replaces,
             } => {
-                let dir = self.config_dir().ok_or("no config folder")?;
-                let home = agents::home(dir, &persona).map_err(|e| e.to_string())?;
-                skills::folder(&home)
-                    .save(&skill, replaces.as_ref())
+                skills::change(&home, |to| to.save(&skill, replaces.as_ref()))
                     .map_err(|e| e.to_string())?;
                 Ok(Some(format!("saved skill {}", skill.name())))
             }
+            Proposed::Memory(home, e) => {
+                let kept = memory::remember(&home, memory::By::Persona, &e, now());
+                let kept = kept.map_err(|e| e.to_string())?;
+                let said = kept.map(|n| format!("kept as [{}]", n.id));
+                Ok(Some(said.unwrap_or_else(|| "forgotten".to_owned())))
+            }
             Proposed::Later(then) => then().map(Some),
             Proposed::Secret(a) => self.drop_secret((id, item), &a, value).map(Some),
-            Proposed::Change(_) | Proposed::Pick(_) => Ok(None),
+            Proposed::Change(_) | Proposed::Pick(_) | Proposed::Persona(_) => Ok(None),
         }
     }
+
+    pub(super) fn proposal(&self, id: &str, item: u64) -> Option<Proposed> {
+        lock(&self.areas.proposals.proposals).remove(&(id.to_owned(), item))
+    }
+
+    pub(super) fn drop_abandoned(&self) {
+        let held: Vec<(String, u64, Option<Home>)> = lock(&self.areas.proposals.proposals)
+            .iter()
+            .map(|((id, item), p)| (id.clone(), *item, p.home().cloned()))
+            .collect();
+        for (id, item, home) in held {
+            let Ok(live) = self.entry(&id) else {
+                drop(self.proposal(&id, item));
+                continue;
+            };
+            let Some(home) = home else { continue };
+            let closed = lock(&live).meta.closed;
+            if !closed && !home.gone() {
+                continue;
+            }
+            let why = if closed { CLOSED } else { GONE };
+            if let Err(e) = self.ran_out(&id, item, why) {
+                cooee_core::note!("cooee: {id}: a card that ran out: {e}");
+            }
+        }
+    }
+
+    fn ran_out(&self, id: &str, item: u64, why: &str) -> Result<(), HubError> {
+        let live = self.live(id)?;
+        let mut live = lock(&live);
+        if !live.chat.items.iter().any(|i| i.id == item && i.waits()) {
+            return Ok(());
+        }
+        drop(self.proposal(id, item));
+        let done = live.chat.update(item, 0, |b| {
+            if let Body::Approval { card, .. } = b {
+                card.line = Some(why.to_owned());
+            }
+        });
+        Ok(live.publish(self, done.map(Change::Item).into_iter().collect())?)
+    }
 }
+
+#[cfg(test)]
+mod tests;

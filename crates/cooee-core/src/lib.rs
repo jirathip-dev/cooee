@@ -17,7 +17,7 @@ mod tests;
 use cooee_base::{note_retired, toml_text};
 use cooee_proto::Retired;
 
-pub use config::{Apns, Config, ConfigError, Fresh, Perf, save_roots};
+pub use config::{Apns, Config, ConfigError, Fresh, Perf, change_roots};
 pub use cooee_agents::{
     Agent, Calls, Entry, Launch, Plain, Provider, Providers, SHED_MIN_PROTOCOL, Shed, ShedError,
     Spec, Streamed, agents, agents_fix, logins, mail, memory, models, provider, rules, shed_fix,
@@ -25,8 +25,8 @@ pub use cooee_agents::{
 };
 pub use cooee_auth::{Claim, Credential, Device, Devices, devices, label, pairing, secrets};
 pub use cooee_base::{
-    clock, disk, gitignore, group, note, out, random, redact, runner, say, say_open, sha256,
-    write_private,
+    clock, create_private, disk, gitignore, group, locked, note, out, random, redact, runner, say,
+    say_open, sha256, write_private,
 };
 pub use cooee_computer as computer;
 pub use cooee_connectors::connectors;

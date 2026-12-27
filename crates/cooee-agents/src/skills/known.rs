@@ -77,7 +77,7 @@ pub fn known(a: &Agent, config: Option<&Path>) -> Known {
 mod tests {
     use std::fs;
 
-    use super::*;
+    use super::{super::change, *};
 
     #[test]
     fn a_new_changed_or_removed_skill_is_news_once() {
@@ -92,13 +92,12 @@ mod tests {
             ..Agent::default()
         };
         let now = || known(&scout, Some(&dir));
-        let skills = folder(&agents::home(&dir, "scout").unwrap());
+        let home = agents::home(&dir, "scout").unwrap();
         let save = |body: &str| {
             let packing = Skill::new("packing".parse().unwrap(), "For trips.", body).unwrap();
-            let had = skills.read(packing.name()).is_ok();
-            skills
-                .save(&packing, had.then_some(packing.name()))
-                .unwrap();
+            let had = folder(&home).read(packing.name()).is_ok();
+            let had = had.then_some(packing.name());
+            change(&home, |skills| skills.save(&packing, had)).unwrap();
         };
         assert_eq!(now().news(""), None);
         save("Pack socks.");
@@ -114,7 +113,7 @@ mod tests {
             ..scout.clone()
         };
         assert_eq!(known(&lent, Some(&dir)), Known::default());
-        skills.remove(&"packing".parse().unwrap()).unwrap();
+        change(&home, |skills| skills.remove(&"packing".parse().unwrap())).unwrap();
         assert_eq!(now().news(&first.mark).as_deref(), Some(GONE));
         assert_eq!(now().mark, "");
         fs::remove_dir_all(&dir).ok();

@@ -24,8 +24,25 @@ impl Setup {
         )
     }
 
+    fn hold(&self, path: &Path) -> Result<Option<fs::File>, String> {
+        if self.dry_run {
+            return Ok(None);
+        }
+        let dir = path.parent().unwrap_or(path);
+        if !dir.exists() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            cooee_core::gitignore::write(dir).map_err(|e| e.to_string())?;
+        }
+        let held = cooee_core::locked(path);
+        held.map(Some)
+            .map_err(|e| format!("{}: {e}", path.display()))
+    }
+
     pub(super) fn config(&self, path: &Path) -> Result<(Config, bool), String> {
-        let text = fs::read_to_string(path).unwrap_or_default();
+        let _held = self.hold(path)?;
+        let text = cooee_core::disk::text(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .unwrap_or_default();
         let keys: toml::Table = text
             .parse()
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -52,11 +69,6 @@ impl Setup {
             let head: String = add.iter().flat_map(|k| [k.as_str(), "\n"]).collect();
             let new = format!("{head}{text}");
             self.write(path, &new, || {
-                let dir = path.parent().unwrap_or(path);
-                if !dir.exists() {
-                    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-                    cooee_core::gitignore::write(dir).map_err(|e| e.to_string())?;
-                }
                 cooee_core::write_private(path, new.as_bytes()).map_err(|e| e.to_string())
             })?;
         }

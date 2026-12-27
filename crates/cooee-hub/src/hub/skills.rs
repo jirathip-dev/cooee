@@ -42,7 +42,7 @@ impl Hub {
         );
         let detail = skills::diff(&old, &skill.file());
         let pending = Proposed::Skill {
-            persona,
+            home,
             skill,
             replaces,
         };
@@ -65,8 +65,7 @@ impl Hub {
             .ok_or_else(|| io::Error::other("no config folder"))
             .and_then(|c| agents::home(c, &persona))
             .map_err(|_| HubError::Refused(format!("thread {id} has no persona")))?;
-        let done = library
-            .update(&skills::folder(&home), &skills::fetch(work))
+        let done = skills::stock(&home, &skills::fetch(work), |to, f| library.update(to, f))
             .map_err(|e| HubError::Refused(e.to_string()))?;
         let mut said = Vec::new();
         for (name, u) in done {
@@ -79,7 +78,7 @@ impl Hub {
                     );
                     let detail = skills::diff(&old, &new.file());
                     let pending = Proposed::Skill {
-                        persona: persona.clone(),
+                        home: home.clone(),
                         skill: new,
                         replaces: Some(name.clone()),
                     };

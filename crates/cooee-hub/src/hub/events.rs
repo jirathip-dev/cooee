@@ -272,6 +272,7 @@ impl Hub {
         self.look_again();
         self.deadlines(now);
         self.expire(now);
+        self.drop_abandoned();
         self.settle_unsure(now);
         self.send_waiting(now);
         for live in self.all() {

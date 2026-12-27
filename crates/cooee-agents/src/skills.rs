@@ -4,17 +4,16 @@ pub use shed_skills::{
     Entry, Error, Fetch, Flaw, Folder, Git, Library, Limit, MAX, Name, Skill, Source, Update, gate,
 };
 
-use crate::{
-    agents::Home,
-    api::{FetchedSkill, SkillDraft, SkillEntry},
-};
+use crate::api::{FetchedSkill, SkillDraft, SkillEntry};
 use cooee_proto::skills::title;
 
 mod known;
 mod link;
+mod shelf;
 
 pub use known::{Known, known, listed};
 pub use link::{Fetched, Link};
+pub use shelf::{Shelf, change, folder, stock};
 
 const INDEX: &str = include_str!("../../../skills/index.toml");
 
@@ -60,12 +59,6 @@ impl Git for RunnerGit {
 }
 
 static GIT: RunnerGit = RunnerGit;
-
-/// The persona's skills folder, held to [`Limit::Short`] (120 characters).
-#[must_use]
-pub fn folder(home: &Home) -> Folder {
-    Folder::at(home.path().join("skills"), Limit::Short)
-}
 
 /// A git fetcher backed by [`crate::runner::command`], using `work` as its scratch folder.
 #[must_use]

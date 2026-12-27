@@ -16,7 +16,8 @@ mod toml_text;
 
 pub use authority::{LOOPBACK, host_of};
 pub use bytes::{
-    SYNCS, hex, lock_file, lock_of, random, sha256, sync_dir, sync_file, write_private,
+    SYNCS, create_private, hex, lock_file, lock_of, locked, locked_inside, random, sha256,
+    sync_dir, sync_file, try_locked_inside, write_inside, write_private,
 };
 pub use redact::redact;
 pub use retired::note_retired;

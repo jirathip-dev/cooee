@@ -2,7 +2,7 @@ use cooee_core::{
     Kind, Thread,
     agents::Role,
     chief::{self, Carded, Change},
-    disk, mcp, secrets,
+    mcp, secrets,
 };
 
 use super::{Hub, HubError, proposals::Proposed};
@@ -98,16 +98,11 @@ impl Hub {
             }
             Change::File {
                 path,
+                home,
                 version,
                 text,
             } => {
-                if disk::version(&[path]) != *version {
-                    return Err(
-                        "changed on disk since the card was made: nothing was written, ask again"
-                            .to_owned(),
-                    );
-                }
-                cooee_core::write_private(path, text.as_bytes()).map_err(e)?;
+                chief::write_carded(path, home.as_ref(), version, text).map_err(e)?;
                 return Ok(format!("{} is saved", path.display()));
             }
         }

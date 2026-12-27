@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{io, sync::Arc};
 
 use axum::{
     Router,
@@ -77,10 +77,12 @@ async fn persona_put(
 }
 
 async fn removed(app: &AppState, id: String) -> Result<(), HubError> {
-    let (asked, who) = (id.clone(), id.clone());
-    on::personas(app, move |_, c| agents::removable(c, &asked).map(drop)).await?;
-    on::runner(app, move |r| r.delete_of(&who)).await?;
-    on::personas(app, move |_, c| agents::remove(c, &id)).await
+    let runner = Arc::clone(&app.runner);
+    let remove = move |_: &std::path::Path, c: &std::path::Path| {
+        let routines = || runner.delete_of(&id).map_err(io::Error::other);
+        agents::remove(&agents::home(c, &id)?, routines)
+    };
+    on::personas(app, remove).await
 }
 
 async fn persona_delete(

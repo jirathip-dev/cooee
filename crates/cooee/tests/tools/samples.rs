@@ -1,7 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
 };
 
 use cooee_core::routines::Schedule;
@@ -99,4 +99,42 @@ fn an_id_that_is_taken_is_refused() {
         fs::read_to_string(&toml).unwrap(),
         "name = \"Kai\"\nagent = \"fake-acp\"\n"
     );
+}
+
+#[test]
+fn two_samples_added_under_one_id_at_once_make_one_whole_agent() {
+    let dir = scratch("samples-at-once");
+    for n in 0..10 {
+        let id = format!("kai-{n}");
+        let adding = ["planner", "writer"].map(|from| {
+            let add = Command::new(env!("CARGO_BIN_EXE_cooee"))
+                .arg("--config")
+                .arg(dir.join("config.toml"))
+                .args(["agent", "add", "--from", from, "--id", &id])
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn();
+            (from, add.unwrap())
+        });
+        let mut made = Vec::new();
+        for (from, add) in adding {
+            let out = add.wait_with_output().unwrap();
+            if out.status.success() {
+                made.push(from);
+            } else {
+                let why = String::from_utf8(out.stderr).unwrap();
+                assert!(why.contains("is taken"), "{why}");
+            }
+        }
+        let [from] = made[..] else {
+            panic!("{id}: {made:?}")
+        };
+        for f in ["agent.toml", "CHARACTER.md", "INSTRUCTIONS.md"] {
+            assert_eq!(
+                fs::read(dir.join("agents").join(&id).join(f)).unwrap(),
+                fs::read(samples().join(from).join(f)).unwrap(),
+                "{id}: {f}"
+            );
+        }
+    }
 }

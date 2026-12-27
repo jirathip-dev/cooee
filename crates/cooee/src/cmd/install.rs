@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -24,14 +24,25 @@ pub(super) fn run(inv: &Invocation) -> Result<(), Failed> {
     Ok(install(path, inv.instance(), port, inv.explicit())?)
 }
 
+fn unread(path: &Path, e: &io::Error) -> String {
+    format!("{}: {e}", path.display())
+}
+
+fn there(path: &Path) -> Result<bool, String> {
+    let text = cooee_core::disk::text(path).map_err(|e| unread(path, &e))?;
+    Ok(text.is_some())
+}
+
 fn install(path: Option<PathBuf>, instance: &str, port: u16, explicit: bool) -> Result<(), String> {
     let path = path.ok_or("no config path: set HOME")?;
-    if !path.exists() {
+    if !there(&path)? {
         let hosts = tailnet_name().map(|n| format!("allowed_hosts = [{n:?}]\n"));
         let toml = format!("port = {port}\n{}", hosts.unwrap_or_default());
-        fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|e| e.to_string())?;
-        fs::write(&path, toml).map_err(|e| e.to_string())?;
-        cooee_core::say!("wrote {}", path.display());
+        let _held = cooee_core::locked(&path).map_err(|e| e.to_string())?;
+        if !there(&path)? {
+            cooee_core::create_private(&path, toml.as_bytes()).map_err(|e| unread(&path, &e))?;
+            cooee_core::say!("wrote {}", path.display());
+        }
     }
     let config = load(Some(&path), instance)?;
     if config.port != port {

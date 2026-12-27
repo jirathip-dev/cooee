@@ -1,4 +1,7 @@
-use std::{fs, process::Command};
+use std::{
+    fs,
+    process::{Command, Stdio},
+};
 
 use crate::support::scratch;
 
@@ -114,4 +117,31 @@ fn the_mac_adds_toggles_and_removes_servers_with_references_only() {
         text.ends_with("enabled = true\nprovides = [\"web\"]\n"),
         "{text}"
     );
+}
+
+#[test]
+fn servers_added_by_several_processes_at_once_are_all_kept() {
+    let dir = scratch("mcp-at-once");
+    let config = dir.join("config.toml");
+    fs::write(&config, "port = 1\n").unwrap();
+    let names: Vec<String> = (0..8).map(|n| format!("s{n}")).collect();
+    let adding: Vec<_> = names
+        .iter()
+        .map(|name| {
+            Command::new(env!("CARGO_BIN_EXE_cooee"))
+                .arg("--config")
+                .arg(&config)
+                .args(["mcp", "add", name, "x-mcp"])
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for mut add in adding {
+        assert!(add.wait().unwrap().success());
+    }
+    let text = fs::read_to_string(&config).unwrap();
+    for name in names {
+        assert!(text.contains(&format!("name = \"{name}\"")), "{text}");
+    }
 }

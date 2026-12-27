@@ -105,7 +105,7 @@ impl Setup {
         shed()?;
         let (config, changed) = self.config(path)?;
         self.agents(&config)?;
-        let picks = self.picks(&config, path);
+        let picks = self.picks(&config, path)?;
         if picks.as_ref().is_none_or(super::pack::Picks::chief) {
             self.chief(&config, path)?;
         } else {

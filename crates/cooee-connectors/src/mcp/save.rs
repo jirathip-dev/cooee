@@ -1,4 +1,4 @@
-use std::{fs, io, path::Path};
+use std::{io, path::Path};
 
 use super::{Server, var};
 
@@ -29,17 +29,11 @@ pub(super) fn with_tables(text: &str, tables: &[String]) -> io::Result<String> {
     Ok(format!("{}{out}", kept.trim_end()).trim_start().to_owned() + "\n")
 }
 
-fn read(path: &Path) -> io::Result<String> {
-    match fs::read_to_string(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        text => text,
-    }
-}
-
-/// Writes the registry `servers` into the config file at `path`, replacing only its `[[mcp]]` tables.
+/// Writes the registry `servers` into the config file at `path`, replacing only its `[[mcp]]` tables; the caller holds the file's lock ([`cooee_base::locked`]).
 pub fn save(path: &Path, servers: &[Server]) -> io::Result<()> {
+    let text = cooee_base::disk::text(path)?.unwrap_or_default();
     let tables: Vec<String> = servers.iter().map(Server::toml).collect();
-    crate::write_private(path, with_tables(&read(path)?, &tables)?.as_bytes())
+    crate::write_private(path, with_tables(&text, &tables)?.as_bytes())
 }
 
 /// Saves secret `name` (see [`crate::secrets::set`]).

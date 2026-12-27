@@ -17,14 +17,7 @@ impl Hub {
                 (None, _) => format!("forget {}'s notes {}", meta.profile, e.forget.join(", ")),
             };
             let (detail, e) = (e.text.clone().unwrap_or_default(), e.clone());
-            let then = Box::new(move || {
-                memory::remember(&home, memory::By::Persona, &e, now())
-                    .map(|n| {
-                        n.map_or_else(|| "forgotten".to_owned(), |n| format!("kept as [{}]", n.id))
-                    })
-                    .map_err(|e| e.to_string())
-            });
-            self.raise(id, (what, "memory", detail), Proposed::Later(then))?;
+            self.raise(id, (what, "memory", detail), Proposed::Memory(home, e))?;
             return Ok(
                 "Proposed. The owner sees a card; nothing is saved until they approve it."
                     .to_owned(),

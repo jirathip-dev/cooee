@@ -133,7 +133,7 @@ async fn persona(
     Json(a): Json<AgentAsk>,
 ) -> Result<Answer<String>> {
     asked(&app, (&h, a), |hub, (id, token), s| {
-        hub.update_persona(id, token, args::<PersonaUpdate>(s)?)
+        hub.update_persona(id, token, &args::<PersonaUpdate>(s)?)
     })
     .await
 }

@@ -1,8 +1,8 @@
-use std::io;
+use std::{io, path::Path};
 
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::{Path as Segment, State},
 };
 use cooee_core::{
     agents,
@@ -17,14 +17,21 @@ use crate::{
     routing::{delete, get, post, put},
 };
 
-fn folder(config: &std::path::Path, id: &str) -> io::Result<skills::Folder> {
+fn folder(config: &Path, id: &str) -> io::Result<skills::Shelf> {
     Ok(skills::folder(&agents::home(config, id)?))
+}
+
+fn change<T>(
+    (config, id): (&Path, &str),
+    f: impl FnOnce(&skills::Folder) -> Result<T, skills::Error>,
+) -> io::Result<T> {
+    skills::change(&agents::home(config, id)?, f).map_err(skills::io_err)
 }
 
 async fn skill_list(
     State(app): State<AppState>,
     _: Paired,
-    Path(id): Path<String>,
+    Segment(id): Segment<String>,
 ) -> Result<Answer<Vec<SkillEntry>>> {
     on_personas(&app, move |_, c| {
         let listed = folder(c, &id)?.list().map_err(skills::io_err)?;
@@ -36,12 +43,12 @@ async fn skill_list(
 async fn skill_add(
     State(app): State<AppState>,
     _: Paired,
-    Path(id): Path<String>,
+    Segment(id): Segment<String>,
     Json(d): Json<SkillDraft>,
 ) -> Result<Answer<SkillDraft>> {
     on_personas(&app, move |_, c| {
         let skill = skills::made(&d)?;
-        folder(c, &id)?.save(&skill, None).map_err(skills::io_err)?;
+        change((c, &id), |to| to.save(&skill, None))?;
         Ok(skills::draft(&skill))
     })
     .await
@@ -50,7 +57,7 @@ async fn skill_add(
 async fn skill_get(
     State(app): State<AppState>,
     _: Paired,
-    Path((id, name)): Path<(String, String)>,
+    Segment((id, name)): Segment<(String, String)>,
 ) -> Result<Answer<SkillDraft>> {
     on_personas(&app, move |_, c| {
         let name: Name = name.parse().map_err(skills::io_err)?;
@@ -63,14 +70,13 @@ async fn skill_get(
 async fn skill_put(
     State(app): State<AppState>,
     _: Paired,
-    Path((id, name)): Path<(String, String)>,
+    Segment((id, name)): Segment<(String, String)>,
     Json(d): Json<SkillDraft>,
 ) -> Result<Answer<SkillDraft>> {
     on_personas(&app, move |_, c| {
         let replaces: Name = name.parse().map_err(skills::io_err)?;
         let skill = skills::made(&d)?;
-        let saved = folder(c, &id)?.save(&skill, Some(&replaces));
-        saved.map_err(skills::io_err)?;
+        change((c, &id), |to| to.save(&skill, Some(&replaces)))?;
         Ok(skills::draft(&skill))
     })
     .await
@@ -79,11 +85,11 @@ async fn skill_put(
 async fn skill_delete(
     State(app): State<AppState>,
     _: Paired,
-    Path((id, name)): Path<(String, String)>,
+    Segment((id, name)): Segment<(String, String)>,
 ) -> Result<Answer<Empty>> {
     on_personas(&app, move |_, c| {
         let name: Name = name.parse().map_err(skills::io_err)?;
-        folder(c, &id)?.remove(&name).map_err(skills::io_err)?;
+        change((c, &id), |to| to.remove(&name))?;
         Ok(Empty {})
     })
     .await
@@ -92,12 +98,13 @@ async fn skill_delete(
 async fn skill_link(
     State(app): State<AppState>,
     _: Paired,
-    Path(id): Path<String>,
+    Segment(id): Segment<String>,
     Json(l): Json<SkillLink>,
 ) -> Result<Answer<FetchedSkill>> {
     let work = app.data.0.join("skills-fetch");
     on_personas(&app, move |_, c| {
-        let folder = folder(c, &id)?;
+        let home = agents::home(c, &id)?;
+        let folder = skills::folder(&home);
         let link: Link = l.link.parse().map_err(skills::io_err)?;
         let pin = l.commit.as_deref().map(str::parse).transpose();
         let pin = pin.map_err(skills::io_err)?;
@@ -105,7 +112,7 @@ async fn skill_link(
             .fetch(&skills::fetch(&work), pin.as_ref(), folder.limit())
             .map_err(skills::io_err)?;
         match pin {
-            Some(_) => got.save(&folder),
+            Some(_) => skills::change(&home, |to| got.save(to)),
             None => folder.check(&got.skill, None).map(drop),
         }
         .map_err(skills::io_err)?;
@@ -117,7 +124,7 @@ async fn skill_link(
 async fn skill_update(
     State(app): State<AppState>,
     _: Paired,
-    Path(id): Path<String>,
+    Segment(id): Segment<String>,
 ) -> Result<Answer<Vec<String>>> {
     let index = app.config.skill_index.clone();
     let work = app.data.0.join("skills-fetch");

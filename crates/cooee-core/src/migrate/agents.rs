@@ -234,8 +234,8 @@ impl Plan {
             }
             a.settings = Some(rel.to_owned());
         }
-        for (name, bytes) in agents::files(&a) {
-            self.write(dir.join(name), from, bytes, String::new());
+        for (name, text) in agents::files(&a) {
+            self.write(dir.join(name), from, text.into_bytes(), String::new());
         }
         self.kept(&a.id);
     }

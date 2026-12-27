@@ -15,7 +15,10 @@ mod shed;
 pub mod skills;
 
 use cooee_auth::secrets;
-use cooee_base::{clock, disk, hex, note, random, redact, runner, toml_text, write_private};
+use cooee_base::{
+    clock, disk, hex, locked, locked_inside, note, random, redact, runner, toml_text,
+    try_locked_inside, write_inside, write_private,
+};
 use cooee_connectors::mcp;
 use cooee_proto::{Body, Card, action, api, env_var, routines, shed_proto};
 use cooee_store::{Thread, perf};

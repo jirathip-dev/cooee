@@ -1,14 +1,24 @@
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
-/// Writes `roots` (`~/x` under `$HOME`) into the config file at `path`, replacing only its `roots` key (or adding it at the top), so every other line and comment stays; atomically.
-pub fn save_roots(path: &Path, roots: &[PathBuf]) -> io::Result<()> {
-    let text = match fs::read_to_string(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        text => text?,
-    };
+use super::Config;
+
+/// Changes the roots of the config file at `path` with `change`, from what it holds now to what is given back, the file locked throughout: only its `roots` key is replaced (or added at the top, `~/x` under `$HOME`), so every other line and comment stays.
+pub fn change_roots(
+    path: &Path,
+    change: impl FnOnce(&mut Vec<PathBuf>),
+) -> io::Result<Vec<PathBuf>> {
+    let _held = crate::locked(path)?;
+    let mut roots = Config::load(path).map_err(io::Error::other)?.roots;
+    change(&mut roots);
+    save(path, &roots)?;
+    Ok(roots)
+}
+
+fn save(path: &Path, roots: &[PathBuf]) -> io::Result<()> {
+    let text = crate::disk::text(path)?.unwrap_or_default();
     let home = crate::env_var("HOME").map(PathBuf::from);
     let roots: Vec<String> = roots
         .iter()
@@ -31,10 +41,9 @@ pub fn save_roots(path: &Path, roots: &[PathBuf]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::env;
+    use std::{env, fs};
 
     use super::*;
-    use crate::Config;
 
     #[test]
     fn saving_roots_keeps_the_other_lines() {
@@ -45,14 +54,18 @@ mod tests {
         let text =
             "# mine\nport = 1\nroots = [\n  \"/a\",\n] # old\n\n[[providers]]\nname = \"x\"\n";
         fs::write(&path, text).unwrap();
-        save_roots(&path, &[home.join("P q"), PathBuf::from("/b\"c")]).unwrap();
+        let now = change_roots(&path, |r| {
+            assert_eq!(*r, [PathBuf::from("/a")]);
+            *r = vec![home.join("P q"), PathBuf::from("/b\"c")];
+        });
+        assert_eq!(now.unwrap().len(), 2);
         let saved = fs::read_to_string(&path).unwrap();
         assert_eq!(
             saved,
             "# mine\nport = 1\nroots = [\"~/P q\",\"/b\\\"c\"] # old\n\n[[providers]]\nname = \"x\"\n"
         );
         fs::write(&path, "port = 1\n").unwrap();
-        save_roots(&path, std::slice::from_ref(&home)).unwrap();
+        change_roots(&path, |r| r.push(home.clone())).unwrap();
         assert_eq!(Config::load(&path).unwrap().roots, [home]);
         fs::remove_file(&path).unwrap();
     }

@@ -70,36 +70,35 @@ impl Carded {
         })
     }
 
-    /// Sets persona `old`'s variables and MCP picks (of `servers`), each given; the card is `agent.toml`'s diff.
+    /// Sets persona `id`'s variables and MCP picks (of `servers`), each given, from what its file holds now; the card is `agent.toml`'s diff.
     pub fn access(
         config: &std::path::Path,
-        old: &Agent,
+        id: &str,
         ask: Access,
         servers: &[Server],
     ) -> Result<Self, String> {
-        let new = Agent {
-            env: ask.env.unwrap_or_else(|| old.env.clone()),
-            mcp: ask.mcp.unwrap_or_else(|| old.mcp.clone()),
-            ..old.clone()
-        };
-        if let Some(p) = new.mcp.iter().find(|p| server(servers, &p.server).is_err()) {
-            return Err(format!("NO_SERVER: no MCP server {}", p.server));
-        }
-        agents::check(&new)?;
         let launch = |a: &'_ Agent| {
             text(&Launch {
                 env: &a.env,
                 mcp: &a.mcp,
             })
         };
-        let (was, now) = (launch(old)?, launch(&new)?);
-        let path = agents::home(config, &old.id)
-            .map_err(|e| e.to_string())?
-            .path()
-            .join("agent.toml");
-        let title = format!("change {}'s variables or MCP servers", old.id);
-        Self::file(&path, title, |t| {
-            disk::patch(t, &was, &now).map_err(|e| e.to_string())
+        let home = agents::home(config, id).map_err(|e| e.to_string())?;
+        let path = home.path().join("agent.toml");
+        let title = format!("change {id}'s variables or MCP servers");
+        Self::file((&path, Some(home)), title, |t| {
+            let old: Agent = toml::from_str(t).map_err(|e| e.message().to_owned())?;
+            let was = launch(&old)?;
+            let new = Agent {
+                env: ask.env.unwrap_or_else(|| old.env.clone()),
+                mcp: ask.mcp.unwrap_or_else(|| old.mcp.clone()),
+                ..old
+            };
+            for p in &new.mcp {
+                server(servers, &p.server)?;
+            }
+            agents::check(&new)?;
+            disk::patch(t, &was, &launch(&new)?).map_err(|e| e.to_string())
         })
     }
 }

@@ -39,8 +39,33 @@ pub fn lock_of(path: &Path) -> std::path::PathBuf {
 
 /// Opens the lock beside `path` ([`lock_of`]), owner-only, to be locked, narrowing an older, wider one it may change.
 pub fn lock_file(path: &Path) -> io::Result<fs::File> {
-    use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(path.parent().unwrap_or(path))?;
+    open_lock(path)
+}
+
+/// Holds `path`'s lock ([`lock_file`]) until the returned file is dropped, waiting for any other thread or process that has it; taking it twice in one call chain never returns.
+pub fn locked(path: &Path) -> io::Result<fs::File> {
+    let lock = lock_file(path)?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+/// [`locked`] for a file whose folder must be there already: `NotFound` when it is gone, never made again.
+pub fn locked_inside(path: &Path) -> io::Result<fs::File> {
+    let lock = open_lock(path)?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+/// [`locked_inside`] without waiting: `WouldBlock` when another has it.
+pub fn try_locked_inside(path: &Path) -> io::Result<fs::File> {
+    let lock = open_lock(path)?;
+    lock.try_lock()?;
+    Ok(lock)
+}
+
+fn open_lock(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::PermissionsExt;
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -55,12 +80,35 @@ pub fn lock_file(path: &Path) -> io::Result<fs::File> {
 
 /// Replaces `path` with `bytes`, mode 0600: a temp file of its own (its whole name plus process and write, so concurrent writers and same-stem files never share one) fsynced and renamed over it.
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-    let dir = path
-        .parent()
+    fs::create_dir_all(folder(path))?;
+    write_inside(path, bytes)
+}
+
+/// Makes `path` with `bytes`, mode 0600: `AlreadyExists`, and nothing written, when anything is there, a link to a missing file too.
+pub fn create_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    let written = f.write_all(bytes).and_then(|()| sync_file(&f));
+    if written.is_err() {
+        fs::remove_file(path).ok();
+    }
+    written?;
+    sync_dir(folder(path))
+}
+
+fn folder(path: &Path) -> &Path {
+    path.parent()
         .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    fs::create_dir_all(dir)?;
+        .unwrap_or(Path::new("."))
+}
+
+/// [`write_private`] for a file whose folder must be there already: `NotFound` when it is gone, never made again.
+pub fn write_inside(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let dir = folder(path);
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(format!(".tmp-{}-{n}", std::process::id()));
@@ -146,6 +194,59 @@ mod tests {
         names.sort();
         assert_eq!(names, ["a.png", "a.txt"]);
         assert_eq!(fs::read(dir.join("a.png")).unwrap(), b"p");
+    }
+
+    #[test]
+    fn a_private_file_is_made_only_where_nothing_is() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-bytes-new-{}", std::process::id())),
+        );
+        fs::remove_dir_all(&dir).ok();
+        fs::create_dir_all(&dir).unwrap();
+        let (path, target) = (dir.join("a.toml"), dir.join("gone.toml"));
+        std::os::unix::fs::symlink(&target, dir.join("link.toml")).unwrap();
+        create_private(&path, b"x").unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        for there in [&path, &dir.join("link.toml")] {
+            let why = create_private(there, b"y").unwrap_err();
+            assert_eq!(why.kind(), io::ErrorKind::AlreadyExists);
+        }
+        assert_eq!(fs::read(&path).unwrap(), b"x");
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn a_held_lock_keeps_others_out_until_dropped_and_a_gone_folder_stays_gone() {
+        let dir = crate::scratch::owned(
+            std::env::temp_dir().join(format!("cooee-bytes-lock-{}", std::process::id())),
+        );
+        let path = dir.join("a.toml");
+        assert_eq!(
+            locked_inside(&path).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        assert_eq!(
+            write_inside(&path, b"x").unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        assert!(!dir.exists());
+        let held = locked(&path).unwrap();
+        let other = lock_file(&path).unwrap();
+        assert!(matches!(
+            other.try_lock(),
+            Err(fs::TryLockError::WouldBlock)
+        ));
+        assert_eq!(
+            try_locked_inside(&path).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(held);
+        other.try_lock().unwrap();
+        drop(other);
+        locked_inside(&path).unwrap();
+        write_inside(&path, b"x").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"x");
     }
 
     #[test]

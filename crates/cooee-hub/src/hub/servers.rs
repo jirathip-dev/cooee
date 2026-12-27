@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Mutex};
+use std::path::Path;
 
 use cooee_core::{
     Config, Launch,
@@ -9,13 +9,8 @@ use serde_json::json;
 use super::{
     Hub, HubError, Recipe,
     away::{self, machine},
-    lock, refused,
 };
 
-#[derive(Default)]
-pub(super) struct State {
-    registry: Mutex<()>,
-}
 impl Hub {
     /// Agents' MCP proxies reach cooee at `url` (`cooee serve`, once it listens).
     pub fn listening(&self, url: String) {
@@ -38,17 +33,7 @@ impl Hub {
         &self,
         f: impl FnOnce(&mut Vec<Server>) -> Result<String, String>,
     ) -> Result<String, HubError> {
-        let _held = lock(&self.areas.servers.registry);
-        let Some(c) = &self.config else {
-            return Err(HubError::Refused(
-                "there is no config file to save MCP servers in".to_owned(),
-            ));
-        };
-        let mut list = self.mcp()?;
-        let said = f(&mut list).map_err(HubError::Refused)?;
-        mcp::check(&list).map_err(HubError::Refused)?;
-        mcp::save(c, &list).map_err(|e| refused(c, &e))?;
-        Ok(said)
+        mcp::edit(self.config.as_deref(), f).map_err(HubError::Refused)
     }
 
     pub(crate) fn config_dir(&self) -> Option<&Path> {

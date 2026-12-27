@@ -14,7 +14,15 @@ pub(super) fn refused(why: String) -> io::Error {
 }
 
 pub(super) fn parse(file: &Path) -> Result<Agent, String> {
-    let text = fs::read_to_string(file).map_err(|e| e.kind().to_string())?;
+    parsed(&text_of(fs::read(file))?, file)
+}
+
+fn text_of(read: io::Result<Vec<u8>>) -> Result<String, String> {
+    let text = read.map_err(|e| e.kind().to_string())?;
+    String::from_utf8(text).map_err(|_| io::ErrorKind::InvalidData.to_string())
+}
+
+pub(super) fn parsed(text: &str, file: &Path) -> Result<Agent, String> {
     let line = |e: toml::de::Error| {
         let at = e.span().map_or(0, |s| s.start);
         format!(
@@ -22,8 +30,8 @@ pub(super) fn parse(file: &Path) -> Result<Agent, String> {
             text[..at].matches('\n').count() + 1
         )
     };
-    let a: Agent = toml::from_str(&text).map_err(line)?;
-    let table: toml::Table = toml::from_str(&text).map_err(line)?;
+    let a: Agent = toml::from_str(text).map_err(line)?;
+    let table: toml::Table = toml::from_str(text).map_err(line)?;
     if let Some(k) = ["id", "character", "instructions", "version"]
         .into_iter()
         .find(|k| table.contains_key(*k))
@@ -52,22 +60,24 @@ pub fn style(set: Option<Style>) -> Style {
 pub(super) const FILES: [&str; 3] = ["agent.toml", "INSTRUCTIONS.md", "CHARACTER.md"];
 
 fn load(d: &Path, id: &str) -> Result<Agent, String> {
-    let a = parse(&d.join("agent.toml"))?;
+    let files = FILES.map(|f| d.join(f));
+    let (read, version) = disk::read(&files);
+    let [card, instructions, character] = read.map(text_of);
+    let a = parsed(&card?, &d.join("agent.toml"))?;
     if a.role == Role::Chief && id != super::CHIEF {
         return Err("only cooee's own Chief, folder chief, has role chief".to_owned());
     }
-    let md = |n: &str| fs::read_to_string(d.join(n)).unwrap_or_default();
     let folder = match a.folder.as_str() {
         "" | "scratch" => a.folder.clone(),
         f => whole(Path::new(f), d).display().to_string(),
     };
     Ok(Agent {
         id: id.to_owned(),
-        character: md("CHARACTER.md"),
-        instructions: md("INSTRUCTIONS.md"),
+        character: character.unwrap_or_default(),
+        instructions: instructions.unwrap_or_default(),
         settings: a.settings.as_deref().map(|s| whole(s, d)),
         folder,
-        version: disk::version(&FILES.map(|f| d.join(f))),
+        version,
         ..a
     })
 }

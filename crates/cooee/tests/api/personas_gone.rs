@@ -1,11 +1,12 @@
 use std::{
     fs::{self, Permissions},
     os::unix::fs::PermissionsExt,
+    thread,
 };
 
 use cooee_core::{
     Summary,
-    agents::Agent,
+    agents::{self, Agent},
     api::{Created, PersonaPanel, Said},
     routines::Routine,
 };
@@ -138,4 +139,44 @@ fn a_removal_that_fails_keeps_the_bot_and_can_be_tried_again() {
     assert_eq!(r.typed::<Said>().text, "deleted");
     assert_eq!(ids(&cooee), Vec::<String>::new());
     assert_eq!(cooee.get("/personas/ada").status, 400);
+}
+
+#[test]
+fn a_bot_whose_folder_cannot_be_deleted_keeps_its_routines() {
+    let (cooee, _shed) = served("api-persona-gone-locked", "");
+    ada(&cooee);
+    write(&cooee, &own("r-1", "ada"));
+    let folder = cooee.config.with_file_name("agents/ada");
+    fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
+    let failed = remove(&cooee, "ada");
+    fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(failed.status, 400, "{}", failed.text());
+    assert_eq!(cooee.typed::<Agent>("/personas/ada").name, "Ada");
+    assert_eq!(ids(&cooee), ["r-1"]);
+    assert_eq!(remove(&cooee, "ada").status, 200);
+    assert_eq!(ids(&cooee), Vec::<String>::new());
+}
+
+#[test]
+fn a_removal_refused_because_the_bot_went_away_keeps_its_routines() {
+    let (cooee, _shed) = served("api-persona-gone-race", "");
+    ada(&cooee);
+    write(&cooee, &own("r-1", "ada"));
+    let config = cooee.config.parent().unwrap();
+    let live = config.join("agents/ada");
+    let held = agents::hold(config, "ada").unwrap();
+    thread::scope(|s| {
+        let removal = s.spawn(|| remove(&cooee, "ada"));
+        for _ in 0..50 {
+            assert_eq!(ids(&cooee), ["r-1"]);
+        }
+        fs::rename(&live, config.join("away")).unwrap();
+        drop(held);
+        let refused = removal.join().unwrap();
+        assert_eq!(refused.status, 400, "{}", refused.text());
+    });
+    assert_eq!(ids(&cooee), ["r-1"]);
+    fs::rename(config.join("away"), &live).unwrap();
+    assert_eq!(remove(&cooee, "ada").status, 200);
+    assert_eq!(ids(&cooee), Vec::<String>::new());
 }
